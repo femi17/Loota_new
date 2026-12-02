@@ -47,12 +47,12 @@ try {
   // ---- A free-roam checkpoint on a motorbike with no papers: a fine for each missing
   await admin.from("player_positions").upsert({ user_id: broke.id, lng: spot.lng, lat: spot.lat, mode: "motorbike", energy: 90, updated_at: new Date().toISOString() });
   let ev = null;
-  for (let i = 0; i < 30 && !ev; i++) {
+  for (let i = 0; i < 80 && !ev; i++) { // police are rarer since 2 Dec (35% of a 1-in-4 roll)
     const out = (await broke.c.rpc("road_event_roll", { p_hunt: null })).data;
     if (out?.event?.kind === "checkpoint") ev = out.event;
     else if (out?.event) await admin.from("road_events").delete().eq("id", out.event.id); // a traveller: roll again
   }
-  check("free roam (no hunt): a road event rolls, and on a motorbike a checkpoint", !!ev, ev ? `${ev.npc}` : "none in 30 rolls");
+  check("free roam (no hunt): a road event rolls, and on a motorbike a checkpoint", !!ev, ev ? `${ev.npc}` : "none in 80 rolls");
   check("…the officer finds no helmet, licence or registration", JSON.stringify(ev?.missing) === JSON.stringify(["helmet", "rider_licence", "registration"]), JSON.stringify(ev?.missing));
   const row = (await admin.from("road_events").select("hunt_id").eq("id", ev.id).single()).data;
   check("…not tied to any hunt", row.hunt_id === null);

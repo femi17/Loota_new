@@ -7,7 +7,7 @@ import type { PuzzleKind } from "@/game/puzzles";
  * Used by the game's server only (/api/house/room). Its own for each key too (owner, 8 Nov 2026: "I get same puzzle for
  * key 1 and key 2"), and harder from key to key ("the questions are cheap not tasking"): roomLevel.
  */
-export const ROOM_KINDS: PuzzleKind[] = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku"];
+export const ROOM_KINDS: PuzzleKind[] = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku", "chain", "ladder"];
 
 /** A seed from the hunter, the hunt, the key, the room and the try (the same puzzle every time they ask, a new one after
  * the time runs out, and another at the next key). */

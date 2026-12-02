@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PUZZLE_NAMES, type PuzzleKind } from "@/game/puzzles/names";
+import { preloadWords } from "./puzzles/WordPlay";
 import { PuzzleBoard } from "./puzzles/PuzzleTrial";
 import { cue } from "@/game/sound";
 
@@ -47,7 +48,7 @@ export type ShowdownApi = {
   dismiss: () => void;
 };
 
-export const KIND_ICON: Record<string, string> = { flags: "🏳️", brands: "🏷️", grammar: "✍️", algebra: "➗", countries: "🌍", vowels: "🔤" };
+export const KIND_ICON: Record<string, string> = { flags: "🏳️", brands: "🏷️", grammar: "✍️", algebra: "➗", countries: "🌍", vowels: "🔤", chain: "🔗", ladder: "🪜" };
 const kindName = (k: string) => PUZZLE_NAMES[k as PuzzleKind]?.name ?? k;
 const secs = (ms: number) => Math.max(0, Math.ceil(ms / 1000));
 
@@ -140,6 +141,11 @@ export function ShowdownPanel({ view, skew, api }: { view: ShowdownView; skew: n
   const starts = view.startsAt ? Date.parse(view.startsAt) : 0;
   const ends = view.endsAt ? Date.parse(view.endsAt) : 0;
   const live = view.status === "fight" && now >= starts;
+
+  // A word game on offer or picked: its dictionary fetched now, not on the clock
+  useEffect(() => {
+    if (view.kind === "chain" || view.kind === "ladder" || view.offered?.some((k) => k === "chain" || k === "ladder")) void preloadWords().catch(() => undefined);
+  }, [view.kind, view.offered]);
 
   // The puzzle, once the fight is on
   useEffect(() => {

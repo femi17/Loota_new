@@ -15,7 +15,7 @@ import { checkPuzzle, makePuzzle, puzzleSeconds, PUZZLE_SECONDS, type PuzzleKind
 
 const SEEDS = Number(process.argv[2] ?? 40);
 // Every kind the game picks now (owner, 4 Nov 2026: no more Sentries; the quick ones in)
-const KINDS: Exclude<PuzzleKind, "tornmap">[] = ["route", "adire", "sudoku", "threads", "plots", "patchwork", "vowels", "grammar", "algebra", "countries", "flags", "brands"];
+const KINDS: Exclude<PuzzleKind, "tornmap">[] = ["route", "adire", "sudoku", "threads", "plots", "patchwork", "vowels", "grammar", "algebra", "countries", "flags", "brands", "chain", "ladder"];
 let fails = 0;
 const check = (label: string, ok: boolean, extra = "") => {
   if (!ok) fails++;
@@ -36,11 +36,14 @@ function inputs(kind: string, puzzle: unknown, answer: unknown): number {
   if (kind === "grammar" || kind === "flags" || kind === "brands") return (answer as number[]).length + 1; // a tap each, and Check
   if (kind === "algebra") return (answer as number[]).reduce((n, x) => n + String(x).length, 0) + 1;
   if (kind === "countries") return (answer as string[]).reduce((n, w) => n + w.length, 0) + 1;
+  // Word Chain: the first letter is given, then the rest and Go; Word Ladder: two taps a word (the letter, the new one)
+  if (kind === "chain") return (answer as string[]).reduce((n, w) => n + w.length, 0);
+  if (kind === "ladder") return (answer as string[]).length * 2;
   return 0;
 }
 
 /** Seconds the hand needs for that many inputs (no thinking): see the top. */
-const HAND: Record<string, number> = { sentries: 0.6, route: 0.3, adire: 0.6, sudoku: 1.2, threads: 0.3, plots: 0.6, patchwork: 0.6, vowels: 0.35, grammar: 0.6, flags: 0.6, brands: 0.6, algebra: 0.6, countries: 0.35 };
+const HAND: Record<string, number> = { sentries: 0.6, route: 0.3, adire: 0.6, sudoku: 1.2, threads: 0.3, plots: 0.6, patchwork: 0.6, vowels: 0.35, grammar: 0.6, flags: 0.6, brands: 0.6, algebra: 0.6, countries: 0.35, chain: 0.35, ladder: 0.6 };
 const handMax = (kind: PuzzleKind, level: number) => puzzleSeconds(kind, level) / 2;
 
 /** Sudoku by plain deduction: fill any square with only one possible number, again and again; stuck = guessing. */

@@ -1,5 +1,5 @@
 /** The Key Trial puzzles' names and rules, for the phone (the puzzles themselves are made on the server). */
-export type PuzzleKind = "sentries" | "route" | "adire" | "tornmap" | "sudoku" | "threads" | "plots" | "patchwork" | "vowels" | "grammar" | "algebra" | "countries" | "flags" | "brands";
+export type PuzzleKind = "sentries" | "route" | "adire" | "tornmap" | "sudoku" | "threads" | "plots" | "patchwork" | "vowels" | "grammar" | "algebra" | "countries" | "flags" | "brands" | "chain" | "ladder";
 
 export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = {
   sentries: {
@@ -49,6 +49,14 @@ export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = 
   brands: {
     name: "Guess the logo",
     rule: "Whose logo is it? Pick the brand for each one.",
+  },
+  chain: {
+    name: "Word Chain",
+    rule: "Each word starts with the last letter of the word before: mango, onion, nail… Any real word of 3 letters or more, none twice. Make them all before the time runs out.",
+  },
+  ladder: {
+    name: "Word Ladder",
+    rule: "Change one letter to make a new four-letter word: card, care, core, more… Tap a letter, then the new one. No word twice. Make them all before the time runs out.",
   },
   vowels: {
     name: "Lost Vowels",

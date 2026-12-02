@@ -23,6 +23,7 @@ import type { Place } from "@/game/places";
 import { PlaceSearch } from "./PlaceSearch";
 import { toast } from "./NewsToasts"; // hunt news shows on the map's news strip
 import { PuzzleTrial } from "./puzzles/PuzzleTrial";
+import { preloadWords } from "./puzzles/WordPlay";
 import { cue } from "@/game/sound";
 import { Confetti } from "./Confetti";
 import { Celebration } from "./Celebration";
@@ -411,6 +412,7 @@ export function HuntPanel({
         startTrial(r.trial);
         setFeedback(null);
       } else if (r.ok && r.result === "area") {
+        void preloadWords().catch(() => undefined); // the key's puzzle may be a word game: its dictionary ready before the clock starts
         setState((s) => (s ? { ...s, clue: r.clue } : s));
         setFeedback({ text: `Warm! You're in the right area. The key is ${r.band} from here.`, hot: true });
       } else if (r.ok) {

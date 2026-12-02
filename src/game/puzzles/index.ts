@@ -17,16 +17,18 @@ import { checkAlgebra, makeAlgebra, type AlgebraPuzzle } from "./algebra.ts";
 import { checkCountries, makeCountries, type CountriesPuzzle } from "./namecountries.ts";
 import { checkFlags, makeFlags, type FlagsPuzzle } from "./flags.ts";
 import { checkBrands, makeBrands, type BrandsPuzzle } from "./brands.ts";
+import { checkChain, checkLadder, makeChain, makeLadder } from "./wordgames.ts";
+import { WORD_GAME_SECONDS, type WordGamePuzzle } from "./words.ts";
 import type { PuzzleKind } from "./names.ts";
 
 export { PUZZLE_NAMES, type PuzzleKind } from "./names.ts";
 
-export type AnyPuzzle = SentriesPuzzle | RoutePuzzle | AdirePuzzle | TornMapPuzzle | SudokuPuzzle | ThreadsPuzzle | PlotsPuzzle | PatchworkPuzzle | VowelsPuzzle | GrammarPuzzle | AlgebraPuzzle | CountriesPuzzle | FlagsPuzzle | BrandsPuzzle;
+export type AnyPuzzle = SentriesPuzzle | RoutePuzzle | AdirePuzzle | TornMapPuzzle | SudokuPuzzle | ThreadsPuzzle | PlotsPuzzle | PatchworkPuzzle | VowelsPuzzle | GrammarPuzzle | AlgebraPuzzle | CountriesPuzzle | FlagsPuzzle | BrandsPuzzle | WordGamePuzzle;
 
 /** The puzzles picked now (owner, 4 Nov 2026: "Remove this sentrie game, replace with something else"): every kind but
  * Sentries (kept only so a trial already under way can finish) and the Torn Map (it needs the streets: the Key Trial
  * makes it itself). */
-export const PICKED_KINDS: PuzzleKind[] = ["route", "adire", "sudoku", "threads", "plots", "patchwork", "vowels", "grammar", "algebra", "countries", "flags", "brands"];
+export const PICKED_KINDS: PuzzleKind[] = ["route", "adire", "sudoku", "threads", "plots", "patchwork", "vowels", "grammar", "algebra", "countries", "flags", "brands", "chain", "ladder"];
 
 /**
  * How long a puzzle gets, by kind and level (owner, 8 Nov 2026: "add the right time to solving this if 60 secs is not
@@ -48,6 +50,9 @@ export const PUZZLE_SECONDS: Record<PuzzleKind, [number, number, number]> = {
   adire: [60, 75, 90],
   sentries: [60, 75, 90],
   tornmap: [75, 90, 90],
+  // 20 words at the last keys (owner, 2 Dec 2026), which needs more than a minute of typing: words.ts
+  chain: WORD_GAME_SECONDS,
+  ladder: WORD_GAME_SECONDS,
 };
 export const puzzleSeconds = (kind: PuzzleKind, level: number) => PUZZLE_SECONDS[kind]?.[Math.max(1, Math.min(3, Math.round(level || 1))) - 1] ?? 60;
 
@@ -72,6 +77,9 @@ export function makePuzzle(kind: PuzzleKind, level: number, seed: number): { puz
   if (kind === "countries") return makeCountries(seed, 5, l); // six is more typing than its time allows (puzzle-sixty-check)
   if (kind === "flags") return makeFlags(seed, [3, 4, 5][l - 1]);
   if (kind === "brands") return makeBrands(seed, [3, 4, 5][l - 1]);
+  // The word games (owner, 2 Dec 2026): a start word, and 12, 16 or 20 words to make from it
+  if (kind === "chain") return makeChain(seed, l);
+  if (kind === "ladder") return makeLadder(seed, l);
   if (kind === "route") {
     const [n, keep] = ([[5, 8], [5, 7], [6, 9]] as const)[l - 1];
     return makeRoute(seed, n, keep);
@@ -90,6 +98,8 @@ export function puzzleItems(kind: string, puzzle: unknown): string[] {
   if (kind === "flags" || kind === "brands") return (p.items ?? []).map((i) => `${kind}:${i.image}`);
   if (kind === "vowels" && p.theme) return [`v:${p.theme}`];
   if (kind === "countries" && p.letter) return [`c:${p.letter}`];
+  const start = (puzzle as { start?: string }).start;
+  if ((kind === "chain" || kind === "ladder") && start) return [`${kind}:${start}`];
   return [];
 }
 
@@ -141,6 +151,8 @@ export function checkPuzzle(kind: PuzzleKind, puzzle: AnyPuzzle, answer: unknown
     if (kind === "countries") return checkCountries(puzzle as CountriesPuzzle, answer as string[]);
     if (kind === "flags") return checkFlags(solution as number[], answer as number[]);
     if (kind === "brands") return checkBrands(solution as number[], answer as number[]);
+    if (kind === "chain") return checkChain(puzzle as WordGamePuzzle, answer);
+    if (kind === "ladder") return checkLadder(puzzle as WordGamePuzzle, answer);
     if (kind === "sentries") return checkSentries(puzzle as SentriesPuzzle, answer as number[][]);
     if (kind === "route") return checkRoute(puzzle as RoutePuzzle, answer as number[]);
     if (kind === "tornmap") return checkTornMap(puzzle as TornMapPuzzle, answer as TornMapAnswer);

@@ -2,8 +2,7 @@
 // Paystack and is recorded as pending; an unpaid purchase isn't credited; a genuine (signed) webhook credits the coins
 // once, however often it comes; a forged webhook and a wrong amount are refused; a made-up pack, and someone else's
 // purchase, are refused; and a real payment with Paystack's test card (charged through Paystack's API, as the
-// checkout would) is confirmed by Paystack and credited. On test keys, only an owner account can buy (an ordinary player is
-// refused). The test players are deleted.   node scripts/tests/coins-api-test.mjs
+// checkout would) is confirmed by Paystack and credited. The test players are deleted.   node scripts/tests/coins-api-test.mjs
 import { createRequire } from "node:module";
 import { createHmac, randomUUID } from "node:crypto";
 const app = createRequire(new URL("../../package.json", import.meta.url));
@@ -17,11 +16,10 @@ const ids = [];
 let fails = 0;
 const check = (label, ok, extra = "") => { if (!ok) fails++; console.log(`${ok ? "PASS" : "FAIL"}  ${label}${extra ? `  (${extra})` : ""}`); };
 
-async function player(tag, owner = false) {
+async function player(tag) {
   const email = `coins-${tag}-${Date.now()}@example.com`, password = `T3st-${Math.random().toString(36).slice(2)}!`;
   const { data } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   ids.push(data.user.id);
-  if (owner) await admin.from("profiles").update({ is_admin: true }).eq("id", data.user.id);
   const jar = new Map();
   const c = createServerClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, { cookies: {
     getAll: () => [...jar].map(([n, value]) => ({ name: n, value })),
@@ -40,14 +38,7 @@ const webhook = (payload, secret = process.env.PAYSTACK_SECRET_KEY) => {
 };
 
 try {
-  // On Paystack's test keys only the owner can buy (owner, 3 Dec 2026: going live without charging anyone yet)
-  const testKeys = (process.env.PAYSTACK_SECRET_KEY ?? "").startsWith("sk_test_");
-  if (testKeys) {
-    const someone = await player("someone");
-    const shut = await someone.post("/api/coins/checkout", { pack: "pouch" });
-    check("test keys: an ordinary player can't buy coins", shut.status === 403 && /opens soon/.test(shut.body?.error ?? ""), `${shut.status} ${JSON.stringify(shut.body)}`);
-  }
-  const buyer = await player("buyer", testKeys);
+  const buyer = await player("buyer");
   const start = await coins(buyer.id);
 
   // ---- The checkout: Paystack starts it; the price is the server's

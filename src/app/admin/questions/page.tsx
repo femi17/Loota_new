@@ -67,7 +67,8 @@ async function Questions({ searchParams }: { searchParams: Search }) {
         <p className="text-sm text-muted">
           {total.toLocaleString("en-NG")} questions in play. A player never gets a question they&apos;ve seen while there&apos;s one they haven&apos;t. Every night at 2 a.m.
           the most-asked questions retire (their answers get around) and fresh ones come in from stock. &ldquo;General knowledge&rdquo; quizzes mix every category except
-          Nigeria and Road rules.
+          Nigeria and Road rules, plus logic puzzles (about one question in eight). Sums, number patterns and logic puzzles are made up by the game itself, so they never
+          run out and aren&apos;t in this list.
         </p>
         <p className="text-sm text-muted">
           Categories marked <b className="text-paper">Open Trivia</b> refill themselves from the free Open Trivia Database. The others are written by Claude Code: when one runs

@@ -1,7 +1,7 @@
-// The question library in the owner tools (owner, 3 Dec 2026), and the coin shop shut on Paystack's test keys, on the
-// game at localhost:3000. As the owner: /admin links to Questions; /admin/questions shows every category with its
+// The question library in the owner tools (owner, 3 Dec 2026), and the coin shop open to every player on Paystack's
+// test keys (owner, 3 Dec 2026: "do not close the paystack to players"), on the game at localhost:3000. As the owner: /admin links to Questions; /admin/questions shows every category with its
 // counts, finds a question by its words (with its answer), and "Run tonight's swap now" reports what it did. As an
-// ordinary player on test keys: the coin shop says it opens soon, with no packs to buy. The test players are deleted.
+// ordinary player on test keys: the coin shop shows the packs and the test card to pay with. The test players are deleted.
 //   SHOTS=<folder> node scripts/tests/question-library-browser-test.mjs
 import { createRequire } from "node:module";
 import puppeteer from "puppeteer-core";
@@ -77,11 +77,11 @@ try {
     await p.page.click('button[aria-label$="coins: buy more"]');
     await p.page.waitForSelector('[role="dialog"][aria-label="Buy coins"]', { timeout: 15000 });
     const shop = await p.page.$eval('[role="dialog"][aria-label="Buy coins"]', (d) => ({ text: d.textContent ?? "", packs: d.querySelectorAll("ul button").length }));
-    check("test keys: the coin shop says it opens soon", /opens soon/.test(shop.text), shop.text.slice(0, 120));
-    check("…with no packs to buy and no test card shown", shop.packs === 0 && !/4084/.test(shop.text));
+    check("test keys: an ordinary player sees the coin packs", shop.packs >= 4, String(shop.packs));
+    check("…and the test card to pay with", /Test mode/.test(shop.text) && /4084 0840 8408 4081/.test(shop.text));
     await p.page.screenshot({ path: `${OUT}/qlib-2-shop.png` });
     check("no page errors (player)", p.problems.length === 0, p.problems.join(" | "));
-  } else console.log("(live Paystack keys here: the shop is open, nothing to check)");
+  } else console.log("(live Paystack keys here: no test card to check)");
 } catch (e) {
   fails++;
   console.log("FAIL  ", e);

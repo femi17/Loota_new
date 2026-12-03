@@ -64,15 +64,12 @@ const naira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 export function CoinShop({
   coins,
   notice = null,
-  open = true,
   onPaid,
   onClose,
 }: {
   coins: number;
   /** How a payment made on Paystack's own page went (back in the game from it). */
   notice?: { text: string; good: boolean } | null;
-  /** False while Paystack is on its test keys (owner, 3 Dec 2026: going live without charging anyone yet). */
-  open?: boolean;
   onPaid: (balance: number, added: number) => void;
   onClose: () => void;
 }) {
@@ -127,7 +124,7 @@ export function CoinShop({
       <div role="dialog" aria-label="Buy coins" className="max-h-[88dvh] w-full overflow-y-auto rounded-t-3xl bg-ink p-5 sm:max-w-md sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-display text-2xl font-extrabold">{open ? "Buy coins" : "Coins"}</h2>
+            <h2 className="font-display text-2xl font-extrabold">Buy coins</h2>
             <p className="text-sm text-muted">You have {coins.toLocaleString("en-NG")} coins. Coins pay for rides, fuel, food, repairs and vehicles.</p>
           </div>
           <button type="button" onClick={onClose} disabled={!!busy} aria-label="Close" className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-ink-2 disabled:opacity-40">
@@ -136,12 +133,6 @@ export function CoinShop({
             </svg>
           </button>
         </div>
-        {!open ? (
-          <p className="mt-4 rounded-xl bg-ink-2 p-3 text-sm font-bold text-paper ring-1 ring-line">
-            The coin shop opens soon. For now, earn coins by playing: check in at landmarks, pick up what you find, and stop for the games and people on the road.
-          </p>
-        ) : (
-        <>
         <ul className="mt-4 grid grid-cols-2 gap-2">
           {COIN_PACKS.map((p) => {
             const bonus = packBonus(p);
@@ -178,8 +169,6 @@ export function CoinShop({
           <p className="mt-2 rounded-xl bg-[#3B2F0A] p-2 text-xs text-gold">
             Test mode: no real money. Use Paystack&apos;s test card 4084 0840 8408 4081, any future expiry, CVV 408, PIN 0000, OTP 123456.
           </p>
-        )}
-        </>
         )}
       </div>
     </div>

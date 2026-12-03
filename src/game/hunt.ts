@@ -197,13 +197,14 @@ export type HuntFeed = {
   tip: { key: number; direction: string; band: string } | null;
 };
 
-export type TrialCategory = "maths" | "sequences" | "general" | "nigeria";
+export type TrialCategory = "maths" | "sequences" | "general" | "nigeria" | "logic";
 
 export const CATEGORY_NAMES: Record<TrialCategory, string> = {
   maths: "Mental maths",
   sequences: "Number sequences",
   general: "General knowledge",
   nigeria: "Know Nigeria",
+  logic: "Logic puzzles",
 };
 
 /** "1st", "2nd", "3rd", "4th"… */

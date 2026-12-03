@@ -26,7 +26,8 @@
     "story:new": "node --no-warnings --import ./scripts/tests/ts-ext.mjs scripts/story-engine/engine.mts",
     "story:pick": "node --no-warnings --import ./scripts/tests/ts-ext.mjs scripts/story-engine/pick.mts",
     "story:import": "node --no-warnings --import ./scripts/tests/ts-ext.mjs scripts/story-engine/import.mts",
-    "penalties:seed": "node scripts/penalties/seed.mjs"
+    "penalties:seed": "node scripts/penalties/seed.mjs",
+    "questions:import": "node --no-warnings --import ./scripts/tests/ts-ext.mjs scripts/import-questions.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.1.0",

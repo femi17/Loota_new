@@ -324,6 +324,7 @@ export function GameMap({
   newcomer = false,
   huntClock = null,
   hasDetector = false,
+  shopOpen = true,
 }: {
   playerId: string;
   username: string;
@@ -345,6 +346,8 @@ export function GameMap({
   huntClock?: { startsAt: string; endsAt: string; allDay?: boolean } | null;
   /** A metal detector bought: it beeps as a key gets closer (the server also lets it reach farther). */
   hasDetector?: boolean;
+  /** Coins can be bought (not while Paystack is on its test keys, except for the owner). */
+  shopOpen?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const controls = useRef({ go: false, sprint: false });
@@ -11201,6 +11204,7 @@ export function GameMap({
         <CoinShop
           coins={hud.coins}
           notice={coinShop.notice}
+          open={shopOpen}
           onPaid={(balance) => setHud((h) => ({ ...h, coins: balance }))}
           onClose={() => setCoinShop(null)}
         />

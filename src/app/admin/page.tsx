@@ -17,6 +17,7 @@ import { TrailerScript, type Trailer } from "./TrailerScript";
 import { DeleteHunt } from "./DeleteHunt";
 import { NewHuntFields } from "./NewHuntFields";
 import { COUNTRIES, areaLabel, areaRequest, huntArea } from "@/lib/hunt-area";
+import { questionStock, refillRequest } from "@/lib/question-stock";
 
 export const metadata: Metadata = { title: "Owner tools · Loota" };
 
@@ -34,6 +35,9 @@ export default function AdminPage({ searchParams }: { searchParams: SearchParams
           </Link>
           <Link href="/admin/prizes" className="text-sm font-bold text-gold">
             Prizes
+          </Link>
+          <Link href="/admin/questions" className="text-sm font-bold text-gold">
+            Questions
           </Link>
           <Link href="/lobby" className="ml-auto text-sm font-bold text-gold">
             Back to the lobby
@@ -110,6 +114,8 @@ async function Admin({ searchParams }: { searchParams: SearchParams }) {
     .select("id, title, prize, winners, starts_at, ends_at, published, story_status, keys_wanted, region, area_country, area_state, trailer_path, trailer:story->production->trailer, voices:story->production->voices, hunt_keys(count), hunt_players(count), story_pictures(n, chapter, prompt, path)")
     .order("starts_at", { ascending: false });
   const hunts = (data ?? []) as HuntRow[];
+  // The question library's stock warning (owner, 3 Dec 2026: 'a stock warning in your owner tools')
+  const lowStock = (await questionStock()).filter((s) => s.low);
   // Live first, then coming up, drafts, and the finished ones folded away (owner, 31 Oct 2026: tidy the admin).
   const status = huntStatus;
   const groups = [
@@ -131,6 +137,14 @@ async function Admin({ searchParams }: { searchParams: SearchParams }) {
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6">
       <FormMessage error={error} message={message} />
+      {lowStock.length > 0 && (
+        <Link href="/admin/questions" role="alert" className="rounded-xl border border-gold/60 bg-[#3B2F0A] p-3 text-sm">
+          <span className="block font-bold text-gold">
+            Questions running low: {lowStock.map((s) => (s.row.days_left !== null && s.row.days_left < 14 ? `${s.row.name} (${s.row.days_left} days left)` : `${s.row.name} (${s.row.live + s.row.stock} left)`)).join(", ")}
+          </span>
+          <span className="block text-xs text-paper">Send Claude Code: &ldquo;{refillRequest(lowStock)}&rdquo;. See the question library →</span>
+        </Link>
+      )}
 
       {/* Only the keys, the prize and the winners (owner, 31 Oct 2026); Claude Code writes the story, title and description. */}
       <section className="flex flex-col gap-4 rounded-3xl bg-ink-2 p-6">

@@ -60,6 +60,17 @@ export default function TermsPage() {
           Loota&apos;s game, stories, artwork and name belong to us. You may share screenshots and clips of your play. Maps are based on OpenStreetMap data, © OpenStreetMap
           contributors.
         </p>
+        <p>
+          Some quiz questions come from the{" "}
+          <a href="https://opentdb.com/" className="text-gold">
+            Open Trivia Database
+          </a>
+          , shared under the{" "}
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/" className="text-gold">
+            Creative Commons Attribution-ShareAlike 4.0
+          </a>{" "}
+          licence; those questions stay under that licence. The word games use the SCOWL word lists by Kevin Atkinson and others.
+        </p>
       </section>
 
       <section>

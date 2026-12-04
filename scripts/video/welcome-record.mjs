@@ -22,8 +22,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const admin = createClient(url, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
 const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
-const start = { lng: 3.3787, lat: 6.5186 }; // a road in Yaba
-const target = { lng: 3.3560, lat: 6.5800 }; // 7 km north-west
+// Where they ride from and to: START / TARGET as "lng,lat" (default: Yaba, 7 km north-west up Ikorodu Road)
+const point = (v, d) => { const [lng, lat] = (v ?? d).split(",").map(Number); return { lng, lat }; };
+const start = point(process.env.START, "3.3787,6.5186");
+const target = point(process.env.TARGET, "3.3560,6.5800");
 const ids = [];
 let huntId = null, browser, browser2;
 const launch = () => puppeteer.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true, protocolTimeout: 600000, args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] });
@@ -72,7 +74,7 @@ try {
 
   browser = await launch();
   browser2 = await launch();
-  const game = await open(browser, await signedIn(hunter), GAME, `/play?hunt=${huntId}`, { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, hunter.id);
+  const game = await open(browser, await signedIn(hunter), GAME, `/play?hunt=${huntId}`, { width: 320, height: 568, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, hunter.id); // (small: less work beside the broadcast)
   // The opening scene (the Masquerade's welcome): skipped
   for (let i = 0; i < 30; i++) {
     await wait(1000);
@@ -117,7 +119,7 @@ try {
     void writeFile(`${OUT}/frames/${file}`, Buffer.from(data, "base64"));
     await cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => undefined);
   });
-  await cdp.send("Page.startScreencast", { format: "jpeg", quality: 88, maxWidth: 1920, maxHeight: 1080, everyNthFrame: 1 });
+  await cdp.send("Page.startScreencast", { format: "jpeg", quality: 85, maxWidth: 1920, maxHeight: 1080, everyNthFrame: Number(process.env.NTH ?? 2) });
   for (let s = 0; s < SECONDS; s += 10) {
     await wait(10000);
     console.log(`${s + 10} s: ${n} frames`);
@@ -125,6 +127,9 @@ try {
   await cdp.send("Page.stopScreencast");
   await wait(1000);
   await writeFile(`${OUT}/frames/index.json`, JSON.stringify(index));
+  const gaps = index.slice(1).map((f, k) => f.t - index[k].t).sort((a, b) => a - b);
+  console.log(`frame gaps: median ${Math.round(gaps[gaps.length >> 1] * 1000)} ms, worst ${Math.round(gaps[gaps.length - 1] * 1000)} ms, over 100 ms: ${gaps.filter((g) => g > 0.1).length}`);
+  
   await show.screenshot({ path: `${OUT}/still-end.png` });
   const span = index.length > 1 ? index[index.length - 1].t - index[0].t : 0;
   console.log(`${index.length} frames over ${span.toFixed(1)} s (${(index.length / span).toFixed(1)} a second)`);

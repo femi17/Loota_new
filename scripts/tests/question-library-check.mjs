@@ -40,8 +40,9 @@ const inMix = stock?.filter((s) => s.live > 0).length ?? 0;
 check(`categories with questions in play: ${inMix}`, inMix >= 12);
 
 const { data: fetches } = await db.from("opentdb_fetches").select("result, added, sent_at").order("id", { ascending: false }).limit(20);
-const recent = (fetches ?? []).filter((f) => Date.now() - Date.parse(f.sent_at) < 86_400_000);
-check(`the Open Trivia refill has run (${recent.length} requests in the last day, ${recent.reduce((n, f) => n + (f.added ?? 0), 0)} questions added)`, recent.length > 0);
+// (it stops asking once every category is full or Open Trivia has nothing new left for it)
+const recent = (fetches ?? []).filter((f) => Date.now() - Date.parse(f.sent_at) < 7 * 86_400_000);
+check(`the Open Trivia refill has run this week (${recent.length} of the last 20 requests, ${recent.reduce((n, f) => n + (f.added ?? 0), 0)} questions added)`, recent.length > 0);
 
 console.log(fails ? `${fails} FAILED` : "all passed");
 process.exit(fails ? 1 : 0);

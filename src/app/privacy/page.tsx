@@ -8,7 +8,7 @@ export default function PrivacyPage() {
     <LegalPage
       path="/privacy"
       title="Privacy policy"
-      updated="23 November 2026"
+      updated="4 December 2026"
       intro={
         <p>
           This page explains what Loota collects about you, why, who we share it with and what you can ask us to do. We follow the Nigeria Data Protection Act 2023.
@@ -25,6 +25,7 @@ export default function PrivacyPage() {
           <li><b>Your device:</b> a session ID, so the game runs on one device at a time, and the basic details every website receives (IP address, browser and device type) in our hosts&apos; logs.</li>
           <li><b>Payments:</b> if you buy coins, Paystack handles your card or bank details; we only keep the amount, the date, the status and Paystack&apos;s reference.</li>
           <li><b>Prize claims:</b> if you win, the name, bank details and ID you send us to claim your prize.</li>
+          <li><b>Ads measurement:</b> the Meta Pixel (see below) sets a cookie in your browser and tells Meta which of our pages were visited and when a new hunter finished signing up.</li>
         </ul>
       </section>
 
@@ -33,10 +34,16 @@ export default function PrivacyPage() {
         <ul>
           <li>To run the game and your account (our agreement with you).</li>
           <li>To run fair hunts and pay prizes: checking one account per person, stopping cheating, and confirming winners (our legitimate interest, and our agreement with you).</li>
-          <li>To email you about your account and your hunts, such as sign-in links and prize codes.</li>
+          <li>To email you about your account and your hunts, such as confirmation links, password resets and prize codes.</li>
+          <li>To measure whether our Facebook and Instagram ads bring new players (our legitimate interest).</li>
           <li>To keep payment and prize records the law requires us to keep.</li>
         </ul>
-        <p>We don&apos;t sell your data. We don&apos;t currently use advertising trackers on Loota. If we add one (for example to measure our Facebook ads), we&apos;ll update this page first.</p>
+        <p>
+          We don&apos;t sell your data. To measure our ads we use the <b>Meta Pixel</b>: a small script from Meta (Facebook&apos;s company) that records page visits and
+          completed sign-ups against a cookie in your browser, so Meta can tell us how many people an ad brought. We don&apos;t send Meta your email address, name, chats,
+          answers or where your hunter goes. You can block it by blocking cookies or third-party scripts in your browser, and you can choose how Meta uses this for the ads
+          it shows you in your Facebook or Instagram settings (Ads preferences).
+        </p>
       </section>
 
       <section>
@@ -52,6 +59,7 @@ export default function PrivacyPage() {
           <li><b>Vercel</b>: hosts the website.</li>
           <li><b>Paystack</b>: takes payments for coins.</li>
           <li><b>Resend</b>: sends our emails.</li>
+          <li><b>Meta</b> (Facebook, Instagram): measures our ads through the Meta Pixel, as described above.</li>
           <li><b>Map services</b> based on OpenStreetMap: load the map pictures and search for places, so they see your IP address.</li>
         </ul>
         <p>Some of these companies store data outside Nigeria. When they do, we rely on their contracts and safeguards to protect it. We&apos;ll also share data if the law requires it.</p>

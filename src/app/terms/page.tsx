@@ -9,7 +9,7 @@ export default function TermsPage() {
     <LegalPage
       path="/terms"
       title="Terms of use"
-      updated="23 November 2026"
+      updated="4 December 2026"
       intro={
         <p>
           These terms apply when you use Loota (playloota.com) or create a hunter. Creating a hunter means you agree to them, to the{" "}
@@ -42,6 +42,8 @@ export default function TermsPage() {
           <li>Coins have no cash value. They can&apos;t be sold, swapped for money or moved to another account.</li>
           <li>Bought coins aren&apos;t refundable, except where the law says otherwise or a payment went wrong. If you were charged and didn&apos;t get your coins, email us with your payment reference.</li>
           <li>We may change coin prices and what things cost in the game. That never affects coins you already have.</li>
+          <li>While Loota is new, the coin shop may run in Paystack&apos;s test mode: no real money is taken, and the game shows the test card to pay with. Coins bought this
+            way are play coins like any others, and we may reset them when real payments start.</li>
         </ul>
       </section>
 

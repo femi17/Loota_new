@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState } from "react";
 import { finishOnboarding } from "./actions";
 import { LookEditor } from "@/components/LookEditor";
 import { FormMessage, primaryButton } from "@/components/FormField";
+import { trackPixel } from "@/components/MetaPixel";
 import type { AvatarLook } from "@/lib/avatar";
 
 type Place = { status: "idle" | "locating" | "error"; message?: string } | { status: "found"; lng: number; lat: number; name: string };
@@ -38,6 +39,10 @@ export function OnboardingForm({ username, initialLook }: { username: string; in
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Found[] | null>(null);
   const [searching, setSearching] = useState(false);
+  // A new hunter whose email is confirmed: the sign-up the Facebook ads are measured by (once per browser)
+  useEffect(() => {
+    trackPixel("CompleteRegistration", "registered");
+  }, []);
 
   function locate() {
     if (!navigator.geolocation) {

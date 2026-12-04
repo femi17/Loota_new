@@ -20,6 +20,9 @@ export function LoginForm() {
       <input type="hidden" name="next" value={params.get("next") ?? ""} />
       <FormField label="Email" name="email" type="email" autoComplete="email" required />
       <FormField label="Password" name="password" type="password" autoComplete="current-password" required />
+      <p className="-mt-2 text-right text-sm">
+        <Link href="/forgot" className="text-gold hover:text-gold-hover">Forgot password?</Link>
+      </p>
       <FormMessage error={state?.error} />
       <button type="submit" disabled={pending} className={primaryButton}>
         {pending ? "Logging in…" : "Log in"}

@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { Bricolage_Grotesque, DM_Sans } from "next/font/google";
 import "./globals.css";
+import { MetaPixel } from "@/components/MetaPixel";
 
 const bricolage = Bricolage_Grotesque({
   variable: "--font-bricolage",
@@ -28,6 +30,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       {/* Browser extensions such as Grammarly add attributes to <body>; don't treat that as an error. */}
       <body className="min-h-full flex flex-col font-sans" suppressHydrationWarning>
         {children}
+        {/* It reads the page's address (a PageView per page), which isn't known while pages are prerendered */}
+        <Suspense fallback={null}>
+          <MetaPixel />
+        </Suspense>
       </body>
     </html>
   );

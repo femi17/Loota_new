@@ -89,3 +89,34 @@ export async function logOut() {
   await supabase.auth.signOut();
   redirect("/");
 }
+
+/**
+ * "Forgot password?" (owner, 4 Dec 2026, with the Supabase email templates): emails a link that signs the player in
+ * and opens /reset-password. Always the same answer, so nobody can find out which emails have accounts.
+ */
+export async function requestPasswordReset(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const email = String(formData.get("email") ?? "").trim();
+  if (!EMAIL.test(email)) return { error: "Enter a valid email address." };
+  const supabase = await createClient();
+  const origin = (await headers()).get("origin") ?? "";
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${origin}/auth/confirm?next=/reset-password` });
+  if (error && /rate|seconds/i.test(error.message)) return { error: "Please wait a minute before asking for another link." };
+  return { message: `If ${email} has a Loota account, we've sent it a link to choose a new password. Check your inbox (and spam).` };
+}
+
+/** The new password, from /reset-password (the email's link signed the player in). */
+export async function setNewPassword(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const password = String(formData.get("password") ?? "");
+  const again = String(formData.get("again") ?? "");
+  if (password.length < 8) return { error: "Password must be at least 8 characters." };
+  if (password !== again) return { error: "The two passwords don't match." };
+  if (((await timesBreached(password)) ?? 0) > 0) {
+    return { error: "That password has appeared in a data breach elsewhere, so it isn't safe. Choose a different one." };
+  }
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getClaims();
+  if (!auth?.claims?.sub) return { error: "This reset link has expired. Ask for a new one from the login page." };
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return { error: /different from the old/i.test(error.message) ? "Choose a password different from your old one." : error.message };
+  redirect("/lobby");
+}

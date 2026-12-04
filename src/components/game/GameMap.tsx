@@ -10834,7 +10834,7 @@ export function GameMap({
             {!huntId && openHunt && !inviteOff && !inside && !touring && !helpOpen && <HuntInvite hunt={openHunt} onDismiss={() => setInviteOff(true)} />}
             {huntId && huntShown && (
               <div className={inside && inside !== "trial" ? "hidden" : "contents"}>
-                <HuntPanel huntId={huntId} actions={huntActions} onHide={hideHunt} scene={inside === "trial"} keeper={trialKeeper} inArea={!!hud.heat} storyHunt={!!huntStory.story} />
+                <HuntPanel huntId={huntId} username={username} actions={huntActions} onHide={hideHunt} scene={inside === "trial"} keeper={trialKeeper} inArea={!!hud.heat} storyHunt={!!huntStory.story} />
               </div>
             )}
           </div>

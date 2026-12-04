@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { LootaLogo } from "@/components/Logo";
+import { cardPath, prizeAmount, shareText } from "@/game/share-card";
 import { createClient } from "@/lib/supabase/client";
 import {
   ordinal,
@@ -102,6 +103,7 @@ const trialEvent = (detail: { on: boolean; outcome?: "key" | "relay" | "finished
 
 export function HuntPanel({
   huntId,
+  username = "",
   actions,
   onHide,
   scene = false,
@@ -110,6 +112,8 @@ export function HuntPanel({
   storyHunt = false,
 }: {
   huntId: string;
+  /** The player's hunter name: their share card's link (owner, 4 Dec 2026). */
+  username?: string;
   actions: RefObject<HuntActions | null>;
   onHide: () => void;
   scene?: boolean;
@@ -849,7 +853,7 @@ export function HuntPanel({
         ) : (
           <KeyTrial key={`${trial.attempt}:${trial.index}`} trial={trial} rival={rival} world={scene} keeper={keeper} onAnswer={(choice) => answer(trial.attempt, choice)} />
         ))}
-      {recap && <RecapCard recap={recap} onClose={() => setRecap(null)} />}
+      {recap && <RecapCard recap={recap} huntId={huntId} username={username} onClose={() => setRecap(null)} />}
       {allKeys && <Celebration title={allKeys.title} line={allKeys.line} onDone={() => setAllKeys(null)} />}
 
       {ending && (
@@ -1154,66 +1158,108 @@ function Bonuses({ bonuses }: { bonuses: Bonus[] }) {
   );
 }
 
-/** The player's hunt in one card: place, each key's time, medals, bonus coins; shareable. */
-function RecapCard({ recap, onClose }: { recap: HuntRecap; onClose: () => void }) {
+/**
+ * The player's hunt in one card, a picture drawn by the server (owner, 4 Dec 2026: "add what they won… share the card
+ * on their socials"): a winner's shows the cash they won. Share sends the picture itself (WhatsApp, Instagram,
+ * Facebook…: the phone's own share sheet) with a link to the card's page, whose preview is the card; WhatsApp, Facebook
+ * and X buttons share the link; Save keeps the picture. Each key's time and the medals are underneath.
+ */
+function RecapCard({ recap, huntId, username, onClose }: { recap: HuntRecap; huntId: string; username: string; onClose: () => void }) {
   const total = recap.finishedAt ? Math.round((Date.parse(recap.finishedAt) - Date.parse(recap.joinedAt)) / 60000) : null;
   const medalIcon = { first: "🥇", golden: "✨", showdown: "⚔️" } as const;
-  const lines = [
-    `🗝 ${recap.title}`,
-    recap.place ? `I finished ${ordinal(recap.place)} of ${recap.hunters} hunters${total != null ? ` in ${total} min` : ""}!` : `${recap.keysHeld} of ${recap.keys} keys so far.`,
-    ...recap.perKey.map((k) => `Key ${k.key}: ${k.minutes} min${k.tries > 1 ? ` (${k.tries} tries)` : ""}`),
-    recap.medals.length ? `Medals: ${recap.medals.map((m) => medalIcon[m.kind]).join(" ")}` : "",
-    "Play Loota.",
-  ].filter(Boolean);
+  const winner = recap.place != null && recap.place <= recap.winners && !/no prize/i.test(recap.prize);
+  const won = winner ? prizeAmount(recap.prize) : null;
+  const page = username ? cardPath(huntId, username) : null;
+  const image = page ? `${page}/image` : null;
+  const [loaded, setLoaded] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const url = page && typeof window !== "undefined" ? `${window.location.origin}${page}` : "";
+  const text = shareText({ won, winner, place: recap.place, hunters: recap.hunters, keys: recap.keys, title: recap.title });
+
   async function share() {
-    const text = lines.join("\n");
+    setNote(null);
     try {
-      if (navigator.share) await navigator.share({ text });
-      else await navigator.clipboard.writeText(text);
-    } catch {
-      // cancelled
+      if (image && navigator.canShare) {
+        const blob = await fetch(image).then((r) => (r.ok ? r.blob() : Promise.reject(new Error("no card"))));
+        const file = new File([blob], "loota-card.png", { type: "image/png" });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], text: `${text} ${url}` });
+          return;
+        }
+      }
+      if (navigator.share) await navigator.share({ text, url });
+      else {
+        await navigator.clipboard.writeText(`${text} ${url}`);
+        setNote("Link copied: paste it anywhere.");
+      }
+    } catch (e) {
+      if ((e as Error)?.name !== "AbortError") setNote("Couldn't open sharing here. Try the buttons below.");
     }
   }
+
+  const link = (href: string, label: string, bg: string) => (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={`flex h-10 flex-1 items-center justify-center rounded-xl text-sm font-bold text-white ${bg}`}>
+      {label}
+    </a>
+  );
+
   return (
-    <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-ink/85 p-5">
-      <div role="dialog" aria-label="Your hunt" className="loota-wonder-banner flex w-full max-w-sm flex-col gap-3 rounded-3xl bg-[#F5ECD8] p-6 text-[#3A2410]">
-        <LootaLogo height={52} tone="dark" />
-        <p className="text-xs font-extrabold uppercase tracking-widest text-[#8A5A00]">{recap.title}</p>
-        <p className="font-display text-5xl font-extrabold leading-none">{recap.place ? ordinal(recap.place) : `${recap.keysHeld}/${recap.keys}`}</p>
-        <p className="text-sm">
-          {recap.place ? `of ${recap.hunters} hunters` : "keys so far"}
-          {total != null ? ` · ${total} minutes` : ""}
-          {recap.place != null && recap.place <= recap.winners ? " · a winner!" : ""}
-        </p>
-        <ol className="flex flex-col gap-1 border-t border-[#3A2410]/20 pt-2 text-sm">
-          {recap.perKey.map((k) => (
-            <li key={k.key} className="flex justify-between">
-              <span>🗝 Key {k.key}</span>
-              <span className="font-bold">
-                {k.minutes} min{k.tries > 1 ? ` · ${k.tries} tries` : ""}
-              </span>
-            </li>
-          ))}
-        </ol>
-        {recap.medals.length > 0 && (
-          <p className="text-sm" aria-label="Medals">
-            {recap.medals.map((m, i) => (
-              <span key={i} className="mr-2">
-                {medalIcon[m.kind]} Key {m.key}
-              </span>
-            ))}
-            <b>+{recap.bonusCoins} coins</b>
+    <div className="pointer-events-auto fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-ink/90 p-4">
+      <div role="dialog" aria-label="Your hunt" className="loota-wonder-banner my-auto flex w-full max-w-sm flex-col gap-3">
+        {image ? (
+          <div className="relative aspect-[4/5] w-full overflow-hidden rounded-3xl bg-ink-2 ring-1 ring-gold/50">
+            {!loaded && <p className="absolute inset-0 grid place-items-center text-sm text-muted">Drawing your card…</p>}
+            {/* eslint-disable-next-line @next/next/no-img-element -- drawn on the server per hunter */}
+            <img src={image} alt={won ? `You won ${won}` : "Your hunt card"} onLoad={() => setLoaded(true)} className={`h-full w-full object-cover ${loaded ? "" : "opacity-0"}`} />
+          </div>
+        ) : (
+          <div className="flex flex-col gap-1 rounded-3xl bg-[#F5ECD8] p-6 text-[#3A2410]">
+            <LootaLogo height={52} tone="dark" />
+            <p className="font-display text-5xl font-extrabold leading-none">{recap.place ? ordinal(recap.place) : `${recap.keysHeld}/${recap.keys}`}</p>
+            <p className="text-sm">{won ? `You won ${won}!` : recap.place ? `of ${recap.hunters} hunters` : "keys so far"}</p>
+          </div>
+        )}
+        <button type="button" onClick={() => void share()} className="h-12 rounded-2xl bg-gold font-display text-lg font-extrabold text-ink" data-share>
+          {won ? `Share: I won ${won}!` : "Share your card"}
+        </button>
+        {url && (
+          <div className="flex gap-2" aria-label="Share to">
+            {link(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, "WhatsApp", "bg-[#1FA855]")}
+            {link(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, "Facebook", "bg-[#1877F2]")}
+            {link(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, "X", "bg-black ring-1 ring-white/30")}
+          </div>
+        )}
+        {image && (
+          <a href={image} download="loota-card.png" className="text-center text-sm font-bold text-gold">
+            Save the picture (for Instagram or TikTok)
+          </a>
+        )}
+        {note && (
+          <p role="status" className="text-center text-sm text-paper">
+            {note}
           </p>
         )}
-        {recap.roadEvents > 0 && <p className="text-xs text-[#5A4020]">{recap.roadEvents} adventures on the road</p>}
-        <div className="flex gap-2 pt-1">
-          <button type="button" onClick={() => void share()} className="h-11 flex-1 rounded-2xl bg-[#3A2410] font-bold text-[#F5ECD8]">
-            Share
-          </button>
-          <button type="button" onClick={onClose} className="h-11 flex-1 rounded-2xl border-[1.5px] border-[#3A2410] font-bold">
-            Close
-          </button>
-        </div>
+        <details className="rounded-2xl bg-ink-2 p-3 text-sm text-paper ring-1 ring-line">
+          <summary className="cursor-pointer font-bold">
+            Your keys{total != null ? ` · ${total} minutes` : ""}
+            {recap.medals.length ? ` · ${recap.medals.map((m) => medalIcon[m.kind]).join(" ")}` : ""}
+          </summary>
+          <ol className="mt-2 flex flex-col gap-1">
+            {recap.perKey.map((k) => (
+              <li key={k.key} className="flex justify-between">
+                <span>🗝 Key {k.key}</span>
+                <span className="font-bold">
+                  {k.minutes} min{k.tries > 1 ? ` · ${k.tries} tries` : ""}
+                </span>
+              </li>
+            ))}
+          </ol>
+          {recap.medals.length > 0 && <p className="mt-2 text-gold">+{recap.bonusCoins} bonus coins</p>}
+          {recap.roadEvents > 0 && <p className="mt-1 text-xs text-muted">{recap.roadEvents} adventures on the road</p>}
+        </details>
+        <button type="button" onClick={onClose} className="h-11 rounded-2xl border-[1.5px] border-line font-bold text-paper">
+          Close
+        </button>
       </div>
     </div>
   );

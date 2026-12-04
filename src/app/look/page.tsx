@@ -14,7 +14,7 @@ export default function LookPage() {
         <Logo />
       </header>
       <main className="flex flex-1 justify-center px-4 pb-16 pt-4">
-        <div className="w-full max-w-md">
+        <div className="w-full max-w-md md:max-w-3xl">
           <Suspense fallback={<p className="text-muted">Loading your hunter…</p>}>
             <Look />
           </Suspense>

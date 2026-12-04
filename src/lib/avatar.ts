@@ -1,8 +1,8 @@
 /**
- * A hunter's look. Every part is picked from a fixed palette so the 2D figure
- * and the three.js avatar can both draw it. 8 × 5 × 6 × 3 × 12 × 8 × 4 =
- * 276,480 combinations; on the map, the unique hunter name tag tells
- * look-alikes apart.
+ * A hunter's look. Every part is picked from a fixed palette so the 2D figure and the three.js avatar can both draw it
+ * (owner, 4 Dec 2026: "even if we have 1m players, they can never look alike"): 16 skin tones × 5 hair styles ×
+ * 16 hair colours × 3 tops × 56 top colours × 56 trouser colours × 4 extras ≈ 48 million looks, each colour clearly
+ * different from its neighbours, and the database refuses a look another hunter already wears (profiles.look_key).
  */
 export type AvatarLook = {
   skin: string;
@@ -18,19 +18,31 @@ export type HairStyle = "short" | "afro" | "braids" | "bun" | "bald";
 export type TopStyle = "tee" | "hoodie" | "jersey";
 export type Extra = "none" | "cap" | "glasses" | "headphones";
 
-type Swatch = { color: string; label: string };
+export type Swatch = { color: string; label: string };
 type Choice<T extends string> = { id: T; label: string };
 
+/** An HSL colour as #rrggbb. */
+function hsl(h: number, sat: number, light: number) {
+  const s1 = sat / 100;
+  const l1 = light / 100;
+  const k = (n: number) => (n + h / 30) % 12;
+  const a = s1 * Math.min(l1, 1 - l1);
+  const f = (n: number) => Math.round(255 * (l1 - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
+  return `#${[f(0), f(8), f(4)].map((v) => v.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+}
+
+/** Halfway between two colours. */
+function between(x: string, y: string) {
+  const n = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
+  return `#${[0, 1, 2].map((i) => Math.round((n(x, i) + n(y, i)) / 2).toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+}
+
+/** Eight skin tones and the seven halfway between them, light to deep, and a deepest. */
+const SKIN_ANCHORS = ["#FCD9B8", "#F1C27D", "#E0AC69", "#C68642", "#A86B3C", "#8D5524", "#6B3E1F", "#4A2A14"];
 export const SKIN_TONES: readonly Swatch[] = [
-  { color: "#FCD9B8", label: "Very light" },
-  { color: "#F1C27D", label: "Light" },
-  { color: "#E0AC69", label: "Light medium" },
-  { color: "#C68642", label: "Medium" },
-  { color: "#A86B3C", label: "Medium deep" },
-  { color: "#8D5524", label: "Deep" },
-  { color: "#6B3E1F", label: "Very deep" },
-  { color: "#4A2A14", label: "Darkest" },
-];
+  ...SKIN_ANCHORS.flatMap((c, i) => (i < SKIN_ANCHORS.length - 1 ? [c, between(c, SKIN_ANCHORS[i + 1])] : [c])),
+  "#36200F",
+].map((color, i) => ({ color, label: `Skin tone ${i + 1} of 16` }));
 
 export const HAIR_STYLES: readonly Choice<HairStyle>[] = [
   { id: "short", label: "Short" },
@@ -42,11 +54,21 @@ export const HAIR_STYLES: readonly Choice<HairStyle>[] = [
 
 export const HAIR_COLOURS: readonly Swatch[] = [
   { color: "#1B120C", label: "Black" },
+  { color: "#2A1E17", label: "Soft black" },
   { color: "#3B2416", label: "Dark brown" },
   { color: "#6A4024", label: "Brown" },
-  { color: "#D9B26F", label: "Blonde" },
+  { color: "#8B5A2B", label: "Light brown" },
+  { color: "#7A2E1A", label: "Auburn" },
   { color: "#A34A28", label: "Red" },
+  { color: "#C8642B", label: "Ginger" },
+  { color: "#A8844E", label: "Dark blonde" },
+  { color: "#D9B26F", label: "Blonde" },
+  { color: "#E8E0C8", label: "Platinum" },
   { color: "#9A9A9A", label: "Grey" },
+  { color: "#2F6FEB", label: "Blue" },
+  { color: "#E85D9E", label: "Pink" },
+  { color: "#7C4DCC", label: "Purple" },
+  { color: "#1E9E62", label: "Green" },
 ];
 
 export const TOP_STYLES: readonly Choice<TopStyle>[] = [
@@ -55,31 +77,40 @@ export const TOP_STYLES: readonly Choice<TopStyle>[] = [
   { id: "jersey", label: "Jersey" },
 ];
 
-export const TOP_COLOURS: readonly Swatch[] = [
-  { color: "#2F6FEB", label: "Blue" },
-  { color: "#E5484D", label: "Red" },
-  { color: "#1E9E62", label: "Green" },
-  { color: "#F4B41A", label: "Gold" },
-  { color: "#7C4DCC", label: "Purple" },
-  { color: "#F4F1EA", label: "White" },
-  { color: "#222831", label: "Black" },
-  { color: "#F07A28", label: "Orange" },
-  { color: "#E85D9E", label: "Pink" },
-  { color: "#13A3A3", label: "Teal" },
-  { color: "#1E3A6E", label: "Navy" },
-  { color: "#7A2232", label: "Maroon" },
+/** Twelve colours, each in four shades (light, bright, deep, dark), and eight neutrals: 56 clothes colours. */
+const HUES: readonly [number, string][] = [
+  [0, "Red"], [24, "Orange"], [40, "Amber"], [54, "Yellow"], [88, "Lime"], [135, "Green"],
+  [168, "Teal"], [192, "Cyan"], [210, "Sky"], [228, "Blue"], [268, "Violet"], [322, "Pink"],
 ];
-
-export const BOTTOMS_COLOURS: readonly Swatch[] = [
-  { color: "#333A4A", label: "Charcoal" },
-  { color: "#3B5B8C", label: "Denim" },
-  { color: "#1A1A1A", label: "Black" },
+const SHADES: readonly [string, number, number][] = [
+  ["Light", 70, 78],
+  ["Bright", 75, 55],
+  ["Deep", 70, 38],
+  ["Dark", 55, 24],
+];
+const NEUTRALS: readonly Swatch[] = [
+  { color: "#F7F5F0", label: "White" },
+  { color: "#E8E0CC", label: "Cream" },
+  { color: "#BDBDBD", label: "Light grey" },
+  { color: "#7D7D7D", label: "Grey" },
+  { color: "#3D3D3D", label: "Charcoal" },
+  { color: "#141414", label: "Black" },
   { color: "#B59B6A", label: "Khaki" },
-  { color: "#5B6B3A", label: "Olive" },
-  { color: "#E8E4DA", label: "Cream" },
   { color: "#6B4A2F", label: "Brown" },
-  { color: "#8C2F2F", label: "Red" },
 ];
+/** The clothes colours by shade row (for the picker's grid), then the neutrals. */
+export const CLOTHES_ROWS: readonly (readonly Swatch[])[] = [
+  ...SHADES.map(([shade, sat, light]) => HUES.map(([h, name]) => ({ color: hsl(h, sat, light), label: `${shade} ${name.toLowerCase()}` }))),
+  NEUTRALS,
+];
+const CLOTHES: readonly Swatch[] = CLOTHES_ROWS.flat();
+
+/** Colours from before 4 Dec 2026: still valid for looks saved with them. */
+const OLD_TOPS = ["#2F6FEB", "#E5484D", "#1E9E62", "#F4B41A", "#7C4DCC", "#F4F1EA", "#222831", "#F07A28", "#E85D9E", "#13A3A3", "#1E3A6E", "#7A2232"];
+const OLD_BOTTOMS = ["#333A4A", "#3B5B8C", "#1A1A1A", "#B59B6A", "#5B6B3A", "#E8E4DA", "#6B4A2F", "#8C2F2F"];
+
+export const TOP_COLOURS: readonly Swatch[] = CLOTHES;
+export const BOTTOMS_COLOURS: readonly Swatch[] = CLOTHES;
 
 export const EXTRAS: readonly Choice<Extra>[] = [
   { id: "none", label: "None" },
@@ -93,12 +124,12 @@ export const DEFAULT_LOOK: AvatarLook = {
   hair: "short",
   hairColour: "#1B120C",
   top: "tee",
-  topColour: "#2F6FEB",
-  bottomsColour: "#333A4A",
+  topColour: CLOTHES_ROWS[1][9].color,
+  bottomsColour: "#3D3D3D",
   extra: "none",
 };
 
-const hasColour = (list: readonly Swatch[], v: unknown) => list.some((s) => s.color === v);
+const hasColour = (list: readonly Swatch[], v: unknown, old: readonly string[] = []) => list.some((s) => s.color === v) || old.includes(v as string);
 const hasId = <T extends string>(list: readonly Choice<T>[], v: unknown): v is T => list.some((c) => c.id === v);
 
 /** Accept only looks built from the palettes above. */
@@ -110,8 +141,8 @@ export function isValidLook(look: unknown): look is AvatarLook {
     hasId(HAIR_STYLES, l.hair) &&
     hasColour(HAIR_COLOURS, l.hairColour) &&
     hasId(TOP_STYLES, l.top) &&
-    hasColour(TOP_COLOURS, l.topColour) &&
-    hasColour(BOTTOMS_COLOURS, l.bottomsColour) &&
+    hasColour(TOP_COLOURS, l.topColour, OLD_TOPS) &&
+    hasColour(BOTTOMS_COLOURS, l.bottomsColour, OLD_BOTTOMS) &&
     hasId(EXTRAS, l.extra)
   );
 }
@@ -124,15 +155,21 @@ export function normalizeLook(raw: unknown): AvatarLook {
     hair: hasId(HAIR_STYLES, r.hair) ? r.hair : DEFAULT_LOOK.hair,
     hairColour: hasColour(HAIR_COLOURS, r.hairColour) ? (r.hairColour as string) : DEFAULT_LOOK.hairColour,
     top: hasId(TOP_STYLES, r.top) ? r.top : DEFAULT_LOOK.top,
-    topColour: hasColour(TOP_COLOURS, r.topColour)
+    topColour: hasColour(TOP_COLOURS, r.topColour, OLD_TOPS)
       ? (r.topColour as string)
-      : hasColour(TOP_COLOURS, r.shirt)
+      : hasColour(TOP_COLOURS, r.shirt, OLD_TOPS)
         ? (r.shirt as string)
         : DEFAULT_LOOK.topColour,
-    bottomsColour: hasColour(BOTTOMS_COLOURS, r.bottomsColour) ? (r.bottomsColour as string) : DEFAULT_LOOK.bottomsColour,
+    bottomsColour: hasColour(BOTTOMS_COLOURS, r.bottomsColour, OLD_BOTTOMS) ? (r.bottomsColour as string) : DEFAULT_LOOK.bottomsColour,
     extra: hasId(EXTRAS, r.extra) ? r.extra : DEFAULT_LOOK.extra,
   };
   return look;
+}
+
+/** A look's fingerprint, as the database works it out (profiles_look_key): no two hunters may share one. The hair
+ * colour doesn't count when bald (it doesn't show). */
+export function lookKey(l: AvatarLook) {
+  return [l.skin, l.hair, l.hair === "bald" ? "-" : l.hairColour, l.top, l.topColour, l.bottomsColour, l.extra].join("|").toLowerCase();
 }
 
 /** Pick a look from a sequence of numbers in [0, 1). */
@@ -177,7 +214,7 @@ export function keeperLook(name: string): AvatarLook {
   const look = lookForId(`keeper:${name}`);
   const woman = /^(Mama|Iya|Aunty|Madam)(\s|$)/.test(name);
   const elder = /^(Baba|Alhaji)(\s|$)/.test(name);
-  const deep = SKIN_TONES.slice(3);
+  const deep = SKIN_TONES.slice(7);
   return {
     ...look,
     skin: deep[name.length % deep.length].color,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { LootaLogo } from "@/components/Logo";
 import { cardPath, prizeAmount, shareText } from "@/game/share-card";
 import { createClient } from "@/lib/supabase/client";
@@ -1197,17 +1197,30 @@ function RecapCard({ recap, huntId, username, onClose }: { recap: HuntRecap; hun
     }
   }
 
-  const link = (href: string, label: string, bg: string) => (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={`flex h-10 flex-1 items-center justify-center rounded-xl text-sm font-bold text-white ${bg}`}>
-      {label}
+  // One round icon in the column beside the card
+  const icon = "flex size-11 shrink-0 items-center justify-center rounded-full shadow-lg ring-1 ring-white/15 transition active:scale-95";
+  const linkIcon = (href: string, label: string, bg: string, svg: ReactNode) => (
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={label} title={label} className={`${icon} ${bg}`}>
+      {svg}
     </a>
   );
+  async function toInstagram() {
+    // Instagram has no web link to post to: the phone's share sheet (Instagram is in it), else save the picture
+    if (typeof navigator.canShare === "function") return share();
+    if (image) {
+      const a = document.createElement("a");
+      a.href = image;
+      a.download = "loota-card.png";
+      a.click();
+      setNote("Picture saved: post it on Instagram from your phone.");
+    }
+  }
 
   return (
-    <div className="pointer-events-auto fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-ink/85 p-5">
-      <div role="dialog" aria-label="Your hunt" className="loota-wonder-banner my-auto flex w-full max-w-sm flex-col gap-3">
-        <div className="flex flex-col gap-3 rounded-3xl bg-[#F5ECD8] p-6 text-[#3A2410]">
-          <LootaLogo height={52} tone="dark" />
+    <div className="pointer-events-auto fixed inset-0 z-[60] flex items-center justify-center bg-ink/95 p-3 backdrop-blur-sm" onClick={onClose}>
+      <div role="dialog" aria-label="Your hunt" className="flex max-h-full w-full max-w-md items-start gap-2" onClick={(e) => e.stopPropagation()}>
+        <div className="loota-wonder-banner flex max-h-[calc(100dvh-1.5rem)] min-w-0 flex-1 flex-col gap-2.5 overflow-y-auto rounded-3xl bg-[#F5ECD8] p-5 text-[#3A2410]">
+          <LootaLogo height={44} tone="dark" />
           <p className="text-xs font-extrabold uppercase tracking-widest text-[#8A5A00]">{recap.title}</p>
           <p className="font-display text-5xl font-extrabold leading-none">{recap.place ? ordinal(recap.place) : `${recap.keysHeld}/${recap.keys}`}</p>
           <p className="text-sm">
@@ -1216,7 +1229,7 @@ function RecapCard({ recap, huntId, username, onClose }: { recap: HuntRecap; hun
             {winner && !won ? " · a winner!" : ""}
           </p>
           {winner && (
-            <p className="flex items-center gap-2 self-start whitespace-nowrap rounded-2xl bg-[#3A2410] px-4 py-2 font-display text-xl font-extrabold text-gold" data-won>
+            <p className="flex items-center gap-1.5 self-start whitespace-nowrap rounded-2xl bg-[#3A2410] px-3 py-1.5 font-display text-lg font-extrabold leading-tight text-gold" data-won>
               <span aria-hidden="true">🏆</span>
               {won ? `You won ${won}` : "A winner!"}
             </p>
@@ -1242,30 +1255,66 @@ function RecapCard({ recap, huntId, username, onClose }: { recap: HuntRecap; hun
             </p>
           )}
           {recap.roadEvents > 0 && <p className="text-xs text-[#5A4020]">{recap.roadEvents} adventures on the road</p>}
+          {note && (
+            <p role="status" className="rounded-xl bg-[#3A2410]/10 px-3 py-1.5 text-xs font-bold">
+              {note}
+            </p>
+          )}
         </div>
-        <button type="button" onClick={() => void share()} className="h-12 rounded-2xl bg-gold font-display text-lg font-extrabold text-ink" data-share>
-          {won ? `Share: I won ${won}!` : "Share your card"}
-        </button>
-        {url && (
-          <div className="flex gap-2" aria-label="Share to">
-            {link(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, "WhatsApp", "bg-[#1FA855]")}
-            {link(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, "Facebook", "bg-[#1877F2]")}
-            {link(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, "X", "bg-black ring-1 ring-white/30")}
-          </div>
-        )}
-        {image && (
-          <a href={image} download="loota-card.png" className="text-center text-sm font-bold text-gold">
-            Save the card as a picture (for Instagram or TikTok)
-          </a>
-        )}
-        {note && (
-          <p role="status" className="text-center text-sm text-paper">
-            {note}
-          </p>
-        )}
-        <button type="button" onClick={onClose} className="h-11 rounded-2xl border-[1.5px] border-line font-bold text-paper">
-          Close
-        </button>
+        <div className="flex shrink-0 flex-col items-center gap-2" aria-label="Share to">
+          <button type="button" onClick={onClose} aria-label="Close" title="Close" className={`${icon} mb-2 bg-ink-2 text-paper`}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+          <button type="button" onClick={() => void share()} aria-label={won ? `Share: I won ${won}!` : "Share your card"} title="Share" className={`${icon} bg-gold text-ink`} data-share>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6" />
+            </svg>
+          </button>
+          {url &&
+            linkIcon(
+              `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`,
+              "Share on WhatsApp",
+              "bg-[#25D366] text-white",
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 2.2a9.8 9.8 0 00-8.4 14.8L2.3 21.7l4.8-1.3A9.8 9.8 0 1012 2.2zm0 1.8a8 8 0 11-4.1 14.9l-.3-.2-2.8.8.8-2.7-.2-.3A8 8 0 0112 4z" />
+                <path d="M8.9 7.4c.2 0 .4 0 .6.4l.8 1.9c.1.2 0 .4-.1.6l-.5.6c-.1.1-.2.3 0 .5.5.9 1.3 1.7 2.2 2.2.2.1.4.1.5 0l.7-.8c.2-.2.4-.2.6-.1l1.8.9c.2.1.4.2.4.4 0 .5-.2 1.2-.7 1.6-.6.4-1.4.6-2.3.3a9 9 0 01-5.2-4.6c-.5-1-.4-2.1.2-2.7.3-.3.6-.4.9-.4z" />
+              </svg>,
+            )}
+          <button type="button" onClick={() => void toInstagram()} aria-label="Share on Instagram" title="Instagram" className={`${icon} bg-[radial-gradient(circle_at_30%_110%,#FFD86B_0%,#FA7E1E_25%,#D62976_55%,#962FBF_75%,#4F5BD5_100%)] text-white`}>
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
+              <circle cx="12" cy="12" r="4" />
+              <circle cx="17.3" cy="6.7" r="1.1" fill="currentColor" stroke="none" />
+            </svg>
+          </button>
+          {url &&
+            linkIcon(
+              `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`,
+              "Share on Facebook",
+              "bg-[#1877F2] text-white",
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M13.6 21v-7.6h2.6l.4-3h-3V8.5c0-.9.3-1.5 1.5-1.5h1.6V4.3c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.9v3h2.6V21h3.1z" />
+              </svg>,
+            )}
+          {url &&
+            linkIcon(
+              `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,
+              "Share on X",
+              "bg-black text-white",
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L2 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z" />
+              </svg>,
+            )}
+          {image && (
+            <a href={image} download="loota-card.png" aria-label="Save the card as a picture" title="Save picture" className={`${icon} bg-paper text-ink`}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+              </svg>
+            </a>
+          )}
+        </div>
       </div>
     </div>
   );

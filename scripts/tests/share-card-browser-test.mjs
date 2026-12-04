@@ -98,8 +98,9 @@ try {
     const dlg = await p.$eval('[role="dialog"][aria-label="Your hunt"]', (d) => ({
       won: d.querySelector("[data-won]")?.textContent ?? "",
       keys: [...d.querySelectorAll("ol li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim() ?? ""),
-      share: d.querySelector("[data-share]")?.textContent ?? "",
-      links: [...d.querySelectorAll('[aria-label="Share to"] a')].map((a) => a.getAttribute("href") ?? ""),
+      share: d.querySelector("[data-share]")?.getAttribute("aria-label") ?? "",
+      links: [...d.querySelectorAll('[aria-label="Share to"] a:not([download])')].map((a) => a.getAttribute("href") ?? ""),
+      icons: [...d.querySelectorAll('[aria-label="Share to"] [aria-label]')].map((el) => el.getAttribute("aria-label")),
       save: d.querySelector("a[download]")?.getAttribute("href") ?? "",
     }));
     check("the card lists each key's time (12, 8 on the 2nd try, 20 min)", dlg.keys.length === 3 && /Key 1\s*12 min/.test(dlg.keys[0]) && /Key 2\s*8 min · 2 tries/.test(dlg.keys[1]) && /Key 3\s*20 min/.test(dlg.keys[2]), dlg.keys.join(" | "));
@@ -108,7 +109,23 @@ try {
     check("WhatsApp, Facebook and X links carry the card's page", dlg.links.length === 3 && dlg.links.every((l) => decodeURIComponent(l).includes(`/card/${huntId}/${winner.name}`)), dlg.links.join(" | ").slice(0, 160));
     check("…and the WhatsApp message says what they won", decodeURIComponent(dlg.links[0] ?? "").includes("I just won ₦20,000"));
     check("Save keeps the picture", dlg.save.endsWith(`/card/${huntId}/${winner.name}/image`));
+    check("the icons beside the card: close, share, WhatsApp, Instagram, Facebook, X, save", ["Close", "Share on WhatsApp", "Share on Instagram", "Share on Facebook", "Share on X", "Save the card as a picture"].every((l) => dlg.icons.includes(l)), dlg.icons.join(", "));
+    // Everything on one view (owner, 4 Dec 2026): the card, the close button and every icon on screen, no scrolling
+    const fits = async () => p.evaluate(() => {
+      const d = document.querySelector('[role="dialog"][aria-label="Your hunt"]');
+      const all = [d, ...d.querySelectorAll('[aria-label="Share to"] > *')].map((el) => el.getBoundingClientRect());
+      const card = d.firstElementChild.getBoundingClientRect();
+      const won = d.querySelector("[data-won]").getBoundingClientRect();
+      return all.every((r) => r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth) && won.right <= card.right && won.left >= card.left;
+    });
+    check("on a 390×844 phone: card, close and every icon in one view (prize banner inside the card)", await fits());
     await p.screenshot({ path: `${OUT}/card-in-game.png` });
+    await p.setViewport({ width: 360, height: 640, isMobile: true, hasTouch: true });
+    await new Promise((r) => setTimeout(r, 500));
+    check("on a small 360×640 phone too", await fits());
+    await p.screenshot({ path: `${OUT}/card-in-game-small.png` });
+    await p.click('[role="dialog"][aria-label="Your hunt"] button[aria-label="Close"]');
+    check("the close button closes it", !(await p.$('[role="dialog"][aria-label="Your hunt"]')));
   }
   check("no page errors", problems.length === 0, problems.join(" | "));
 } catch (e) {

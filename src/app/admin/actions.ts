@@ -353,6 +353,21 @@ export async function setPublished(form: FormData) {
   back(publish ? "Published: hunters can see and join it in the lobby." : "Unpublished: hidden from hunters.");
 }
 
+/** Where to watch the hunt live (YouTube, Facebook or TikTok), shown to everyone as "Watch live"; blank removes it. */
+const STREAM = /^https:\/\/([a-z0-9-]+\.)?(youtube\.com|youtu\.be|facebook\.com|fb\.watch|tiktok\.com)\/[^\s<>"]{1,255}$/;
+export async function setStreamUrl(form: FormData) {
+  await owner();
+  const hunt = text(form, "hunt");
+  const url = text(form, "stream");
+  if (!UUID.test(hunt)) back("Unknown hunt.", true);
+  if (url && !STREAM.test(url)) back("Paste the full link of the live stream (https://youtube.com/…, youtu.be/…, facebook.com/… or tiktok.com/…).", true);
+  const { error } = await createAdminClient().from("hunts").update({ stream_url: url || null }).eq("id", hunt);
+  if (error) back(`Couldn't save the link: ${error.message}`, true);
+  revalidatePath("/admin");
+  revalidatePath("/lobby");
+  back(url ? "Live stream link saved: hunters see \"Watch live\" on the hunt." : "Live stream link removed.");
+}
+
 /**
  * Delete a hunt for good (owner, 31 Oct 2026: "remove all hunts we do not need"): its keys, hunters, trials, story and
  * bonuses go with it; coins already won stay with the hunters. Never a live one (unpublish it first, so nobody racing

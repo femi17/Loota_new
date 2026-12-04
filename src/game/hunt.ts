@@ -58,6 +58,8 @@ export type HuntSummary = {
   phase: HuntPhase;
   /** Runs round the clock (test hunts): no rest from 9 pm to 9 am. */
   allDay?: boolean;
+  /** Where the hunt is streamed live (YouTube, Facebook or TikTok), when the owner has set it. */
+  streamUrl?: string | null;
   keys: number;
   players: number;
   joined: boolean;

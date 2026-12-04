@@ -15,6 +15,7 @@ import trialShot from "@/images/landing/trial.webp";
 import keeperShot from "@/images/landing/keeper.webp";
 import storyShot from "@/images/landing/masquerade.webp";
 import petrolShot from "@/images/landing/petrol.webp";
+import { WatchLive } from "@/components/WatchLive";
 import chessShot from "@/images/landing/chess.webp";
 
 export const metadata: Metadata = { title: "Loota: a treasure hunt on the real map" };
@@ -78,7 +79,7 @@ async function LiveHunt() {
   await connection();
   const { data: h } = await createAdminClient()
     .from("hunts")
-    .select("id, title, prize, starts_at, ends_at, hunt_players(count)")
+    .select("id, title, prize, starts_at, ends_at, stream_url, hunt_players(count)")
     .eq("published", true)
     .gt("ends_at", new Date().toISOString())
     .order("starts_at")
@@ -88,7 +89,7 @@ async function LiveHunt() {
   const live = started(h.starts_at);
   const night = live && resting();
   const hunters = (h.hunt_players as unknown as { count: number }[] | null)?.[0]?.count ?? 0;
-  return (
+  const strip = (
     <Link href="/signup" className="flex max-w-xl items-center gap-3 rounded-2xl bg-ink-2 px-4 py-3 ring-1 ring-gold/60 hover:ring-gold" aria-label={`${live ? "Live now" : "Coming up"}: ${h.title}`}>
       <span className={`size-2.5 shrink-0 rounded-full ${live && !night ? "loota-live-dot bg-danger" : "bg-gold"}`} aria-hidden="true" />
       <span className="min-w-0 flex-1">
@@ -106,6 +107,14 @@ async function LiveHunt() {
         </b>
       </span>
     </Link>
+  );
+  if (!h.stream_url) return strip;
+  // Not playing? Watch it (owner, 4 Dec 2026: "even if people are not playing they can watch live")
+  return (
+    <div className="flex max-w-xl flex-col gap-2">
+      {strip}
+      <WatchLive url={h.stream_url} live={live && !night} className="h-12 px-4" />
+    </div>
   );
 }
 

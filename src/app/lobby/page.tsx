@@ -8,6 +8,7 @@ import { ChestArt } from "@/components/ChestArt";
 import { Countdown } from "@/components/Countdown";
 import { getPlayer, type Player } from "@/lib/player";
 import { listHunts } from "@/lib/hunts";
+import { WatchLive } from "@/components/WatchLive";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { logOut } from "../(auth)/actions";
@@ -219,6 +220,7 @@ function HuntHero({ h, trailer, held }: { h: HuntSummary; trailer?: Trailer; hel
             {Icon.play()}
             Continue the hunt
           </PlayLink>
+          {h.streamUrl && <WatchLive url={h.streamUrl} live className="h-11 text-sm" />}
         </div>
       </article>
     </section>
@@ -318,6 +320,7 @@ function HuntCard({ h, trailer }: { h: HuntSummary; trailer?: Trailer }) {
               ? `Resting for the night: back at 9 am (Lagos time) · ends ${when(h.endsAt)}`
               : `Ended ${when(h.endsAt)}`}
       </p>
+      {h.streamUrl && h.phase !== "ended" && <WatchLive url={h.streamUrl} live={live} className="h-11 text-sm" />}
     </article>
   );
 }

@@ -6,7 +6,7 @@ import { Logo } from "@/components/Logo";
 import { FormMessage } from "@/components/FormField";
 import { getPlayer } from "@/lib/player";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createStoryHunt, setPublished } from "./actions";
+import { createStoryHunt, setPublished, setStreamUrl } from "./actions";
 import { dayName, lagosDay, nextHuntDay } from "./huntDay";
 import { StoryPictures } from "./StoryPictures";
 import { StoryProgress } from "./StoryProgress";
@@ -70,6 +70,8 @@ type HuntRow = {
   story_pictures: { n: number; chapter: number; prompt: string; path: string | null }[];
   /** The story's trailer in Storage (bucket story-trailers), shown in the lobby. */
   trailer_path: string | null;
+  /** Where the hunt is streamed live (shown to everyone as "Watch live"). */
+  stream_url: string | null;
   /** The trailer's voice-over script and voices, from the story (not the whole story: it holds the answers). */
   trailer: Trailer | null;
   voices: { name: string; direction: string }[] | null;
@@ -111,7 +113,7 @@ async function Admin({ searchParams }: { searchParams: SearchParams }) {
 
   const { data } = await createAdminClient()
     .from("hunts")
-    .select("id, title, prize, winners, starts_at, ends_at, published, story_status, keys_wanted, region, area_country, area_state, trailer_path, trailer:story->production->trailer, voices:story->production->voices, hunt_keys(count), hunt_players(count), story_pictures(n, chapter, prompt, path)")
+    .select("id, title, prize, winners, starts_at, ends_at, published, stream_url, story_status, keys_wanted, region, area_country, area_state, trailer_path, trailer:story->production->trailer, voices:story->production->voices, hunt_keys(count), hunt_players(count), story_pictures(n, chapter, prompt, path)")
     .order("starts_at", { ascending: false });
   const hunts = (data ?? []) as HuntRow[];
   // The question library's stock warning (owner, 3 Dec 2026: 'a stock warning in your owner tools')
@@ -222,6 +224,25 @@ async function Admin({ searchParams }: { searchParams: SearchParams }) {
                     <p className="text-sm text-muted">
                       Prize: {h.prize} · {h.winners} winners · {lagos(h.starts_at)} to {lagos(h.ends_at)} · {keys || h.keys_wanted || 0} keys {areaLabel(huntArea(h))} · {players} hunters joined
                     </p>
+                    {status(h) !== "finished" && (
+                      <form action={setStreamUrl} className="flex flex-wrap items-center gap-2" data-stream-form>
+                        <input type="hidden" name="hunt" value={h.id} />
+                        <label className="text-sm text-muted" htmlFor={`stream-${h.id}`}>
+                          📺 Live stream link
+                        </label>
+                        <input
+                          id={`stream-${h.id}`}
+                          name="stream"
+                          type="url"
+                          defaultValue={h.stream_url ?? ""}
+                          placeholder="https://youtube.com/live/…"
+                          className="h-10 min-w-0 flex-1 rounded-xl border-[1.5px] border-line bg-ink px-3 text-sm"
+                        />
+                        <button type="submit" className="h-10 rounded-xl border-[1.5px] border-gold px-4 text-sm font-bold">
+                          Save
+                        </button>
+                      </form>
+                    )}
 
                     {h.story_status === "waiting" && <StoryWaiting hunt={h.id} keys={h.keys_wanted ?? 5} area={areaRequest(huntArea(h))} />}
                     {(h.story_status === "writing" || h.story_status === "failed") && <StoryProgress hunt={h.id} status={h.story_status} />}

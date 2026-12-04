@@ -111,6 +111,20 @@ type State = {
 /** What the camera shows: the whole field, or one hunter up close. */
 type View = { kind: "field" } | { kind: "follow"; id: string };
 
+/**
+ * Promo recordings (owner, 4 Dec 2026: the welcome video), from the broadcast's own address, read once: ?sky=day (daylight
+ * whatever the hour) and ?zoom=18.5 (closer in on a hunter on foot or riding their own; 16 to 19.5).
+ */
+let promoRead: { day: boolean; zoom: number } | null = null;
+function promo() {
+  if (!promoRead) {
+    const q = new URLSearchParams(window.location.search);
+    const z = Number(q.get("zoom"));
+    promoRead = { day: q.get("sky") === "day", zoom: z >= 16 && z <= 19.5 ? z : 0 };
+  }
+  return promoRead;
+}
+
 const MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 const POLL_MS = 4000;
 const LIVE_FRESH_MS = 15_000; // a live position newer than this beats the saved one
@@ -1242,7 +1256,8 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           skyAt = t;
           const here = followPos ?? { lng: map.getCenter().lng, lat: map.getCenter().lat };
           const followedWeather = viewRef.current.kind === "follow" ? (s.hunters.find((x) => viewRef.current.kind === "follow" && x.id === viewRef.current.id)?.weather ?? null) : null;
-          const light = daylight(serverNowFor(), here.lng, here.lat) * weatherDim(followedWeather);
+          const sun = promo().day ? 1 : daylight(serverNowFor(), here.lng, here.lat);
+          const light = sun * weatherDim(followedWeather);
           const dark = 1 - light;
           if (map.getLayer("b-night-ground")) {
             // Dusk and dawn a deep purple; full night a dark blue (as the game's)
@@ -1678,6 +1693,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
               if (followed.plane) followed.plane.body.position.y = 1.6 + 8 * height * height * (3 - 2 * height);
               followed.entity.scaleBy = 0.45 + (1.4 - 0.45) * climb * climb * (3 - 2 * climb);
             }
+            if (!r && promo().zoom) zoom = promo().zoom;
             // In a scene: the same place at the kerb, the keeper and the hunter in it, looked into as on their screen
             const T = motionSkew !== null ? drawnWall + motionSkew - motionDelay : 0;
             const anyScene = motionSkew !== null && !ride ? sceneAt(h.id, T) : null;

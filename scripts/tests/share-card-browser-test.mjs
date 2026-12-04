@@ -94,7 +94,7 @@ try {
   check("the finished hunter's panel offers their card", opened);
   if (opened) {
     await p.evaluate(() => [...document.querySelectorAll("button")].find((b) => /Your hunt, in one card/.test(b.textContent ?? ""))?.click());
-    await p.waitForSelector('[role="dialog"][aria-label="Your hunt"] [data-share]', { timeout: 20000 });
+    await p.waitForSelector('[role="dialog"][aria-label="Your hunt"] button[aria-label="Close"]', { timeout: 20000 });
     const dlg = await p.$eval('[role="dialog"][aria-label="Your hunt"]', (d) => ({
       won: d.querySelector("[data-won]")?.textContent ?? "",
       keys: [...d.querySelectorAll("ol li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim() ?? ""),
@@ -105,11 +105,11 @@ try {
     }));
     check("the card lists each key's time (12, 8 on the 2nd try, 20 min)", dlg.keys.length === 3 && /Key 1\s*12 min/.test(dlg.keys[0]) && /Key 2\s*8 min · 2 tries/.test(dlg.keys[1]) && /Key 3\s*20 min/.test(dlg.keys[2]), dlg.keys.join(" | "));
     check("…says \"You won ₦20,000\"", dlg.won.includes("You won ₦20,000"), dlg.won);
-    check("…and shares with \"Share: I won ₦20,000!\"", dlg.share.includes("I won ₦20,000"), dlg.share);
+    check("no separate share icon (the owner: it did nothing)", dlg.share === "", dlg.share);
     check("WhatsApp, Facebook and X links carry the card's page", dlg.links.length === 3 && dlg.links.every((l) => decodeURIComponent(l).includes(`/card/${huntId}/${winner.name}`)), dlg.links.join(" | ").slice(0, 160));
     check("…and the WhatsApp message says what they won", decodeURIComponent(dlg.links[0] ?? "").includes("I just won ₦20,000"));
     check("Save keeps the picture", dlg.save.endsWith(`/card/${huntId}/${winner.name}/image`));
-    check("the icons beside the card: close, share, WhatsApp, Instagram, Facebook, X, save", ["Close", "Share on WhatsApp", "Share on Instagram", "Share on Facebook", "Share on X", "Save the card as a picture"].every((l) => dlg.icons.includes(l)), dlg.icons.join(", "));
+    check("the icons beside the card: close, WhatsApp, Instagram, Facebook, X, save", ["Close", "Share on WhatsApp", "Share on Instagram", "Share on Facebook", "Share on X", "Save the card as a picture"].every((l) => dlg.icons.includes(l)), dlg.icons.join(", "));
     // Everything on one view (owner, 4 Dec 2026): the card, the close button and every icon on screen, no scrolling
     const fits = async () => p.evaluate(() => {
       const d = document.querySelector('[role="dialog"][aria-label="Your hunt"]');
@@ -126,6 +126,23 @@ try {
     await p.screenshot({ path: `${OUT}/card-in-game-small.png` });
     await p.click('[role="dialog"][aria-label="Your hunt"] button[aria-label="Close"]');
     check("the close button closes it", !(await p.$('[role="dialog"][aria-label="Your hunt"]')));
+
+    // On a computer, Instagram saves the picture (no share sheet there) and says so: a desktop-sized window of its own
+    // (the phone's closed first: one device at a time)
+    await p.close();
+    const pc = await browser.newPage();
+    pc.on("pageerror", (e) => problems.push(e.message));
+    await pc.setViewport({ width: 1280, height: 900 });
+    const cdp = await pc.createCDPSession();
+    await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: OUT }).catch(() => undefined);
+    await pc.goto(`${GAME}/play?hunt=${huntId}`, { waitUntil: "networkidle2", timeout: 120000 });
+    await pc.waitForFunction(() => [...document.querySelectorAll("button")].find((b) => /Your hunt, in one card/.test(b.textContent ?? "")), { timeout: 60000 });
+    await pc.evaluate(() => [...document.querySelectorAll("button")].find((b) => /Your hunt, in one card/.test(b.textContent ?? ""))?.click());
+    await pc.waitForSelector('[role="dialog"][aria-label="Your hunt"] button[aria-label="Share on Instagram"]', { timeout: 20000 });
+    await pc.click('[role="dialog"][aria-label="Your hunt"] button[aria-label="Share on Instagram"]');
+    await new Promise((r) => setTimeout(r, 800));
+    const said = await pc.$eval('[role="dialog"][aria-label="Your hunt"]', (d) => d.querySelector('[role="status"]')?.textContent ?? "");
+    check("on a computer, Instagram saves the picture and says so", /Picture saved/.test(said), said);
   }
   check("no page errors", problems.length === 0, problems.join(" | "));
 } catch (e) {

@@ -1205,8 +1205,10 @@ function RecapCard({ recap, huntId, username, onClose }: { recap: HuntRecap; hun
     </a>
   );
   async function toInstagram() {
-    // Instagram has no web link to post to: the phone's share sheet (Instagram is in it), else save the picture
-    if (typeof navigator.canShare === "function") return share();
+    // Instagram has no web link to post to: on a phone, its share sheet with the picture (Instagram is in it); on a
+    // computer (no share sheet worth the name), save the picture to post from the phone
+    const phone = window.matchMedia("(pointer: coarse)").matches;
+    if (phone && typeof navigator.canShare === "function") return share();
     if (image) {
       const a = document.createElement("a");
       a.href = image;
@@ -1265,11 +1267,6 @@ function RecapCard({ recap, huntId, username, onClose }: { recap: HuntRecap; hun
           <button type="button" onClick={onClose} aria-label="Close" title="Close" className={`${icon} mb-2 bg-ink-2 text-paper`}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
-          <button type="button" onClick={() => void share()} aria-label={won ? `Share: I won ${won}!` : "Share your card"} title="Share" className={`${icon} bg-gold text-ink`} data-share>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6" />
             </svg>
           </button>
           {url &&

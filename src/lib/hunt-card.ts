@@ -16,40 +16,61 @@ export type HuntCard = {
   hunters: number;
   keys: number;
   keysHeld: number;
+  /** The whole hunt, joined to last key (minutes), or null while still hunting. */
   minutes: number | null;
   winner: boolean;
   /** What a winner won, e.g. "₦20,000" (from the hunt's prize line), or null. */
   won: string | null;
+  /** Each key's time since the one before, and the tries at it (hunt_recap). */
+  perKey: { key: number; minutes: number; tries: number }[];
+  medals: { kind: "first" | "golden" | "showdown"; key: number }[];
+  bonusCoins: number;
+  roadEvents: number;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NAME = /^[A-Za-z0-9_]{3,20}$/;
 
+type Recap = {
+  title: string;
+  prize: string;
+  winners: number;
+  place: number | null;
+  keys: number;
+  keysHeld: number;
+  joinedAt: string;
+  finishedAt: string | null;
+  hunters: number;
+  perKey: { key: number; minutes: number; tries: number }[];
+  medals: { kind: "first" | "golden" | "showdown"; key: number }[];
+  bonusCoins: number;
+  roadEvents: number;
+};
+
+/** The same card the hunter sees at the end of the hunt (hunt_recap, for them), for anyone to see and share. */
 export async function huntCard(huntId: string, name: string): Promise<HuntCard | null> {
   if (!UUID.test(huntId) || !NAME.test(name)) return null;
   const db = createAdminClient();
-  const [{ data: hunt }, { data: profile }] = await Promise.all([
-    db.from("hunts").select("id, title, prize, winners, published").eq("id", huntId).maybeSingle(),
-    db.from("profiles").select("id, username").eq("username", name).maybeSingle(),
-  ]);
-  if (!hunt?.published || !profile) return null;
-  const [{ data: me }, { count: hunters }, { count: keys }] = await Promise.all([
-    db.from("hunt_players").select("joined_at, finished_at, place, keys_held").eq("hunt_id", huntId).eq("user_id", profile.id).maybeSingle(),
-    db.from("hunt_players").select("user_id", { count: "exact", head: true }).eq("hunt_id", huntId),
-    db.from("hunt_keys").select("n", { count: "exact", head: true }).eq("hunt_id", huntId),
-  ]);
-  if (!me) return null;
-  const winner = me.place != null && me.place <= hunt.winners && !/no prize/i.test(hunt.prize);
+  const { data: profile } = await db.from("profiles").select("id, username").eq("username", name).maybeSingle();
+  if (!profile) return null;
+  const { data } = await db.rpc("hunt_recap_for", { p_hunt: huntId, p_user: profile.id });
+  const r = data as Recap | null;
+  if (!r) return null;
+  const winner = r.place != null && r.place <= r.winners && !/no prize/i.test(r.prize);
   return {
-    hunt: hunt.id,
-    title: hunt.title,
+    hunt: huntId,
+    title: r.title,
     name: profile.username,
-    place: me.place,
-    hunters: hunters ?? 0,
-    keys: keys ?? 0,
-    keysHeld: me.keys_held ?? 0,
-    minutes: me.finished_at ? Math.max(1, Math.round((Date.parse(me.finished_at) - Date.parse(me.joined_at)) / 60000)) : null,
+    place: r.place,
+    hunters: r.hunters,
+    keys: r.keys,
+    keysHeld: r.keysHeld,
+    minutes: r.finishedAt ? Math.max(1, Math.round((Date.parse(r.finishedAt) - Date.parse(r.joinedAt)) / 60000)) : null,
     winner,
-    won: winner ? prizeAmount(hunt.prize) : null,
+    won: winner ? prizeAmount(r.prize) : null,
+    perKey: r.perKey ?? [],
+    medals: r.medals ?? [],
+    bonusCoins: r.bonusCoins ?? 0,
+    roadEvents: r.roadEvents ?? 0,
   };
 }

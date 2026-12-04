@@ -1159,10 +1159,11 @@ function Bonuses({ bonuses }: { bonuses: Bonus[] }) {
 }
 
 /**
- * The player's hunt in one card, a picture drawn by the server (owner, 4 Dec 2026: "add what they won… share the card
- * on their socials"): a winner's shows the cash they won. Share sends the picture itself (WhatsApp, Instagram,
- * Facebook…: the phone's own share sheet) with a link to the card's page, whose preview is the card; WhatsApp, Facebook
- * and X buttons share the link; Save keeps the picture. Each key's time and the medals are underneath.
+ * The player's hunt in one card: place, each key's time, medals, bonus coins (owner, 4 Dec 2026: "I like the other
+ * card… I just want to show the prize on the card and be able to share it"). A winner's card says what they won.
+ * Share sends the same card as a picture (drawn by the server, /card/<hunt>/<hunter>/image) through the phone's share
+ * sheet (WhatsApp, Instagram, Facebook…) with a link to the card's page, whose preview is the card; WhatsApp, Facebook
+ * and X buttons share the link; Save keeps the picture.
  */
 function RecapCard({ recap, huntId, username, onClose }: { recap: HuntRecap; huntId: string; username: string; onClose: () => void }) {
   const total = recap.finishedAt ? Math.round((Date.parse(recap.finishedAt) - Date.parse(recap.joinedAt)) / 60000) : null;
@@ -1171,7 +1172,6 @@ function RecapCard({ recap, huntId, username, onClose }: { recap: HuntRecap; hun
   const won = winner ? prizeAmount(recap.prize) : null;
   const page = username ? cardPath(huntId, username) : null;
   const image = page ? `${page}/image` : null;
-  const [loaded, setLoaded] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const url = page && typeof window !== "undefined" ? `${window.location.origin}${page}` : "";
   const text = shareText({ won, winner, place: recap.place, hunters: recap.hunters, keys: recap.keys, title: recap.title });
@@ -1204,21 +1204,45 @@ function RecapCard({ recap, huntId, username, onClose }: { recap: HuntRecap; hun
   );
 
   return (
-    <div className="pointer-events-auto fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-ink/90 p-4">
+    <div className="pointer-events-auto fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-ink/85 p-5">
       <div role="dialog" aria-label="Your hunt" className="loota-wonder-banner my-auto flex w-full max-w-sm flex-col gap-3">
-        {image ? (
-          <div className="relative aspect-[4/5] w-full overflow-hidden rounded-3xl bg-ink-2 ring-1 ring-gold/50">
-            {!loaded && <p className="absolute inset-0 grid place-items-center text-sm text-muted">Drawing your card…</p>}
-            {/* eslint-disable-next-line @next/next/no-img-element -- drawn on the server per hunter */}
-            <img src={image} alt={won ? `You won ${won}` : "Your hunt card"} onLoad={() => setLoaded(true)} className={`h-full w-full object-cover ${loaded ? "" : "opacity-0"}`} />
-          </div>
-        ) : (
-          <div className="flex flex-col gap-1 rounded-3xl bg-[#F5ECD8] p-6 text-[#3A2410]">
-            <LootaLogo height={52} tone="dark" />
-            <p className="font-display text-5xl font-extrabold leading-none">{recap.place ? ordinal(recap.place) : `${recap.keysHeld}/${recap.keys}`}</p>
-            <p className="text-sm">{won ? `You won ${won}!` : recap.place ? `of ${recap.hunters} hunters` : "keys so far"}</p>
-          </div>
-        )}
+        <div className="flex flex-col gap-3 rounded-3xl bg-[#F5ECD8] p-6 text-[#3A2410]">
+          <LootaLogo height={52} tone="dark" />
+          <p className="text-xs font-extrabold uppercase tracking-widest text-[#8A5A00]">{recap.title}</p>
+          <p className="font-display text-5xl font-extrabold leading-none">{recap.place ? ordinal(recap.place) : `${recap.keysHeld}/${recap.keys}`}</p>
+          <p className="text-sm">
+            {recap.place ? `of ${recap.hunters} hunters` : "keys so far"}
+            {total != null ? ` · ${total} minutes` : ""}
+            {winner && !won ? " · a winner!" : ""}
+          </p>
+          {winner && (
+            <p className="flex items-center gap-2 self-start whitespace-nowrap rounded-2xl bg-[#3A2410] px-4 py-2 font-display text-xl font-extrabold text-gold" data-won>
+              <span aria-hidden="true">🏆</span>
+              {won ? `You won ${won}` : "A winner!"}
+            </p>
+          )}
+          <ol className="flex flex-col gap-1 border-t border-[#3A2410]/20 pt-2 text-sm">
+            {recap.perKey.map((k) => (
+              <li key={k.key} className="flex justify-between">
+                <span>🗝 Key {k.key}</span>
+                <span className="font-bold">
+                  {k.minutes} min{k.tries > 1 ? ` · ${k.tries} tries` : ""}
+                </span>
+              </li>
+            ))}
+          </ol>
+          {recap.medals.length > 0 && (
+            <p className="text-sm" aria-label="Medals">
+              {recap.medals.map((m, i) => (
+                <span key={i} className="mr-2">
+                  {medalIcon[m.kind]} Key {m.key}
+                </span>
+              ))}
+              <b>+{recap.bonusCoins} coins</b>
+            </p>
+          )}
+          {recap.roadEvents > 0 && <p className="text-xs text-[#5A4020]">{recap.roadEvents} adventures on the road</p>}
+        </div>
         <button type="button" onClick={() => void share()} className="h-12 rounded-2xl bg-gold font-display text-lg font-extrabold text-ink" data-share>
           {won ? `Share: I won ${won}!` : "Share your card"}
         </button>
@@ -1231,7 +1255,7 @@ function RecapCard({ recap, huntId, username, onClose }: { recap: HuntRecap; hun
         )}
         {image && (
           <a href={image} download="loota-card.png" className="text-center text-sm font-bold text-gold">
-            Save the picture (for Instagram or TikTok)
+            Save the card as a picture (for Instagram or TikTok)
           </a>
         )}
         {note && (
@@ -1239,24 +1263,6 @@ function RecapCard({ recap, huntId, username, onClose }: { recap: HuntRecap; hun
             {note}
           </p>
         )}
-        <details className="rounded-2xl bg-ink-2 p-3 text-sm text-paper ring-1 ring-line">
-          <summary className="cursor-pointer font-bold">
-            Your keys{total != null ? ` · ${total} minutes` : ""}
-            {recap.medals.length ? ` · ${recap.medals.map((m) => medalIcon[m.kind]).join(" ")}` : ""}
-          </summary>
-          <ol className="mt-2 flex flex-col gap-1">
-            {recap.perKey.map((k) => (
-              <li key={k.key} className="flex justify-between">
-                <span>🗝 Key {k.key}</span>
-                <span className="font-bold">
-                  {k.minutes} min{k.tries > 1 ? ` · ${k.tries} tries` : ""}
-                </span>
-              </li>
-            ))}
-          </ol>
-          {recap.medals.length > 0 && <p className="mt-2 text-gold">+{recap.bonusCoins} bonus coins</p>}
-          {recap.roadEvents > 0 && <p className="mt-1 text-xs text-muted">{recap.roadEvents} adventures on the road</p>}
-        </details>
         <button type="button" onClick={onClose} className="h-11 rounded-2xl border-[1.5px] border-line font-bold text-paper">
           Close
         </button>

@@ -1,8 +1,10 @@
 // The hunter's share card (owner, 4 Dec 2026: "add what they won… share the card on their socials"), on the game at
 // localhost:3000. A throwaway hunt ("₦20,000 each to 5 winners", 3 keys) with a winner (1st) and a finisher outside
-// the winners (6th): the card picture is drawn in both sizes (4:5 to post, 1200×630 for link previews); a winner's card
-// page says what they won and its link preview is the card; a non-winner's doesn't claim a prize; the in-game card shows
-// the picture with "Share: I won ₦20,000!" and WhatsApp / Facebook / X links to the card's page. Everything is deleted.
+// the winners (6th), each key won at a known time (12, 8 and 20 minutes; key 2 on the second try): the card picture is
+// drawn in both sizes (4:5 to post, 1200×630 for link previews); a winner's card page says what they won and its link
+// preview is the card; a non-winner's doesn't claim a prize; the in-game card (owner, 4 Dec 2026: the card "that shows
+// each time it takes to get each key", with the prize) lists each key's time, says "You won ₦20,000", and shares with
+// "Share: I won ₦20,000!" and WhatsApp / Facebook / X links to the card's page. Everything is deleted.
 //   SHOTS=<folder> node scripts/tests/share-card-browser-test.mjs
 import { createRequire } from "node:module";
 import puppeteer from "puppeteer-core";
@@ -45,8 +47,17 @@ try {
   huntId = h.id;
   for (const n of [1, 2, 3]) await admin.from("hunt_keys").insert({ hunt_id: huntId, n, riddle: "Test riddle.", category: "maths", area_lng: 3.5, area_lat: 6.6, area_radius_m: 800, spot_lng: 3.5, spot_lat: 6.6 });
   await admin.from("hunt_players").insert([
-    { hunt_id: huntId, user_id: winner.id, joined_at: ago(3600), keys_held: 3, finished_at: ago(600), place: 1 },
+    { hunt_id: huntId, user_id: winner.id, joined_at: ago(3000), keys_held: 3, finished_at: ago(600), place: 1 },
     { hunt_id: huntId, user_id: sixth.id, joined_at: ago(3600), keys_held: 3, finished_at: ago(300), place: 6 },
+  ]);
+
+  // The winner's keys: 12 min, 8 min (a failed try first), 20 min
+  const t = (min) => ago(3000 - min * 60);
+  await admin.from("trial_attempts").insert([
+    { hunt_id: huntId, user_id: winner.id, key_n: 1, questions: [], status: "passed", started_at: t(11), ended_at: t(12) },
+    { hunt_id: huntId, user_id: winner.id, key_n: 2, questions: [], status: "failed", started_at: t(15), ended_at: t(16) },
+    { hunt_id: huntId, user_id: winner.id, key_n: 2, questions: [], status: "passed", started_at: t(19), ended_at: t(20) },
+    { hunt_id: huntId, user_id: winner.id, key_n: 3, questions: [], status: "passed", started_at: t(39), ended_at: t(40) },
   ]);
 
   // The pictures
@@ -83,14 +94,17 @@ try {
   check("the finished hunter's panel offers their card", opened);
   if (opened) {
     await p.evaluate(() => [...document.querySelectorAll("button")].find((b) => /Your hunt, in one card/.test(b.textContent ?? ""))?.click());
-    await p.waitForSelector('[role="dialog"][aria-label="Your hunt"] img', { timeout: 20000 });
-    await p.waitForFunction(() => { const i = document.querySelector('[role="dialog"][aria-label="Your hunt"] img'); return i && i.complete && i.naturalWidth > 0; }, { timeout: 30000 });
+    await p.waitForSelector('[role="dialog"][aria-label="Your hunt"] [data-share]', { timeout: 20000 });
     const dlg = await p.$eval('[role="dialog"][aria-label="Your hunt"]', (d) => ({
+      won: d.querySelector("[data-won]")?.textContent ?? "",
+      keys: [...d.querySelectorAll("ol li")].map((li) => li.textContent?.replace(/\s+/g, " ").trim() ?? ""),
       share: d.querySelector("[data-share]")?.textContent ?? "",
       links: [...d.querySelectorAll('[aria-label="Share to"] a')].map((a) => a.getAttribute("href") ?? ""),
       save: d.querySelector("a[download]")?.getAttribute("href") ?? "",
     }));
-    check("the card shows the picture and \"Share: I won ₦20,000!\"", dlg.share.includes("I won ₦20,000"), dlg.share);
+    check("the card lists each key's time (12, 8 on the 2nd try, 20 min)", dlg.keys.length === 3 && /Key 1\s*12 min/.test(dlg.keys[0]) && /Key 2\s*8 min · 2 tries/.test(dlg.keys[1]) && /Key 3\s*20 min/.test(dlg.keys[2]), dlg.keys.join(" | "));
+    check("…says \"You won ₦20,000\"", dlg.won.includes("You won ₦20,000"), dlg.won);
+    check("…and shares with \"Share: I won ₦20,000!\"", dlg.share.includes("I won ₦20,000"), dlg.share);
     check("WhatsApp, Facebook and X links carry the card's page", dlg.links.length === 3 && dlg.links.every((l) => decodeURIComponent(l).includes(`/card/${huntId}/${winner.name}`)), dlg.links.join(" | ").slice(0, 160));
     check("…and the WhatsApp message says what they won", decodeURIComponent(dlg.links[0] ?? "").includes("I just won ₦20,000"));
     check("Save keeps the picture", dlg.save.endsWith(`/card/${huntId}/${winner.name}/image`));
@@ -103,6 +117,7 @@ try {
 } finally {
   await browser?.close();
   if (huntId) {
+    await admin.from("trial_attempts").delete().eq("hunt_id", huntId);
     await admin.from("hunt_players").delete().eq("hunt_id", huntId);
     await admin.from("hunt_keys").delete().eq("hunt_id", huntId);
     await admin.from("hunts").delete().eq("id", huntId);

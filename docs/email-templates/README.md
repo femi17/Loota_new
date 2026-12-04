@@ -2,7 +2,7 @@
 
 Paste each file into **Supabase → Authentication → Emails → Templates**: pick the template, set the subject, switch the body to source/HTML and paste the whole file.
 
-**Before you paste:** in **Authentication → URL Configuration**, the **Site URL** must be `https://playloota.com` (the templates build every link from it), and the **Redirect URLs** should include `https://playloota.com/**`.
+**Before you paste:** in **Authentication → URL Configuration**, the **Site URL** must be `https://www.playloota.com` (the templates build every link from it; playloota.com forwards to www since 4 Dec 2026), and the **Redirect URLs** should include `https://www.playloota.com/**` and `https://playloota.com/**`.
 
 Every link is the "token hash" kind (`/auth/confirm?token_hash=…`): it works when the email is opened on another phone or browser than the one used to sign up, as happens when people sign up inside Facebook's or Instagram's own browser from an ad.
 

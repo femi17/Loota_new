@@ -48,6 +48,8 @@ export type HuntActions = {
   goTo: (place: Place) => void;
   /** Where the hunter is. */
   where: () => LngLat;
+  /** Ask the police now (an arrest just made: the cell, on screen). */
+  lawNow: () => void;
 };
 
 const ANSWER_MS = 15_000;
@@ -466,9 +468,14 @@ export function HuntPanel({
     setLocking(true);
     try {
       const { data } = await supabase.rpc("lock_guess", { p_hunt: huntId, p_lng: place.lng, p_lat: place.lat, p_name: place.name });
-      const r = data as { ok: boolean; reason?: string } | null;
+      const r = data as { ok: boolean; reason?: string; arrested?: boolean } | null;
       clockFrom(data);
-      if (r?.ok) {
+      if (r?.ok && r.arrested) {
+        // Named the right place faster than the chapter can be read (owner, 4 Dec 2026): the police
+        cue("wrong");
+        setFeedback({ text: "🚔 That was too fast to have read the chapter. The police are taking you in.", hot: false });
+        actions.current?.lawNow();
+      } else if (r?.ok) {
         cue("go");
         setFeedback({ text: `📍 Locked in: ${place.name}. Go! Nobody knows if it's right until they get there.`, hot: false });
         actions.current?.goTo(place);

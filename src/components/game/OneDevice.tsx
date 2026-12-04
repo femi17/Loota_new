@@ -18,7 +18,27 @@ const kindOfThis = (): Other["kind"] => (typeof navigator !== "undefined" && /Mo
  * so the broadcast sees one hunter) under a message that stays until all but one are closed: closing the tab, or
  * "Close it here". The one left carries on. A device closed here can open the game again ("Play here").
  */
+/** This browser's own random ID (fair play: the Prizes page sees accounts sharing one; owner, 4 Dec 2026). */
+function deviceId() {
+  try {
+    let id = window.localStorage.getItem("loota-device");
+    if (!id) {
+      id = crypto.randomUUID();
+      window.localStorage.setItem("loota-device", id);
+    }
+    return id;
+  } catch {
+    return null; // private mode: nothing to note
+  }
+}
+
 export function OneDevice({ playerId, children }: { playerId: string; children: React.ReactNode }) {
+  // Note this device and network for the player, once a page load
+  useEffect(() => {
+    const device = deviceId();
+    if (device) void fetch("/api/device", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ device }) }).catch(() => undefined);
+  }, [playerId]);
+
   const session = useRef<string | null>(null); // handed down as the ref itself: read when a position is sent
   const [others, setOthers] = useState<Other[]>([]);
   const [here, setHere] = useState(true); // false: closed on this device ("Close it here")

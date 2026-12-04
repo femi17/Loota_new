@@ -23,6 +23,7 @@ export default function PrivacyPage() {
           <li><b>Your home spot:</b> a public place you pick when you start, such as a park or landmark, never your address. If you tap &quot;use my location&quot;, your phone shares its rough location once to find a public spot near you. We don&apos;t track where you go in real life.</li>
           <li><b>Your play:</b> where your hunter goes on the in-game map, your answers, and your chat messages.</li>
           <li><b>Your device:</b> a session ID, so the game runs on one device at a time, and the basic details every website receives (IP address, browser and device type) in our hosts&apos; logs.</li>
+          <li><b>Fair play:</b> a random ID the game keeps in your browser, and the IP address you play from, noted with your account. We use them only to spot one person playing several accounts in a prize hunt, and we look at them before paying a prize. We also note how quickly each story chapter&apos;s place is named: an answer faster than anyone could read the chapter is stopped in the game.</li>
           <li><b>Payments:</b> if you buy coins, Paystack handles your card or bank details; we only keep the amount, the date, the status and Paystack&apos;s reference.</li>
           <li><b>Prize claims:</b> if you win, the name, bank details and ID you send us to claim your prize.</li>
           <li><b>Ads measurement:</b> the Meta Pixel (see below) sets a cookie in your browser and tells Meta which of our pages were visited and when a new hunter finished signing up.</li>

@@ -165,7 +165,7 @@ type Hud = {
   /** At the chosen seal's place: the "Enter the chamber" button. */
   djinnHere: { place: string } | null;
   /** Locked in a cell (the idling law, owner, 12 Nov 2026): until when (this device's clock), the bail, what was impounded. */
-  jail: { until: number; bail: number; vehicle: string | null; rentalEnded: boolean; minutes: number | null; station: string | null; taking?: boolean; reason?: "idle" | "chase"; stars?: number | null; parked?: string | null } | null;
+  jail: { until: number; bail: number; vehicle: string | null; rentalEnded: boolean; minutes: number | null; station: string | null; taking?: boolean; reason?: "idle" | "chase" | "cheat"; stars?: number | null; parked?: string | null } | null;
   /** Vehicles in the pound: released for the fee (gone after 7 days). */
   impounded: { id: string; kind: VehicleKind; fee: number; goneAt: number }[];
   /** A journey under way (design doc 7.8): where to, which step, and the Board button at a stop. */
@@ -2667,6 +2667,7 @@ export function GameMap({
           if (value) traveller.v = 0;
         },
         goTo: (place) => actions.current?.goTo(place),
+        lawNow: () => void checkLaw(),
         where: () => ({ ...traveller.pos }),
         say,
       };
@@ -8243,7 +8244,7 @@ export function GameMap({
         minutes: number;
         now: string;
         /** Why: idling on a main road, or caught after a police chase (then the stars, and the vehicle left parked). */
-        reason?: "idle" | "chase";
+        reason?: "idle" | "chase" | "cheat"; // cheat: a story key named faster than its chapter can be read (owner, 4 Dec 2026)
         stars?: number | null;
         parked?: VehicleKind | null;
       };
@@ -8303,7 +8304,9 @@ export function GameMap({
             void refreshVehicles();
             afterModeChange();
             endDirections();
-            if (a.reason === "chase")
+            if (a.reason === "cheat")
+              say(`🚔 Arrested! You named the place faster than anyone could read the chapter. 30 min in the cell, no bail.${a.parked ? ` Your ${vehicleName(a.parked)} stays parked here.` : a.rentalEnded ? " Your rental has gone back to its renter." : ""}`, true);
+            else if (a.reason === "chase")
               say(`🚔 Arrested after the chase (${"★".repeat(a.stars ?? 1)})!${a.parked ? ` Your ${vehicleName(a.parked)} stays parked at the roadside here.` : a.rentalEnded ? " Your rental has gone back to its renter." : ""} The police are taking you to the station: ${(a.stars ?? 1) * 5} min in the cell.`, true);
             else say(`🚔 Arrested! You stood still on a main road for ${a.minutes} minutes.${a.vehicle ? ` Your ${vehicleName(a.vehicle)} has been impounded.` : a.rentalEnded ? " Your rental has gone back to its renter." : ""} The police are taking you to the station.`, true);
           }

@@ -39,6 +39,9 @@ const lagos = (iso: string) => new Date(iso).toLocaleString("en-NG", { day: "num
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
 
 type Winner = { hunt: string; title: string; prize: string; user: string; name: string; place: number; finishedAt: string; emailedAt: string | null; emailTo: string | null; paidAt: string | null; paidNote: string | null };
+/** Fair play (owner, 4 Dec 2026): answers named faster than the chapter can be read, and other accounts on the same
+ * device (strong: the browser's own ID) or network (weak: mobile networks share addresses). */
+type Fair = { fast: { key: number; seconds: number; needed: number }[]; device: string[]; network: string[] };
 
 /**
  * The winners and their prizes (owner, 23 Nov 2026: an email with a code when a hunter gets every key, and the code
@@ -84,6 +87,38 @@ async function Prizes({ searchParams }: { searchParams: Search }) {
     })
     .sort((a, b) => Date.parse(b.finishedAt) - Date.parse(a.finishedAt));
 
+  // Fair play, per winner
+  const fair = new Map<string, Fair>();
+  const winnerIds = [...new Set(winners.map((w) => w.user))];
+  if (winnerIds.length) {
+    const [{ data: flags }, { data: mine }] = await Promise.all([
+      db.from("cheat_flags").select("hunt_id, user_id, key_n, seconds, needed").in("user_id", winnerIds).in("hunt_id", ids),
+      db.from("device_sightings").select("user_id, device, ip").in("user_id", winnerIds),
+    ]);
+    const devices = [...new Set((mine ?? []).map((m) => m.device as string))];
+    const ips = [...new Set((mine ?? []).map((m) => m.ip as string).filter(Boolean))];
+    const [{ data: sameDevice }, { data: sameIp }] = await Promise.all([
+      devices.length ? db.from("device_sightings").select("user_id, device").in("device", devices) : Promise.resolve({ data: [] as { user_id: string; device: string }[] }),
+      ips.length ? db.from("device_sightings").select("user_id, ip").in("ip", ips) : Promise.resolve({ data: [] as { user_id: string; ip: string }[] }),
+    ]);
+    const others = [...new Set([...(sameDevice ?? []), ...(sameIp ?? [])].map((r) => r.user_id as string))];
+    const { data: otherNames } = others.length ? await db.from("profiles").select("id, username").in("id", others) : { data: [] };
+    const nameOfAny = new Map((otherNames ?? []).map((n) => [n.id as string, n.username as string]));
+    for (const w of winners) {
+      const myDevices = new Set((mine ?? []).filter((m) => m.user_id === w.user).map((m) => m.device as string));
+      const myIps = new Set((mine ?? []).filter((m) => m.user_id === w.user && m.ip).map((m) => m.ip as string));
+      const shared = (rows: { user_id: string }[], mineOf: (r: { user_id: string } & Record<string, unknown>) => boolean) =>
+        [...new Set(rows.filter((r) => r.user_id !== w.user && mineOf(r as { user_id: string } & Record<string, unknown>)).map((r) => nameOfAny.get(r.user_id) ?? "an account"))];
+      fair.set(`${w.hunt}:${w.user}`, {
+        fast: (flags ?? [])
+          .filter((f) => f.hunt_id === w.hunt && f.user_id === w.user)
+          .map((f) => ({ key: f.key_n as number, seconds: Number(f.seconds), needed: Number(f.needed) })),
+        device: shared(sameDevice ?? [], (r) => myDevices.has(r.device as string)),
+        network: shared(sameIp ?? [], (r) => myIps.has(r.ip as string)),
+      });
+    }
+  }
+
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6">
       <FormMessage error={error} message={message} />
@@ -114,6 +149,7 @@ async function Prizes({ searchParams }: { searchParams: Search }) {
                 Finished {lagos(w.finishedAt)} · {w.emailedAt ? `code emailed to ${maskEmail(w.emailTo ?? "")} ${lagos(w.emailedAt)}` : "no email sent yet"} ·{" "}
                 {w.paidAt ? `paid ${lagos(w.paidAt)}${w.paidNote ? ` (${w.paidNote})` : ""}` : "not paid"}
               </p>
+              <FairPlay fair={fair.get(`${w.hunt}:${w.user}`)} />
             </div>
             {!w.paidAt && (
               <form action={resendPrizeEmail}>
@@ -129,5 +165,25 @@ async function Prizes({ searchParams }: { searchParams: Search }) {
         ))}
       </section>
     </main>
+  );
+}
+
+/** A winner's fair-play line: clear, or what to look at before paying. */
+function FairPlay({ fair }: { fair: Fair | undefined }) {
+  if (!fair) return null;
+  const clear = !fair.fast.length && !fair.device.length && !fair.network.length;
+  if (clear) return <p className="mt-1 text-xs font-bold text-[#3DD68C]" data-fair="clear">✓ Fair play: no flags</p>;
+  return (
+    <ul className="mt-1 flex flex-col gap-0.5 text-xs font-bold" data-fair="flagged">
+      {fair.fast.map((f) => (
+        <li key={f.key} className="text-danger-text">
+          🚔 Key {f.key}: named the place in {f.seconds}s (reading it needs about {f.needed}s). Arrested in the game.
+        </li>
+      ))}
+      {fair.device.length > 0 && <li className="text-danger-text">📱 Same device as: {fair.device.join(", ")}</li>}
+      {fair.network.length > 0 && (
+        <li className="text-gold">🌐 Same network as: {fair.network.join(", ")} (weak sign alone: mobile networks share addresses)</li>
+      )}
+    </ul>
   );
 }

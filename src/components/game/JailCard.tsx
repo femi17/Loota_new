@@ -19,7 +19,7 @@ export function JailCard({
   onBail,
 }: {
   /** taking: just arrested, the police finding the station (no clock, no bail yet). */
-  jail: { until: number; bail: number; vehicle: string | null; rentalEnded: boolean; minutes: number | null; station: string | null; taking?: boolean; reason?: "idle" | "chase"; stars?: number | null; parked?: string | null };
+  jail: { until: number; bail: number; vehicle: string | null; rentalEnded: boolean; minutes: number | null; station: string | null; taking?: boolean; reason?: "idle" | "chase" | "cheat"; stars?: number | null; parked?: string | null };
   coins: number;
   onBail: () => Promise<void> | void;
 }) {
@@ -42,7 +42,15 @@ export function JailCard({
         <div className="relative flex flex-col items-center gap-3 text-center">
           <span className="text-5xl" aria-hidden="true">🚔</span>
           <p className="text-xs font-extrabold uppercase tracking-[0.25em] text-danger-text">{jail.taking ? "Arrested" : "Locked up"}{jail.station ? ` · ${jail.station}` : ""}</p>
-          {jail.reason === "chase" ? (
+          {jail.reason === "cheat" ? (
+            <>
+              <h2 className="font-display text-2xl font-extrabold">Too fast to be fair</h2>
+              <p className="text-sm text-paper/80" data-jail-cheat>
+                You named the place before anyone could have read the chapter. Hunters who already know the answers spoil the hunt for
+                everyone, so it&apos;s 30 minutes in the cell, with no bail. Read each chapter, then hunt.
+              </p>
+            </>
+          ) : jail.reason === "chase" ? (
             <>
               <h2 className="font-display text-2xl font-extrabold">Caught after a police chase</h2>
               <p className="text-sm text-paper/80">
@@ -75,6 +83,7 @@ export function JailCard({
           <p className="font-mono text-4xl font-extrabold tabular-nums text-gold" aria-label="Time left in the cell" data-jail-left={Math.max(0, Math.ceil(left / 1000))}>
             {clock(left)}
           </p>
+          {jail.reason !== "cheat" && (
           <button
             type="button"
             disabled={paying || coins < jail.bail || left <= 0}
@@ -91,10 +100,11 @@ export function JailCard({
           >
             {paying ? "…" : `Pay bail · ${jail.bail} coins`}
           </button>
+          )}
           <p className="text-xs font-bold text-gold/90">⏸ The clock only runs while you&apos;re playing: leave, and it waits for you.</p>
           </>
           )}
-          <p className="text-xs text-paper/60" hidden={jail.taking}>{coins < jail.bail ? `You have ${coins} coins: not enough for the bail. Wait out your time.` : "Or wait out your time: you walk free when it's up."}</p>
+          <p className="text-xs text-paper/60" hidden={jail.taking}>{jail.reason === "cheat" ? "No bail: wait out your time." : coins < jail.bail ? `You have ${coins} coins: not enough for the bail. Wait out your time.` : "Or wait out your time: you walk free when it's up."}</p>
         </div>
       </div>
     </div>

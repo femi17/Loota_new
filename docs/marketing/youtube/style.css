@@ -1,0 +1,9 @@
+@font-face{font-family:Brico;src:url(../../../assets/fonts/BricolageGrotesque-ExtraBold.ttf)}
+@font-face{font-family:DM;font-weight:500;src:url(../../../assets/fonts/DMSans-Medium.ttf)}
+@font-face{font-family:DM;font-weight:700;src:url(../../../assets/fonts/DMSans-Bold.ttf)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{overflow:hidden;background:#0f1420;font-family:DM,sans-serif;color:#fff8e8;position:relative}
+.h{font-family:Brico;line-height:1}
+.gold{color:#f4b41a}
+.chip{display:inline-flex;align-items:center;gap:14px;border-radius:999px;font-weight:700}
+.dot{border-radius:50%;background:#fff}

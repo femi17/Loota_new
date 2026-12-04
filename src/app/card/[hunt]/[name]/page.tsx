@@ -12,7 +12,7 @@ type Params = Promise<{ hunt: string; name: string }>;
 function sentence(c: HuntCard) {
   if (c.winner && c.won) return `${c.name} won ${c.won} in Loota's treasure hunt`;
   if (c.winner) return `${c.name} won Loota's treasure hunt`;
-  if (c.place) return `${c.name} found all ${c.keys} keys, ${ordinalOf(c.place)} of ${c.hunters} hunters`;
+  if (c.place) return `${c.name} found all ${c.keys} keys, ${ordinalOf(c.place)} of ${c.hunters} ${c.hunters === 1 ? "hunter" : "hunters"}`;
   return `${c.name} is hunting: ${c.keysHeld} of ${c.keys} keys`;
 }
 

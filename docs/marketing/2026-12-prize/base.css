@@ -1,0 +1,17 @@
+@font-face{font-family:Brico;src:url(../../../assets/fonts/BricolageGrotesque-ExtraBold.ttf)}
+@font-face{font-family:DM;font-weight:500;src:url(../../../assets/fonts/DMSans-Medium.ttf)}
+@font-face{font-family:DM;font-weight:700;src:url(../../../assets/fonts/DMSans-Bold.ttf)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{overflow:hidden;background:#0f1420;font-family:DM,sans-serif;font-weight:500;color:#fff8e8;position:relative}
+.glow{position:absolute;inset:0;background:radial-gradient(circle at 70% 60%,rgba(244,180,26,.32),transparent 55%),radial-gradient(circle at 5% 0%,rgba(244,180,26,.14),transparent 40%)}
+.logo{height:74px}
+.when{display:inline-block;background:#e23b3b;color:#fff;font-weight:700;font-size:30px;letter-spacing:1px;border-radius:14px;padding:10px 20px}
+.big{font-family:Brico;color:#f4b41a;line-height:.9;letter-spacing:-4px;text-shadow:0 8px 40px rgba(244,180,26,.35)}
+.h{font-family:Brico;line-height:1.02}
+.sub{line-height:1.35;color:#e8dcc4}
+.pill{white-space:nowrap;display:inline-flex;align-items:center;gap:14px;background:#f4b41a;color:#1b1206;border-radius:20px;padding:16px 26px;font-family:Brico;font-size:36px}
+.pill small{font-family:DM;font-weight:700;font-size:24px}
+.phone{aspect-ratio:540/1169;border-radius:54px;border:13px solid #05070d;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 3px rgba(244,180,26,.55);overflow:hidden;background:#000}
+.phone img{width:100%;height:100%;object-fit:cover;display:block}
+.card{border-radius:26px;box-shadow:0 30px 90px rgba(0,0,0,.65),0 0 0 4px rgba(244,180,26,.6),0 0 120px rgba(244,180,26,.35);transform:rotate(-1.5deg)}
+.tag{position:absolute;background:#e23b3b;color:#fff;font-family:Brico;border-radius:16px;padding:12px 22px;transform:rotate(6deg);box-shadow:0 10px 30px rgba(0,0,0,.4)}

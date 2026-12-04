@@ -26,7 +26,7 @@ const MEDAL = { first: "🥇", golden: "✨", showdown: "⚔️" } as const;
 
 /** "of 230 hunters · 47 minutes · a winner!" */
 function subline(c: HuntCard) {
-  return [c.place ? `of ${c.hunters} hunters` : "keys so far", c.minutes != null ? `${c.minutes} minutes` : null, c.winner && !c.won ? "a winner!" : null]
+  return [c.place ? `of ${c.hunters} ${c.hunters === 1 ? "hunter" : "hunters"}` : "keys so far", c.minutes != null ? `${c.minutes} minutes` : null, c.winner && !c.won ? "a winner!" : null]
     .filter(Boolean)
     .join(" · ");
 }

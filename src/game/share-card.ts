@@ -24,6 +24,6 @@ export const cardPath = (huntId: string, name: string) => `/card/${huntId}/${enc
 export function shareText(o: { won: string | null; winner: boolean; place: number | null; hunters: number; keys: number; title: string }) {
   if (o.winner && o.won) return `I just won ${o.won} in Loota's treasure hunt! 🗝️🏆 Crack the riddles, race to the keys. Play free:`;
   if (o.winner) return `I just won Loota's treasure hunt! 🗝️🏆 Play free:`;
-  if (o.place) return `I found all ${o.keys} keys in Loota's treasure hunt, ${ordinalOf(o.place)} of ${o.hunters} hunters! 🗝️ Play free:`;
+  if (o.place) return `I found all ${o.keys} keys in Loota's treasure hunt, ${ordinalOf(o.place)} of ${o.hunters} ${o.hunters === 1 ? "hunter" : "hunters"}! 🗝️ Play free:`;
   return `I'm hunting for keys in Loota's treasure hunt 🗝️ Play free:`;
 }

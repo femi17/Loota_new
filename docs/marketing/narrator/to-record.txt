@@ -1,71 +1,71 @@
-Narrator clips to record: 68. Paste the words after the colon into ElevenLabs, one at a time.
-Save each MP3 with the name before the colon, for example key-1.mp3.
+Narrator clips to record: 68. Model: Eleven v4 (or v3), otherwise the [tags] get read out loud.
+Paste everything after the colon (tags included) into ElevenLabs, one at a time. Save each MP3 with the name before the colon, for example key-1.mp3.
 
-open-1.mp3: Welcome to Loota Live! Real hunters, real roads, real money. Oya, let's see who's out there!
-open-2.mp3: We are live o! The hunt don start, and the keys are waiting. Make we go!
-over-1.mp3: And na the end be that! The hunt is over. What a show! Congratulations to our winners.
-over-2.mp3: Time don reach! The hunt is over. Thank you for watching Loota Live. See you at the next one!
-left-60.mp3: One hour left for this hunt. Plenty time, but the clock no dey wait for anybody.
-left-30.mp3: Thirty minutes to go! Now, things go get serious.
-left-10.mp3: Ten minutes left! Every second dey count now!
-left-1.mp3: One minute! Na only one minute remain!
-trial-1.mp3: Ehen! A key don show! Now na the Key Trial.
-trial-2.mp3: Somebody is standing on a key o! Can they beat the trial?
-trial-3.mp3: Key Trial! The questions dey come. Calm down, think well.
-key-1.mp3: Gbam! Key earned!
-key-2.mp3: Another key don enter the bag!
-key-3.mp3: Trial passed! That key na their own now.
-failed-1.mp3: Chai! Trial failed, and that's two kilometres back!
-failed-2.mp3: Ah! Wrong answer! Thrown two kilometres away. That one pain me o.
-failed-3.mp3: The trial don win this round. Back to the road!
-chest-1.mp3: Omo! The chest don comot from the ground!
-chest-2.mp3: Treasure! Somebody just dig up the chest!
-decoy-1.mp3: Wrong place! The story don fool them.
-decoy-2.mp3: Ah, na decoy be that o! Go back and read the story well.
-trap-1.mp3: Na trap! Na trap!
-trap-2.mp3: Trap! The story warn them o. Did they read am well?
-leader-1.mp3: We get new leader!
-leader-2.mp3: Wahala at the top! New name for first place!
-leader-3.mp3: The lead don change hand! This race still dey open.
-first-1.mp3: E don happen! We have our first winner!
-first-2.mp3: First place! Every single key collected. What a hunt!
-winner-1.mp3: Another winner! That's cash prize o!
-winner-2.mp3: They don do am! Another hunter finishes in the money!
-finished-1.mp3: All the keys collected! No prize this time, but na correct run.
-finished-2.mp3: Every key! The prize don go, but they try well well.
-joined-1.mp3: A new hunter don join the hunt. You are welcome!
-joined-2.mp3: Fresh legs! Another hunter don enter.
-dome-1.mp3: Lockdown! Dome don cover one key!
-dome-2.mp3: Dome raised! Nobody fit touch that key for now.
-siege-1.mp3: Siege! Dem don break the dome!
-siege-2.mp3: The dome don fall! That key is open again.
-chase-1.mp3: They just pass checkpoint! Police dey follow them!
-chase-2.mp3: Police chase! Siren dey blow! Can they escape?
-chase-3.mp3: Wahala! Police don start to pursue!
-caught-1.mp3: Caught! The chase don end.
-caught-2.mp3: Police don catch them! Straight to the station.
-escaped-1.mp3: They don japa! The police no fit catch them!
-escaped-2.mp3: Police don give up! They are free!
-idle-1.mp3: Arrested for standing on the main road! For this game, you no fit dey idle.
-idle-2.mp3: Police don carry somebody. Hunters, keep moving o!
-cheat-1.mp3: Too fast to be fair! Police don lock them up. No bail!
-cheat-2.mp3: That answer too fast o! Thirty minutes for cell, no bail.
-bail-1.mp3: Bail paid! Back on the street!
-bail-2.mp3: Out of the cell, back in the hunt!
-faint-1.mp3: Chai, they don faint! The paramedics are on their way.
-faint-2.mp3: Down they go! Hunters, rest small. Your body matters for this game.
-tyre-1.mp3: New tyre don enter. Back on the road!
-flight-1.mp3: Take-off! A hunter is flying across the country!
-flight-2.mp3: They don enter plane! Big move!
-landed-1.mp3: Touchdown! The plane don land.
-landed-2.mp3: Landed! Now the hunt continues on the ground.
-lamp-1.mp3: The Lamp don pay! Prize won!
-lamp-2.mp3: Lucky! The Lamp just bless them!
-djinn-1.mp3: The Djinn's Coin is glowing o!
-djinn-2.mp3: Saved by the Djinn's Coin!
-quiet-1.mp3: Everything still dey open. Nobody don find the next key yet.
-quiet-2.mp3: The hunters dey move. Any road fit lead somewhere.
-quiet-3.mp3: You dey watch? You fit dey inside! Create your hunter free at play loota dot com.
-quiet-4.mp3: Remember: read the story, solve the riddle, and reach there first.
-quiet-5.mp3: Join the hunt! E free, at play loota dot com.
-quiet-6.mp3: Shine your eye for the leaderboard. Things dey change fast for Loota!
+open-1.mp3: [excited] Welcome to Loota Live! Real hunters, real roads, real money. [playful] Oya… let's see who's out there!
+open-2.mp3: [shouts] We are live o! [excited] The hunt don start, and the keys are waiting. Make we go!
+over-1.mp3: [amazed] And na the end be that! The hunt is over. What a show! [proud] Congratulations to our winners.
+over-2.mp3: [excited] Time don reach! The hunt is over. [warmly] Thank you for watching Loota Live. See you at the next one!
+left-60.mp3: [thoughtful] One hour left for this hunt. Plenty time… but the clock no dey wait for anybody.
+left-30.mp3: [excited] Thirty minutes to go! [low, serious] Now, things go get serious.
+left-10.mp3: [rushed] Ten minutes left! Every second dey count now!
+left-1.mp3: [shouts] One minute! [rushed] Na only one minute remain!
+trial-1.mp3: [gasps] Ehen! A key don show! [excited] Now na the Key Trial.
+trial-2.mp3: [excited] Somebody is standing on a key o! [curious] Can they beat the trial?
+trial-3.mp3: [excited] Key Trial! The questions dey come. [softly] Calm down… think well.
+key-1.mp3: [shouts] Gbam! Key earned!
+key-2.mp3: [excited] Another key don enter the bag!
+key-3.mp3: [proud] Trial passed! That key na their own now.
+failed-1.mp3: [disbelief] Chai! Trial failed… and that's two kilometres back!
+failed-2.mp3: [gasps] Ah! Wrong answer! Thrown two kilometres away. [sighs] That one pain me o.
+failed-3.mp3: [sighs] The trial don win this round. [playful] Back to the road!
+chest-1.mp3: [amazed] Omo! The chest don comot from the ground!
+chest-2.mp3: [excited] Treasure! Somebody just dig up the chest!
+decoy-1.mp3: [laughs] Wrong place! The story don fool them.
+decoy-2.mp3: [mischievously] Ah, na decoy be that o! Go back and read the story well.
+trap-1.mp3: [startled] Na trap! Na trap!
+trap-2.mp3: [gasps] Trap! [mischievously] The story warn them o… Did they read am well?
+leader-1.mp3: [shouts] We get new leader!
+leader-2.mp3: [excited] Wahala at the top! New name for first place!
+leader-3.mp3: [excited] The lead don change hand! [playful] This race still dey open.
+first-1.mp3: [shouts] E don happen! [excited] We have our first winner! [applause]
+first-2.mp3: [amazed] First place! Every single key collected. What a hunt!
+winner-1.mp3: [excited] Another winner! That's cash prize o!
+winner-2.mp3: [proud] They don do am! Another hunter finishes in the money!
+finished-1.mp3: [warmly] All the keys collected! No prize this time… but na correct run.
+finished-2.mp3: [sympathetic] Every key! The prize don go, but they try well well.
+joined-1.mp3: [warmly] A new hunter don join the hunt. You are welcome!
+joined-2.mp3: [playful] Fresh legs! Another hunter don enter.
+dome-1.mp3: [booming] Lockdown! [excited] Dome don cover one key!
+dome-2.mp3: [serious] Dome raised! Nobody fit touch that key for now.
+siege-1.mp3: [shouts] Siege! [excited] Dem don break the dome!
+siege-2.mp3: [excited] The dome don fall! That key is open again.
+chase-1.mp3: [rushed] They just pass checkpoint! [shouts] Police dey follow them!
+chase-2.mp3: [excited] Police chase! Siren dey blow! [curious] Can they escape?
+chase-3.mp3: [shouts] Wahala! [rushed] Police don start to pursue!
+caught-1.mp3: [sighs] Caught! The chase don end.
+caught-2.mp3: [disbelief] Police don catch them! Straight to the station.
+escaped-1.mp3: [laughs] They don japa! [excited] The police no fit catch them!
+escaped-2.mp3: [excited] Police don give up! They are free!
+idle-1.mp3: [mischievously] Arrested for standing on the main road! [playful] For this game, you no fit dey idle.
+idle-2.mp3: [playful] Police don carry somebody. Hunters, keep moving o!
+cheat-1.mp3: [serious] Too fast to be fair! Police don lock them up. No bail!
+cheat-2.mp3: [disbelief] That answer too fast o! [serious] Thirty minutes for cell, no bail.
+bail-1.mp3: [playful] Bail paid! Back on the street!
+bail-2.mp3: [excited] Out of the cell, back in the hunt!
+faint-1.mp3: [gasps] Chai, they don faint! [sympathetic] The paramedics are on their way.
+faint-2.mp3: [sympathetic] Down they go! Hunters, rest small. Your body matters for this game.
+tyre-1.mp3: [playful] New tyre don enter. Back on the road!
+flight-1.mp3: [excited] Take-off! A hunter is flying across the country!
+flight-2.mp3: [amazed] They don enter plane! Big move!
+landed-1.mp3: [excited] Touchdown! The plane don land.
+landed-2.mp3: [curious] Landed! Now the hunt continues on the ground.
+lamp-1.mp3: [amazed] The Lamp don pay! Prize won!
+lamp-2.mp3: [laughs] Lucky! The Lamp just bless them!
+djinn-1.mp3: [mysteriously] The Djinn's Coin is glowing o…
+djinn-2.mp3: [amazed] Saved by the Djinn's Coin!
+quiet-1.mp3: [curious] Everything still dey open. Nobody don find the next key yet.
+quiet-2.mp3: [mysteriously] The hunters dey move… Any road fit lead somewhere.
+quiet-3.mp3: [playful] You dey watch? You fit dey inside! [excited] Create your hunter free at play loota dot com.
+quiet-4.mp3: [thoughtful] Remember: read the story… solve the riddle… [excited] and reach there first.
+quiet-5.mp3: [excited] Join the hunt! E free, at play loota dot com.
+quiet-6.mp3: [playful] Shine your eye for the leaderboard. [excited] Things dey change fast for Loota!

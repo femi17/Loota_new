@@ -38,3 +38,18 @@ Music: add it quietly under the voice in CapCut or YouTube's audio library if wa
 
 The broadcast's `?sky=day` (daylight at any hour) and `?zoom=16…19.5` (closer in on a hunter on foot or riding their
 own) are for promo recordings like this one; the broadcast is owner-only.
+
+## The script with ElevenLabs audio tags (for a new take on Eleven v4 or v3)
+
+```
+[excited] Welcome to Loota… the treasure hunt on the real map of Nigeria!
+[playful] Meet YourName. That could be you… riding a real Lagos road.
+[curious] Every hunt hides keys at real places… bus stops, markets, landmarks.
+[mysteriously] A riddle and a story tell you where. [excited] Get there on foot, by bike, okada, bus, train… or plane!
+[serious] Beat the Key Trial at each spot… [mischievously] and watch out for the police and rival hunters.
+[excited] Collect every key first, and win real cash prizes!
+[warmly] Create your hunter free at play loota dot com. [excited] The hunt is waiting!
+```
+
+A new take means new pauses: send it to me and I'll time the captions to it (the `LINES` times in
+`scripts/video/welcome-compose.mjs`) and compose the video again.

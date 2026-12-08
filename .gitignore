@@ -56,3 +56,6 @@ docs/stories/.map-cache.json
 
 # The welcome video (23 MB): made locally by scripts/video, not kept in git
 docs/marketing/welcome-video/*.mp4
+
+# The owner's narrator recordings as delivered (the clips used are in public/narrator)
+docs/voices/

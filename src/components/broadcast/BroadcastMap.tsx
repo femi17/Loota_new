@@ -23,6 +23,7 @@ import { loadSignals, signalState, signalsNear, type Signal } from "@/game/signa
 import { ROAD_DATA_VERSION, decodeRoadCell, roadCellKey, roadCellOf, type RoadCellData, type RoadCellFile } from "@/game/roadData";
 import { BroadcastShowdown, type BroadcastShowdownData } from "@/components/game/ShowdownPanel";
 import { Celebration } from "@/components/game/Celebration";
+import { Narrator } from "./narrator";
 
 type Hunter = {
   id: string;
@@ -102,7 +103,7 @@ type State = {
     left: number;
     serving: boolean;
     vehicle: string | null;
-    reason?: "idle" | "chase";
+    reason?: "idle" | "chase" | "cheat";
     stars?: number | null;
     parked?: string | null;
   }[];
@@ -293,10 +294,58 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  // H hides the controls, for a clean capture.
+  // The narrator (owner, 6 Dec 2026): on unless switched off on this computer (🔊, or N). The browser may hold the sound
+  // back until the page is tapped; OBS plays it as it is.
+  const narratorRef = useRef<Narrator | null>(null);
+  const [sound, setSound] = useState(true);
+  const [soundHeld, setSoundHeld] = useState(false); // the browser holding it back until a tap
+  useEffect(() => {
+    const n = new Narrator();
+    narratorRef.current = n;
+    Object.assign(window, { __broadcastNarrator: n });
+    let on = true;
+    try {
+      on = localStorage.getItem("loota:broadcast-sound") !== "off";
+    } catch {
+      // (not kept: on)
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- restored once, after the page has loaded
+    setSound(on);
+    if (on) void n.enable().then(() => setSoundHeld(n.waiting));
+    const tap = () => n.resume();
+    window.addEventListener("pointerdown", tap);
+    const held = window.setInterval(() => setSoundHeld(n.waiting), 1000);
+    return () => {
+      window.removeEventListener("pointerdown", tap);
+      window.clearInterval(held);
+      n.disable();
+      narratorRef.current = null;
+    };
+  }, []);
+  const toggleSound = () => {
+    const n = narratorRef.current;
+    if (!n) return;
+    const on = !n.enabled;
+    if (on) void n.enable().then(() => setSoundHeld(n.waiting));
+    else n.disable();
+    setSoundHeld(false);
+    setSound(on);
+    try {
+      localStorage.setItem("loota:broadcast-sound", on ? "on" : "off");
+    } catch {
+      // (not kept)
+    }
+  };
+  const toggleSoundRef = useRef(toggleSound);
+  useEffect(() => {
+    toggleSoundRef.current = toggleSound;
+  });
+
+  // H hides the controls, for a clean capture; N switches the narrator on and off.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "h" || e.key === "H") setControls((c) => !c);
+      if (e.key === "n" || e.key === "N") toggleSoundRef.current();
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -839,7 +888,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
         left: number;
         serving: boolean;
         vehicle: string | null;
-        reason: "idle" | "chase";
+        reason: "idle" | "chase" | "cheat";
         stars: number | null;
         parked: string | null;
       };
@@ -1157,6 +1206,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
         for (const h of latest.hunters) if (h.lng != null && h.lat != null && !freshLive(h.id) && !going.has(h.id) && !careAt(h.id, careNow)) heard(h.id, h.lng, h.lat);
         const fresh = latest.events.filter((e) => !seen.has(eventKey(e)));
         fresh.forEach((e) => seen.add(eventKey(e)));
+        narratorRef.current?.observe(latest, fresh, first);
         if (first) {
           first = false;
           return; // events from before the broadcast opened don't get banners
@@ -1638,7 +1688,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
                       : `🛞 ${h.name}'s ${parked.kind} has a flat tyre${parkedFar < 30 ? "" : ": off to find a vulcanizer"}`;
             const jailLeft = jail ? Math.max(1, Math.ceil(jail.left / 60)) : 0;
             const impounded = jail?.vehicle ? ` · their ${jail.vehicle} impounded` : jail?.parked ? ` · their ${jail.parked} left at the roadside` : "";
-            const arrestWhy = jail?.reason === "chase" ? `caught after a police chase (${"★".repeat(jail.stars ?? 1)})` : "arrested for idling on a main road";
+            const arrestWhy = jail?.reason === "chase" ? `caught after a police chase (${"★".repeat(jail.stars ?? 1)})` : jail?.reason === "cheat" ? "locked up: answered too fast to be fair (no bail)" : "arrested for idling on a main road";
             const note = jail && jp
               ? jp.phase === "cell"
                 ? `🚔 ${h.name} is in the cell at ${jail.station ?? "the police station"} · ${jailLeft} min left${jail.serving ? "" : " (the clock waits while they're away)"}${impounded}`
@@ -2450,7 +2500,19 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
             >
               🎬
             </button>
+            <button
+              type="button"
+              onClick={toggleSound}
+              aria-label={sound ? "Narrator: on" : "Narrator: off"}
+              aria-pressed={sound}
+              data-narrator={sound ? (soundHeld ? "waiting" : "on") : "off"}
+              title={`Narrator ${sound ? "on" : "off"} · N switches it`}
+              className={`flex size-10 items-center justify-center rounded-xl text-lg shadow ${sound ? "bg-gold" : "bg-ink/85"}`}
+            >
+              {sound ? "🔊" : "🔇"}
+            </button>
           </div>
+          {sound && soundHeld && <span className="rounded-lg bg-ink/85 px-2 py-0.5 text-[11px] font-bold text-paper">Tap the page to hear the narrator</span>}
         </div>
       )}
     </div>

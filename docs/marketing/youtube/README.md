@@ -28,7 +28,8 @@ Everything to set the channel up. Pictures are made by `node docs/marketing/yout
 > the Key Trials, outrun the police and race each other to the chest. The first to collect every key win real cash prizes.
 >
 > On this channel we stream every prize hunt LIVE: the whole map, every hunter, the chases, the steals and the moment
-> someone opens the last chest. Guess the places in the chat, cheer on your favourite hunter and watch the winners crowned.
+> someone opens the last chest, with our narrator calling every moment. Cheer on your favourite hunter in the chat (no
+> spoilers: hunters are playing) and watch the winners crowned.
 >
 > ▶ Play free: https://www.playloota.com
 > 🔔 Subscribe and tap the bell so you never miss a live hunt.

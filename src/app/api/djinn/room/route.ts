@@ -1,7 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { makePuzzle, puzzleSeconds } from "@/game/puzzles";
+import { makeFreshPuzzle, puzzleSeconds } from "@/game/puzzles";
 import { roomKind, roomLevel, roomSeed } from "@/lib/house-rooms";
+import { seenInBoxes } from "@/lib/seen-puzzles";
 
 /** The Djinn's puzzles are as hard as a hunt's last keys. */
 const DJINN_LEVEL_KEY = 3;
@@ -27,7 +28,8 @@ export async function POST(request: Request) {
   if (!step?.ok || step.open || !step.wager) return Response.json(step ?? { ok: false, reason: "error" });
   const kind = roomKind(uid, step.wager, DJINN_LEVEL_KEY, room);
   const level = roomLevel(DJINN_LEVEL_KEY);
-  const made = makePuzzle(kind, level, roomSeed(uid, step.wager, DJINN_LEVEL_KEY, room, step.try ?? 0));
+  // Not what they had before, nor the one they just ran out of time on (a new letter, flags, start word…)
+  const made = makeFreshPuzzle(kind, level, roomSeed(uid, step.wager, DJINN_LEVEL_KEY, room, step.try ?? 0), await seenInBoxes(admin, uid, kind));
   const { data, error } = await admin.rpc("djinn_world_room_ready", {
     p_user: uid,
     p_room: room,

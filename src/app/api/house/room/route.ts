@@ -1,7 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { makePuzzle, puzzleSeconds } from "@/game/puzzles";
+import { makeFreshPuzzle, puzzleSeconds } from "@/game/puzzles";
 import { roomKind, roomLevel, roomSeed } from "@/lib/house-rooms";
+import { seenInBoxes } from "@/lib/seen-puzzles";
 
 /**
  * POST /api/house/room { hunt, room }: the signed-in hunter's puzzle for a room of the treasure building (they must be
@@ -27,7 +28,8 @@ export async function POST(request: Request) {
   const key = hp?.house_key ?? (hp?.keys_held ?? 0) + 1;
   const kind = roomKind(uid, body.hunt, key, room);
   const level = roomLevel(key);
-  const made = makePuzzle(kind, level, roomSeed(uid, body.hunt, key, room, step.try ?? 0));
+  // Not what they had before, nor the one they just ran out of time on (a new letter, flags, start word…)
+  const made = makeFreshPuzzle(kind, level, roomSeed(uid, body.hunt, key, room, step.try ?? 0), await seenInBoxes(admin, uid, kind));
   const { data, error } = await admin.rpc("house_room_ready", {
     p_user: uid,
     p_hunt: body.hunt,

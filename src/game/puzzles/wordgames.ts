@@ -5,7 +5,7 @@
  */
 import { seeded } from "./rng.ts";
 import { CHAIN_STARTS, LADDER_STARTS, WORDS } from "./words-data.ts";
-import { checkWordGame, WORD_GAME_COUNTS, type WordGameAnswer, type WordGamePuzzle } from "./words.ts";
+import { checkWordGame, LADDER_COUNTS, WORD_GAME_COUNTS, type WordGameAnswer, type WordGamePuzzle } from "./words.ts";
 
 let words: Set<string> | null = null;
 export const isWord = (w: string) => (words ??= new Set(WORDS.split(" "))).has(w);
@@ -57,7 +57,7 @@ const rungsFrom = (w: string) => {
 
 export function makeLadder(seed: number, l = 1): { puzzle: WordGamePuzzle; answer: WordGameAnswer } {
   const rng = seeded(seed);
-  const count = WORD_GAME_COUNTS[level(l) - 1];
+  const count = LADDER_COUNTS[level(l) - 1];
   const start = LADDER_STARTS[rng.int(LADDER_STARTS.length)];
   // One way through (each start was checked to have a ladder of 24 when the list was made: scripts/build-word-list.mjs)
   const used = new Set([start]);

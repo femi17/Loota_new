@@ -15,6 +15,9 @@ export type WordGameAnswer = string[];
  * 20 in 60 seconds is more typing than thumbs can do (scripts/tests/puzzle-sixty-check.mts: the hand may take at most
  * half the time), so the last keys get 90. */
 export const WORD_GAME_COUNTS: [number, number, number] = [12, 16, 20];
+/** The ladder has fewer (owner, 8 Dec 2026: "The word ladder is hard, can you make it 13 words to get instead of 16"):
+ * each rung is one letter from the last, and four-letter words run out faster than a chain's. */
+export const LADDER_COUNTS: [number, number, number] = [10, 13, 16];
 export const WORD_GAME_SECONDS: [number, number, number] = [60, 75, 90];
 
 export const CHAIN_MIN_LETTERS = 3;

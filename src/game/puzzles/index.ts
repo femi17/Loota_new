@@ -77,7 +77,7 @@ export function makePuzzle(kind: PuzzleKind, level: number, seed: number): { puz
   if (kind === "countries") return makeCountries(seed, 5, l); // six is more typing than its time allows (puzzle-sixty-check)
   if (kind === "flags") return makeFlags(seed, [3, 4, 5][l - 1]);
   if (kind === "brands") return makeBrands(seed, [3, 4, 5][l - 1]);
-  // The word games (owner, 2 Dec 2026): a start word, and 12, 16 or 20 words to make from it
+  // The word games (owner, 2 Dec 2026): a start word, and 12, 16 or 20 words to make from it (the ladder 10, 13 or 16)
   if (kind === "chain") return makeChain(seed, l);
   if (kind === "ladder") return makeLadder(seed, l);
   if (kind === "route") {

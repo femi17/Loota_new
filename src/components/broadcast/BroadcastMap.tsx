@@ -127,6 +127,26 @@ function promo() {
 }
 
 const MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
+
+/**
+ * The cut to another hunter (owner, 8 Dec 2026: "when we switch between users, the maps takes a while to load making it
+ * to look like it is broken, and it begins to clear one after the other"): a "Now following" card comes up over the map
+ * (the camera stays put until it's up), the camera goes straight to the new hunter underneath, and the card goes once
+ * the map there is drawn: at least COVER_MIN_MS, at most COVER_MAX_MS on a slow line.
+ */
+const COVER_IN_MS = 250;
+const COVER_MIN_MS = 1100;
+const COVER_MAX_MS = 6000;
+const RIDE_WORDS: Record<string, string> = {
+  walk: "🚶 on foot",
+  bicycle: "🚲 on a bicycle",
+  motorbike: "🏍️ on a motorbike",
+  car: "🚗 driving",
+  bus: "🚌 on a bus",
+  train: "🚆 on a train",
+  taxi: "🚕 in a taxi",
+  plane: "✈️ flying",
+};
 const POLL_MS = 4000;
 const LIVE_FRESH_MS = 15_000; // a live position newer than this beats the saved one
 const BANNER_MS = 7000;
@@ -249,6 +269,8 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
   const [keyWorld, setKeyWorld] = useState<{ id: number; data: KeyWorldData; look: unknown; playback: { current: { T: number; track: WorldTrack; inner: InnerRoomView[] | null; dug: string | null } } } | null>(null);
   /** Why the followed hunter is slow just now: 1 a red light, 2 slow traffic, 3 a go-slow (from their motion). */
   const [slowWhy, setSlowWhy] = useState(0);
+  /** The "Now following" card over the map while it draws the new hunter's streets (COVER_IN_MS). */
+  const [cover, setCover] = useState<{ name: string; keys: number; of: number; ride: string | null; leaving: boolean } | null>(null);
   /** The followed hunter fainted: the ambulance coming, the ride to hospital, the ward (owner, 9 Nov 2026). */
   const [careNote, setCareNote] = useState<string | null>(null);
   /** A police chase, as it stands for the hunter followed: the stars, whether they're seen, how near, how it ended. */
@@ -479,6 +501,9 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           prefetchAllAt = now;
           const all = latest.hunters.filter((h) => h.lng != null && h.lat != null).slice(0, 30).map((h) => [h.lng!, h.lat!] as [number, number]);
           wantTiles(all, 14, 1);
+          // and the wider tiles the tilted camera shows towards the horizon, so a cut to any of them is drawn sooner
+          wantTiles(all, 13, 1);
+          wantTiles(all, 12, 0);
         }
       };
 
@@ -1276,6 +1301,13 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
       } | null = null;
       let lastView = "";
       let lastFit = 0;
+      let coverFrom = -1; // when the "Now following" card went up (-1: it's not up)
+      let coverDrawn = 0; // frames in a row with the map's tiles all drawn, under the card
+      const endCover = () => {
+        coverFrom = -1;
+        setCover((c) => c && { ...c, leaving: true });
+        window.setTimeout(() => setCover((c) => (c?.leaving ? null : c)), 450);
+      };
       const markers = new Map<string, { marker: import("maplibre-gl").Marker; el: HTMLDivElement; label: string }>();
       let lastDomeKey = "";
       let frame = 0;
@@ -1470,6 +1502,18 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
         // The camera.
         const v = viewRef.current;
         const viewKey = v.kind === "follow" ? `follow:${v.id}` : "field";
+        if (viewKey !== lastView) {
+          if (v.kind === "follow") {
+            const h = s.hunters.find((x) => x.id === v.id);
+            coverFrom = t;
+            coverDrawn = 0;
+            const ride = h ? (tripOf(h.id)?.trip.mode ?? live.get(h.id)?.mode ?? h.mode) : null;
+            setCover({ name: h?.name ?? "", keys: h?.keysHeld ?? 0, of: s.hunt.keys, ride: ride ?? null, leaving: false });
+          } else if (coverFrom >= 0) endCover(); // (the whole field glides out on its own)
+        }
+        // While the card comes up the camera stays where it was; under it, it goes straight to the hunter (no easing in)
+        const coverHold = coverFrom >= 0 && t - coverFrom < COVER_IN_MS;
+        const covered = coverFrom >= 0;
         if (v.kind === "follow" && s.hunters.find((x) => x.id === v.id)?.place != null) setView({ kind: "field" });
         if (v.kind !== "follow") prefetch(t, null, null); // (round every hunter, to switch to any of them)
         if (v.kind === "follow") {
@@ -1911,14 +1955,14 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
                 // (a game on: the stage centred over the place, which stays in the middle behind it)
                 padding: { top: 0, left: 0, right: (stagePad += (0 - stagePad) * Math.min(1, 3 * dt)), bottom: gameStaged ? 40 : 170 },
               });
-            } else {
+            } else if (!coverHold) {
               // Behind them, turning with them (the laptop's chase camera), tilted like the laptop: 60°.
               const behind = geo.compassFromHeading(p.heading);
               const turn = ((behind - map.getBearing()) % 360 + 540) % 360 - 180;
-              const k = Math.min(1, 2.5 * dt);
+              const k = covered ? 1 : Math.min(1, 2.5 * dt);
               map.jumpTo({
                 center: [p.lng, p.lat],
-                zoom: viewKey !== lastView ? map.getZoom() + (zoom - map.getZoom()) * 0.08 : map.getZoom() + (zoom - map.getZoom()) * Math.min(1, 2 * dt),
+                zoom: covered ? zoom : viewKey !== lastView ? map.getZoom() + (zoom - map.getZoom()) * 0.08 : map.getZoom() + (zoom - map.getZoom()) * Math.min(1, 2 * dt),
                 pitch: map.getPitch() + (60 - map.getPitch()) * k,
                 bearing: map.getBearing() + turn * k,
                 padding: { top: 0, left: 0, right: 0, bottom: 0 },
@@ -2101,6 +2145,11 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           }
         }
         lastView = viewKey;
+        if (coverFrom >= 0) {
+          const age = t - coverFrom;
+          coverDrawn = age > COVER_IN_MS && map.areTilesLoaded() ? coverDrawn + 1 : 0;
+          if ((age > COVER_MIN_MS && coverDrawn > 10) || age > COVER_MAX_MS) endCover();
+        }
       };
 
       map.on("load", () => {
@@ -2379,6 +2428,27 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
       <div className="absolute inset-0">
         <div ref={container} className="h-full w-full" />
       </div>
+      {/* The cut to another hunter: over the map (not the strips and boards) until their streets are drawn */}
+      {cover && (
+        <div
+          key={cover.name}
+          className={`pointer-events-none absolute inset-0 flex items-center justify-center bg-ink transition-opacity duration-[400ms] ${cover.leaving ? "opacity-0" : "opacity-100"}`}
+          style={{ animation: cover.leaving ? undefined : `loota-cover-in ${COVER_IN_MS}ms ease-out`, background: "radial-gradient(circle at 50% 45%, #22304a 0%, #0f1626 70%)" }}
+          data-cover={cover.leaving ? "leaving" : "up"}
+        >
+          <div className="text-center" style={{ animation: "loota-rise-in 450ms ease-out" }}>
+            <div className="text-xs font-bold uppercase tracking-[0.3em] text-paper/60">Now following</div>
+            <div className="mt-2 text-5xl font-black text-gold drop-shadow">{cover.name}</div>
+            <div className="mt-3 text-lg font-semibold text-paper/85">
+              🔑 {cover.keys} of {cover.of} {cover.of === 1 ? "key" : "keys"}
+              {cover.ride && RIDE_WORDS[cover.ride] ? ` · ${RIDE_WORDS[cover.ride]}` : ""}
+            </div>
+            <div className="mx-auto mt-5 h-1 w-40 overflow-hidden rounded-full bg-paper/15">
+              <div className="h-full w-1/3 rounded-full bg-gold" style={{ animation: "loota-cover-bar 1.1s ease-in-out infinite" }} />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* The title strip: small chips, icon-first (owner, 3 Nov 2026: "the screen is practically cover… we can use
           icons or make the font size small") */}

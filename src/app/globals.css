@@ -236,6 +236,9 @@ body {
 .loota-pulse { animation: loota-pulse-bar 0.8s ease-in-out infinite; }
 
 /* Polish (owner, 24 Oct 2026: light and playful): every panel and card rises in; a win throws confetti; a won key spins. */
+/* The broadcast's cut to another hunter (BroadcastMap) */
+@keyframes loota-cover-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes loota-cover-bar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
 @keyframes loota-rise-in { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
 [role="dialog"] { animation: loota-rise-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes loota-confetti-fly {

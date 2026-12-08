@@ -369,6 +369,17 @@ export function QuarterScene({
   useEffect(() => {
     busyRef.current = busy;
   }, [busy]);
+  // A slow connection (owner, 8 Dec 2026, streaming at the same time: "the joystick stopped moving… I clicked the open
+  // chest button nothing happened"): the hunter stands still while the server answers, but never for more than 12 s.
+  // Then they can move again and are told why; a late answer still lands.
+  useEffect(() => {
+    if (!busy) return;
+    const t = window.setTimeout(() => {
+      setBusy(false);
+      setSay("📶 The game is slow to answer: your connection may be busy. You can move again; try once more in a moment.");
+    }, 12_000);
+    return () => window.clearTimeout(t);
+  }, [busy]);
 
   // The place from the server; then the world round it.
   useEffect(() => {
@@ -1207,12 +1218,14 @@ export function QuarterScene({
   const opening = useRef(false);
   async function openRoom(n: number) {
     const v = viewRef.current;
+    if (opening.current && !roomPuzzleRef.current) return setSay("🔓 Still opening… the connection is slow. It opens as soon as the answer comes.");
     if (!v?.inner || busyRef.current || opening.current || roomPuzzleRef.current) return;
     const cell = v.inner[n - 1];
     if (!cell) return;
     if (cell.open) return setSay(`${boxName(n)}: ${OUTCOME_SAID[cell.outcome ?? ""] ?? "opened already."}`);
     opening.current = true;
     setBusy(true);
+    setSay(`🔓 Opening ${boxName(n).replace(/^The /, "the ")}…`); // at once, so a slow answer doesn't look like nothing
     try {
       const res = await fetch(djinn ? "/api/djinn/room" : "/api/house/room", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(djinn ? { room: n } : { hunt: huntId, room: n }) });
       const r = (await res.json().catch(() => null)) as { ok?: boolean; reason?: string; kind?: string; puzzle?: unknown; open?: boolean; seconds?: number; secondsLeft?: number } | null;

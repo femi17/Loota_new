@@ -53,17 +53,34 @@ the hunt's card): every hunter and visitor then sees "Watch live on YouTube" in 
 
 > 🔴 LIVE: ₦100,000 Treasure Hunt across Nigeria | Loota
 
-**Description:**
+**Description** (no "guess the place in the chat": players watch too, so a right guess would give a key away):
 
-> 5 winners. ₦20,000 each. Real places all over Nigeria.
->
-> Tonight's hunters chase the keys of a brand-new story: crack the riddles, travel there on the real map, beat the Key
-> Trials and race to the chest. We follow the leaders live: the chases, the steals, the arrests and the winners crowned
-> at the end.
->
-> 💬 Guess the next place in the chat.
-> ▶ Join the hunt free: https://www.playloota.com
-> 🔔 Subscribe for the next live hunt.
+```
+5 winners. ₦20,000 each. Real places all over Nigeria. 🗝️
+
+Welcome to Loota Live! Tonight's hunters chase the keys of a brand-new story on the real map of Nigeria. They crack the riddles, travel there on foot, by bike, okada, bus, train or plane, beat the Key Trials and race for the prize.
+
+Watch it all live, with our narrator calling every moment: keys found, trials failed, police chases, arrests, new leaders and the winners crowned at the end.
+
+▶ Play free: https://www.playloota.com
+Create your hunter in a minute and join the next hunt.
+
+🔔 Subscribe and tap the bell so you don't miss the next live hunt.
+
+💬 CHAT RULES
+• Cheer your favourite hunter!
+• No spoilers: don't post where a key is or answer a riddle. Hunters are playing right now.
+• Be respectful. Spam and insults will be removed.
+
+🏆 Winners are confirmed after the hunt, once every win has passed our fair-play checks.
+
+Map data © OpenStreetMap contributors · OpenMapTiles · OpenFreeMap
+
+#Loota #TreasureHunt #Nigeria
+```
+
+Change the prize line (and the title) to match each hunt. The map credit is required. Blocked words for the chat: YouTube
+Studio → Settings → Community → Blocked words.
 
 **Thumbnail:** `live-thumbnail.jpg`.
 

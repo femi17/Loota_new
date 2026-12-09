@@ -10,7 +10,7 @@ import { ordinal } from "@/game/hunt";
 import { baseSpeed, type Mode } from "@/game/movement";
 import { TRAIN_CARS, alongPath, busZoom, cumulativeOf, trainAlong, trainZoom } from "@/game/transit";
 import { foldAttribution } from "@/game/attribution";
-import { nextAutoView } from "@/game/autocam";
+import { newAutoCam, nextAutoView } from "@/game/autocam";
 import { OFFICER } from "@/components/game/RoadEventScene";
 import { RoadGameBoard, gameSeconds, type RoadGame, type RoadGameLive, type RoadGameResult } from "@/components/game/RoadGames";
 import { PuzzleBoard } from "@/components/game/puzzles/PuzzleTrial";
@@ -47,6 +47,9 @@ type Hunter = {
   weather?: Weather | null;
   /** The device they play on now (claim_session): positions from any other are ignored. */
   session?: string | null;
+  /** Beyond the top 30 and not followed (a big hunt, owner 9 Dec 2026): only who and where (broadcast_state), drawn as a
+   * plain dot in the crowd. */
+  slim?: boolean;
 };
 type Dome = { id: string; lng: number; lat: number; radiusM: number; endsAt: string; key: number; raisedBy: string | null; needed: number; attackers: number };
 type ShowEvent = { at: string; kind: string; who: string | null; whoId: string | null; text: string };
@@ -763,9 +766,11 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
         return why;
       };
       let lastWhy = 0;
+      /** The hunter followed: the server sends all of them (and their motion) whatever their place (broadcast_state). */
+      const followedId = () => (viewRef.current.kind === "follow" ? viewRef.current.id : null);
       async function pollMotion() {
         const t0 = Date.now();
-        const { data } = await supabase.rpc("broadcast_motion", { p_hunt: huntId });
+        const { data } = await supabase.rpc("broadcast_motion", { p_hunt: huntId, p_follow: followedId() });
         const t1 = Date.now();
         const r = data as { now: number; hunters: { id: string; way: number; keys: Key[]; mode: Mode }[]; scenes?: Scene[] } | null;
         if (disposed || !r) return;
@@ -831,7 +836,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
       };
       // For the browser tests (in development only): where each hunter is drawn now, and the map (to read its roads).
       if (process.env.NODE_ENV !== "production") {
-        Object.assign(window, { __broadcastShown: () => ({ ...Object.fromEntries(shown), drawnAt, drawnWall, trips: [...routes.keys()], moving: [...motions.keys()], zoom: map.getZoom(), delay: motionDelay, delayGoal, timed: lateness.length, lateness: [...lateness], scene: sceneView ? { id: sceneView.id, scale: sceneView.entity.scaleBy, keeper: { x: Math.round(sceneView.keeperAt.x * 100) / 100, z: Math.round(sceneView.keeperAt.z * 100) / 100, bent: Math.round(sceneView.keeper.rig.rotation.x * 100) / 100 }, vehicle: sceneView.vehicle ? { shown: sceneView.vehicle.visible, x: Math.round(sceneView.vehicle.position.x * 100) / 100, z: Math.round(sceneView.vehicle.position.z * 100) / 100 } : null } : null, keyWorld: worldShown?.id ?? null, care: careKey || null, careVan: careVan ? { lng: careVan.entity.lng, lat: careVan.entity.lat } : null, trainCars: (followed?.id.endsWith(":train") ? [{ lng: followed.entity.lng, lat: followed.entity.lat }] : []).concat(trainCars.map((c) => ({ lng: c.lng, lat: c.lat }))), jailCell: jailCell ? { lng: jailCell.entity.lng, lat: jailCell.entity.lat } : null, policeCar: policeCar ? { lng: policeCar.entity.lng, lat: policeCar.entity.lat } : null, followedKind: followed?.id ?? null, weather: weatherKey || null, night: nightNow, helper: helperWalker ? { name: helperWalker.name, lng: helperWalker.entity.lng, lat: helperWalker.entity.lat } : null, parked: parkedCar ? { key: parkedCar.key, lng: parkedCar.entity.lng, lat: parkedCar.entity.lat } : null, tiles: fetchedTiles.size, tilesQueued: tileQueue.length, restBike: !!restBike, seat: seat ? { ...seat.at } : null, slowWhy: lastWhy, lights: [...lightModels.keys()].length, scenes: [...scenes.values()].map((sc) => ({ id: sc.id, start: sc.start, end: sc.end, lines: sc.lines.length, title: sc.data.title ?? null })), T: motionSkew !== null ? drawnWall + motionSkew - motionDelay : null }), __broadcastMap: map });
+        Object.assign(window, { __broadcastShown: () => ({ ...Object.fromEntries(shown), drawnAt, drawnWall, trips: [...routes.keys()], moving: [...motions.keys()], zoom: map.getZoom(), delay: motionDelay, delayGoal, timed: lateness.length, lateness: [...lateness], scene: sceneView ? { id: sceneView.id, scale: sceneView.entity.scaleBy, keeper: { x: Math.round(sceneView.keeperAt.x * 100) / 100, z: Math.round(sceneView.keeperAt.z * 100) / 100, bent: Math.round(sceneView.keeper.rig.rotation.x * 100) / 100 }, vehicle: sceneView.vehicle ? { shown: sceneView.vehicle.visible, x: Math.round(sceneView.vehicle.position.x * 100) / 100, z: Math.round(sceneView.vehicle.position.z * 100) / 100 } : null } : null, keyWorld: worldShown?.id ?? null, care: careKey || null, careVan: careVan ? { lng: careVan.entity.lng, lat: careVan.entity.lat } : null, trainCars: (followed?.id.endsWith(":train") ? [{ lng: followed.entity.lng, lat: followed.entity.lat }] : []).concat(trainCars.map((c) => ({ lng: c.lng, lat: c.lat }))), jailCell: jailCell ? { lng: jailCell.entity.lng, lat: jailCell.entity.lat } : null, policeCar: policeCar ? { lng: policeCar.entity.lng, lat: policeCar.entity.lat } : null, followedKind: followed?.id ?? null, weather: weatherKey || null, night: nightNow, helper: helperWalker ? { name: helperWalker.name, lng: helperWalker.entity.lng, lat: helperWalker.entity.lat } : null, parked: parkedCar ? { key: parkedCar.key, lng: parkedCar.entity.lng, lat: parkedCar.entity.lat } : null, tiles: fetchedTiles.size, tilesQueued: tileQueue.length, restBike: !!restBike, seat: seat ? { ...seat.at } : null, slowWhy: lastWhy, lights: [...lightModels.keys()].length, scenes: [...scenes.values()].map((sc) => ({ id: sc.id, start: sc.start, end: sc.end, lines: sc.lines.length, title: sc.data.title ?? null })), T: motionSkew !== null ? drawnWall + motionSkew - motionDelay : null }), __broadcastMap: map, __broadcastFollow: (id: string) => { setAuto(false); setView({ kind: "follow", id }); } });
       }
       let drawnAt = 0; // the last frame's time
       let drawnWall = Date.now(); // …by the wall clock
@@ -1119,7 +1124,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
       let first = true;
       let misses = 0; // in a row, before the first answer
       async function poll() {
-        const { data, error } = await supabase.rpc("broadcast_state", { p_hunt: huntId });
+        const { data, error } = await supabase.rpc("broadcast_state", { p_hunt: huntId, p_follow: followedId() });
         if (disposed) return;
         if (error || !data) {
           // Only when it's refused (not the owner), the hunt isn't there, or it's failed a minute running: a slow or busy
@@ -1263,8 +1268,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
       let wantNext: string | null = null;
       let shownSince = Date.now();
       let shownView = "field";
-      const seenThisRound = new Set<string>();
-      let lastFollowed: string | null = null;
+      const cam = newAutoCam();
       const autoTimer = window.setInterval(() => {
         if (!latest) return;
         const cur = viewRef.current;
@@ -1274,14 +1278,14 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           shownSince = Date.now();
         }
         if (!autoRef.current || Date.now() - shownSince < (cur.kind === "field" ? FIELD_MS : DWELL_MS)) return;
-        // Everyone drawn on the map, each in turn (src/game/autocam.ts)
-        const here = latest.hunters.filter((h) => shown.has(h.id)).map((h) => h.id);
-        const next = nextAutoView(here, key, seenThisRound, wantNext, lastFollowed);
+        // The leaders in turn, a spotlight on someone else every few turns (src/game/autocam.ts): those on the map still
+        // hunting (a finished hunter roams off the show), leaders first
+        const here = latest.hunters.filter((h) => h.place == null && shown.has(h.id)).map((h) => h.id);
+        const next = nextAutoView(here, key, cam, wantNext);
         wantNext = null;
         if (next === "field") {
           if (cur.kind !== "field") setView({ kind: "field" });
         } else {
-          lastFollowed = next;
           if (key !== next) setView({ kind: "follow", id: next });
           else shownSince = Date.now(); // one hunter: on them, a new minute
         }
@@ -1301,6 +1305,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
       } | null = null;
       let lastView = "";
       let lastFit = 0;
+      let crowdAt = 0, crowdCount = -1;
       let coverFrom = -1; // when the "Now following" card went up (-1: it's not up)
       let coverDrawn = 0; // frames in a row with the map's tiles all drawn, under the card
       const endCover = () => {
@@ -1436,9 +1441,20 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
         // A dot and name for every hunter, moved every frame.
         const leaderId = s.hunters[0]?.id;
         const following = viewRef.current.kind === "follow" ? viewRef.current.id : null;
+        const crowd: [number, number][] = [];
         for (const h of s.hunters) {
           const p = shown.get(h.id);
           if (!p) continue;
+          // The crowd in a big hunt (beyond the top 30, nothing happening to them): a small dot, no name, all in one layer
+          if (h.slim && h.id !== following && !tripOf(h.id) && !careAt(h.id, careT) && !jailAt(h.id, careT) && !chaseAt(h.id, careT)) {
+            crowd.push([p.lng, p.lat]);
+            const old = markers.get(h.id);
+            if (old) {
+              old.marker.remove();
+              markers.delete(h.id);
+            }
+            continue;
+          }
           let m = markers.get(h.id);
           if (!m) {
             const el = document.createElement("div");
@@ -1483,8 +1499,17 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           dot.style.transform = r ? `rotate(${geo.compassFromHeading(p.heading) - map.getBearing() - (r.trip.mode === "plane" ? 45 : 0)}deg)` : "";
           m.el.dataset.followed = String(h.id === following);
         }
+        if (t - crowdAt > 1000 || crowd.length !== crowdCount) {
+          crowdAt = t;
+          crowdCount = crowd.length;
+          (map.getSource("b-crowd") as import("maplibre-gl").GeoJSONSource | undefined)?.setData({
+            type: "FeatureCollection",
+            features: crowd.map((c) => ({ type: "Feature" as const, properties: {}, geometry: { type: "Point" as const, coordinates: c } })),
+          });
+        }
+        const listed = new Set(s.hunters.map((h) => h.id));
         for (const [id, m] of markers) {
-          if (!s.hunters.some((h) => h.id === id)) {
+          if (!listed.has(id)) {
             m.marker.remove();
             markers.delete(id);
           }
@@ -1508,6 +1533,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
             coverFrom = t;
             coverDrawn = 0;
             const ride = h ? (tripOf(h.id)?.trip.mode ?? live.get(h.id)?.mode ?? h.mode) : null;
+            if (h?.slim) void poll(); // their look and the rest, under the card
             setCover({ name: h?.name ?? "", keys: h?.keysHeld ?? 0, of: s.hunt.keys, ride: ride ?? null, leaving: false });
           } else if (coverFrom >= 0) endCover(); // (the whole field glides out on its own)
         }
@@ -1537,7 +1563,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
               }
             }
             const inAmbulance = care?.phase === "riding";
-            const key = ride ? `${h.id}:${ride}` : inAmbulance ? `${h.id}:ambulance` : h.id;
+            const key = (ride ? `${h.id}:${ride}` : inAmbulance ? `${h.id}:ambulance` : h.id) + (h.slim ? ":slim" : "");
             if (!followed || followed.id !== key) {
               if (followed) layer.remove(followed.entity);
               const avatar = ride || inAmbulance ? null : models.buildAvatar(normalizeLook(h.look));
@@ -2179,6 +2205,8 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
             "line-opacity": 0.9,
           },
         });
+        map.addSource("b-crowd", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        map.addLayer({ id: "b-crowd", type: "circle", source: "b-crowd", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 2.5, 15, 5], "circle-color": "#ffffff", "circle-opacity": 0.85, "circle-stroke-color": "#0e1320", "circle-stroke-width": 1 } });
         map.addSource("b-domes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
         map.addLayer({ id: "b-domes-fill", type: "fill", source: "b-domes", paint: { "fill-color": "#9B5DE5", "fill-opacity": 0.22 } });
         map.addLayer({ id: "b-domes-edge", type: "line", source: "b-domes", paint: { "line-color": "#C89BFF", "line-width": 3 } });
@@ -2496,8 +2524,8 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           {board && (
             <ol className="flex w-full flex-col gap-0.5 rounded-xl bg-ink/85 p-1.5 shadow">
               {state.hunters.length === 0 && <li className="px-1.5 py-1 text-xs text-paper/70">No hunters yet.</li>}
-              {state.hunters.slice(0, 5).map((h, i) => (
-                <li key={h.id}>
+              {state.hunters.map((h, i) => ({ h, i })).filter(({ h, i }) => i < 5 || h.id === following?.id).map(({ h, i }) => (
+                <li key={h.id} className={i >= 5 ? "mt-0.5 border-t border-paper/15 pt-0.5" : undefined} data-rank={i + 1}>
                   <button
                     type="button"
                     disabled={h.place != null}
@@ -2508,7 +2536,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
                     }}
                     className={`flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1 text-left text-xs ${following?.id === h.id ? "bg-gold text-ink" : "hover:bg-ink-2"}`}
                   >
-                    <span className="w-4 shrink-0 font-bold opacity-70">{i + 1}</span>
+                    <span className="min-w-4 shrink-0 font-bold opacity-70">{i + 1}</span>
                     <span className="min-w-0 flex-1 truncate font-bold">{h.name}</span>
                     {h.inTrial && <span className="shrink-0 rounded bg-[#9B5DE5] px-1 text-[9px] font-extrabold text-white">TRIAL</span>}
                     {state.jails?.some((j) => j.userId === h.id && !j.out) && <span className="shrink-0 rounded bg-[#2F6FEB] px-1 text-[9px] font-extrabold text-white" data-cell-tag>🚔 CELL</span>}
@@ -2516,7 +2544,11 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
                   </button>
                 </li>
               ))}
-              {state.hunters.length > 5 && <li className="px-1.5 pt-0.5 text-[10px] text-paper/60">+ {state.hunters.length - 5} more hunters</li>}
+              {state.hunters.length > 5 && (
+                <li className="px-1.5 pt-0.5 text-[10px] text-paper/60" data-more>
+                  + {state.hunters.length - 5 - (following && state.hunters.indexOf(following) >= 5 ? 1 : 0)} more hunters
+                </li>
+              )}
             </ol>
           )}
         </div>

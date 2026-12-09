@@ -135,6 +135,9 @@ body {
 .loota-hunter-marker[data-kind="trial"] .dot { background: #9b5de5; }
 .loota-hunter-marker[data-kind="finished"] .dot { background: #1e9e62; }
 .loota-hunter-marker[data-followed="true"] .dot { width: 18px; height: 18px; }
+/* Folded into a group's tag (broadcast): the dot stays, the name goes. */
+.loota-hunter-marker[data-grouped="true"] .name { display: none; }
+.loota-hunter-marker:not([data-group=""])[data-group] .name { background: rgba(244, 180, 26, 0.92); color: #0e1320; }
 /* On a trip (broadcast): the vehicle instead of the dot, turned the way it's going. */
 .loota-hunter-marker[data-kind="trip"] .dot {
   width: auto; height: auto; border: 0; background: none; box-shadow: none;

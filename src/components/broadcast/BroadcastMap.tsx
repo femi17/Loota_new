@@ -138,6 +138,9 @@ const MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
  * the map there is drawn: at least COVER_MIN_MS, at most COVER_MAX_MS on a slow line.
  */
 const COVER_IN_MS = 250;
+/** Two name tags closer than this on screen (px, centre to centre) would overlap: one group tag instead. */
+const TAG_W = 96;
+const TAG_H = 20;
 const COVER_MIN_MS = 1100;
 const COVER_MAX_MS = 6000;
 const RIDE_WORDS: Record<string, string> = {
@@ -836,7 +839,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
       };
       // For the browser tests (in development only): where each hunter is drawn now, and the map (to read its roads).
       if (process.env.NODE_ENV !== "production") {
-        Object.assign(window, { __broadcastShown: () => ({ ...Object.fromEntries(shown), drawnAt, drawnWall, trips: [...routes.keys()], moving: [...motions.keys()], zoom: map.getZoom(), delay: motionDelay, delayGoal, timed: lateness.length, lateness: [...lateness], scene: sceneView ? { id: sceneView.id, scale: sceneView.entity.scaleBy, keeper: { x: Math.round(sceneView.keeperAt.x * 100) / 100, z: Math.round(sceneView.keeperAt.z * 100) / 100, bent: Math.round(sceneView.keeper.rig.rotation.x * 100) / 100 }, vehicle: sceneView.vehicle ? { shown: sceneView.vehicle.visible, x: Math.round(sceneView.vehicle.position.x * 100) / 100, z: Math.round(sceneView.vehicle.position.z * 100) / 100 } : null } : null, keyWorld: worldShown?.id ?? null, care: careKey || null, careVan: careVan ? { lng: careVan.entity.lng, lat: careVan.entity.lat } : null, trainCars: (followed?.id.endsWith(":train") ? [{ lng: followed.entity.lng, lat: followed.entity.lat }] : []).concat(trainCars.map((c) => ({ lng: c.lng, lat: c.lat }))), jailCell: jailCell ? { lng: jailCell.entity.lng, lat: jailCell.entity.lat } : null, policeCar: policeCar ? { lng: policeCar.entity.lng, lat: policeCar.entity.lat } : null, followedKind: followed?.id ?? null, weather: weatherKey || null, night: nightNow, helper: helperWalker ? { name: helperWalker.name, lng: helperWalker.entity.lng, lat: helperWalker.entity.lat } : null, parked: parkedCar ? { key: parkedCar.key, lng: parkedCar.entity.lng, lat: parkedCar.entity.lat } : null, tiles: fetchedTiles.size, tilesQueued: tileQueue.length, restBike: !!restBike, seat: seat ? { ...seat.at } : null, slowWhy: lastWhy, lights: [...lightModels.keys()].length, scenes: [...scenes.values()].map((sc) => ({ id: sc.id, start: sc.start, end: sc.end, lines: sc.lines.length, title: sc.data.title ?? null })), T: motionSkew !== null ? drawnWall + motionSkew - motionDelay : null }), __broadcastMap: map, __broadcastFollow: (id: string) => { setAuto(false); setView({ kind: "follow", id }); } });
+        Object.assign(window, { __broadcastShown: () => ({ ...Object.fromEntries(shown), drawnAt, drawnWall, trips: [...routes.keys()], moving: [...motions.keys()], zoom: map.getZoom(), delay: motionDelay, delayGoal, timed: lateness.length, lateness: [...lateness], scene: sceneView ? { id: sceneView.id, scale: sceneView.entity.scaleBy, keeper: { x: Math.round(sceneView.keeperAt.x * 100) / 100, z: Math.round(sceneView.keeperAt.z * 100) / 100, bent: Math.round(sceneView.keeper.rig.rotation.x * 100) / 100 }, vehicle: sceneView.vehicle ? { shown: sceneView.vehicle.visible, x: Math.round(sceneView.vehicle.position.x * 100) / 100, z: Math.round(sceneView.vehicle.position.z * 100) / 100 } : null } : null, keyWorld: worldShown?.id ?? null, care: careKey || null, careVan: careVan ? { lng: careVan.entity.lng, lat: careVan.entity.lat } : null, trainCars: (followed?.id.endsWith(":train") ? [{ lng: followed.entity.lng, lat: followed.entity.lat }] : []).concat(trainCars.map((c) => ({ lng: c.lng, lat: c.lat }))), jailCell: jailCell ? { lng: jailCell.entity.lng, lat: jailCell.entity.lat } : null, policeCar: policeCar ? { lng: policeCar.entity.lng, lat: policeCar.entity.lat } : null, followedKind: followed?.id ?? null, near: [...neighbours.keys()], weather: weatherKey || null, night: nightNow, helper: helperWalker ? { name: helperWalker.name, lng: helperWalker.entity.lng, lat: helperWalker.entity.lat } : null, parked: parkedCar ? { key: parkedCar.key, lng: parkedCar.entity.lng, lat: parkedCar.entity.lat } : null, tiles: fetchedTiles.size, tilesQueued: tileQueue.length, restBike: !!restBike, seat: seat ? { ...seat.at } : null, slowWhy: lastWhy, lights: [...lightModels.keys()].length, scenes: [...scenes.values()].map((sc) => ({ id: sc.id, start: sc.start, end: sc.end, lines: sc.lines.length, title: sc.data.title ?? null })), T: motionSkew !== null ? drawnWall + motionSkew - motionDelay : null }), __broadcastMap: map, __broadcastFollow: (id: string) => { setAuto(false); setView({ kind: "follow", id }); } });
       }
       let drawnAt = 0; // the last frame's time
       let drawnWall = Date.now(); // …by the wall clock
@@ -1313,7 +1316,77 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
         setCover((c) => c && { ...c, leaving: true });
         window.setTimeout(() => setCover((c) => (c?.leaving ? null : c)), 450);
       };
-      const markers = new Map<string, { marker: import("maplibre-gl").Marker; el: HTMLDivElement; label: string }>();
+      const markers = new Map<string, { marker: import("maplibre-gl").Marker; el: HTMLDivElement; label: string; want: string; own: boolean }>();
+      // ---- The hunters round the one followed, in 3D (owner, 10 Dec 2026: "we can still show 10 users on the screen
+      // without issues right?"): the nearest NEAR_MAX within NEAR_M, as a hunter's own game draws those round them
+      // (GameMap's SHOW_MAX, its grey name plates, and a step aside for anyone standing where someone else is). The server
+      // sends them in full and their motion (broadcast_near). Chosen again each second; drawn ones stay a little longer.
+      const NEAR_MAX = 10;
+      const NEAR_M = 400;
+      const neighbours = new Map<string, { avatar: ReturnType<typeof models.buildAvatar>; entity: import("@/game/ThreeMapLayer").MapEntity; pace: number; last: { lng: number; lat: number } | null; aside: { e: number; n: number } }>();
+      let nearAt = 0;
+      const dropNeighbour = (id: string) => {
+        const n = neighbours.get(id);
+        if (!n) return;
+        layer.remove(n.entity);
+        neighbours.delete(id);
+      };
+      const dropNeighbours = () => {
+        for (const id of [...neighbours.keys()]) dropNeighbour(id);
+      };
+      const updateNeighbours = (s: State, h: Hunter, p: { lng: number; lat: number }, t: number, dt: number) => {
+        if (t - nearAt > 1000) {
+          nearAt = t;
+          const ranked = s.hunters
+            .filter((x) => x.id !== h.id && !x.slim && !!shown.get(x.id) && !tripOf(x.id) && !careAt(x.id, careT) && !jailAt(x.id, careT) && !chaseAt(x.id, careT))
+            .map((x) => ({ x, d: geo.distanceM([p.lng, p.lat], [shown.get(x.id)!.lng, shown.get(x.id)!.lat]) }))
+            .filter((r) => r.d < NEAR_M)
+            .sort((a, b) => a.d - b.d);
+          const keep = new Set(ranked.slice(0, NEAR_MAX + 3).map((r) => r.x.id));
+          for (const id of [...neighbours.keys()]) if (!keep.has(id)) dropNeighbour(id);
+          for (const r of ranked.slice(0, NEAR_MAX)) {
+            if (neighbours.has(r.x.id)) continue;
+            if (neighbours.size >= NEAR_MAX) break;
+            const avatar = models.buildAvatar(normalizeLook(r.x.look));
+            avatar.root.add(layer.billboard(models.makeNameplate(String(r.x.name).slice(0, 20), "#5B6475")));
+            const q = shown.get(r.x.id)!;
+            neighbours.set(r.x.id, { avatar, entity: layer.add({ object: avatar.root, lng: q.lng, lat: q.lat, heading: q.heading }), pace: 0, last: null, aside: { e: 0, n: 0 } });
+          }
+          // A step aside (as the game): anyone within a body's width of someone already placed goes round them in a ring
+          const step = 1.8 * layer.enlargement();
+          const placed: { lng: number; lat: number }[] = [p];
+          for (const r of ranked) {
+            const n = neighbours.get(r.x.id);
+            if (!n) continue;
+            const q = shown.get(r.x.id)!;
+            const k = placed.filter((o) => geo.distanceM([o.lng, o.lat], [q.lng, q.lat]) < step).length;
+            if (!k) n.aside = { e: 0, n: 0 };
+            else {
+              const ring = 1 + Math.floor((k - 1) / 6);
+              const a = ((k - 1) % 6) * (Math.PI / 3) + (ring - 1) * (Math.PI / 6);
+              n.aside = { e: Math.sin(a) * step * ring, n: Math.cos(a) * step * ring };
+            }
+            placed.push(q);
+          }
+        }
+        for (const [id, n] of neighbours) {
+          const q = shown.get(id);
+          const x = s.hunters.find((y) => y.id === id);
+          if (!q || !x) {
+            dropNeighbour(id);
+            continue;
+          }
+          n.entity.lng = q.lng + n.aside.e / (111320 * Math.cos((q.lat * Math.PI) / 180));
+          n.entity.lat = q.lat + n.aside.n / 110574;
+          n.entity.heading = q.heading;
+          const stepM = n.last ? geo.distanceM([n.last.lng, n.last.lat], [q.lng, q.lat]) : 0;
+          n.last = { lng: q.lng, lat: q.lat };
+          n.pace += ((dt > 0 ? stepM / dt : 0) - n.pace) * Math.min(1, 4 * dt);
+          const mode = (live.get(id)?.mode ?? x.mode ?? "walk") as Mode;
+          const moving = n.pace < 0.4 ? 0 : Math.min(1, n.pace / baseSpeed(mode));
+          models.animateAvatar(n.avatar, { mode, phase: "idle", moving, distance: stepM / layer.enlargement() }, dt, t / 1000);
+        }
+      };
       let lastDomeKey = "";
       let frame = 0;
       let last = performance.now();
@@ -1460,7 +1533,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
             const el = document.createElement("div");
             el.className = "loota-hunter-marker";
             el.innerHTML = '<span class="dot"></span><span class="name"></span>';
-            m = { marker: new Marker({ element: el, anchor: "top" }).setLngLat([p.lng, p.lat]).addTo(map), el, label: "" };
+            m = { marker: new Marker({ element: el, anchor: "top" }).setLngLat([p.lng, p.lat]).addTo(map), el, label: "", want: "", own: false };
             markers.set(h.id, m);
           }
           m.marker.setLngLat([p.lng, p.lat]);
@@ -1488,16 +1561,47 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
             : inScene
               ? `${sceneLabel(inScene).icon} ${h.name} · ${sceneLabel(inScene).what}`
               : `${h.name} · ${h.keysHeld}/${s.hunt.keys}${slow === 1 ? " · 🚦" : slow ? " · 🚗" : ""}${helperAt(h.id, careT) ? " · 🧰" : ""}${restingAt(h.id, careT) ? " · 🪑 resting" : ""}`;
-          if (m.label !== label) {
-            m.label = label;
-            m.el.querySelector(".name")!.textContent = label;
-          }
+          m.want = label;
+          m.own = !!(chaseNow && !chaseNow.outcome) || !!arrestNow || !!care || !!r; // news: never folded into a group
+          const hidden = neighbours.has(h.id) ? "none" : ""; // drawn in 3D, with its own name plate
+          if (m.el.style.display !== hidden) m.el.style.display = hidden;
           m.el.dataset.kind = r ? "trip" : h.place ? "finished" : h.inTrial ? "trial" : h.id === leaderId ? "leader" : "hunter";
           // On a trip: the vehicle instead of the dot, turned the way it's going (✈️ is drawn pointing north-east).
           const dot = m.el.querySelector<HTMLElement>(".dot")!;
           if (dot.textContent !== icon) dot.textContent = icon;
           dot.style.transform = r ? `rotate(${geo.compassFromHeading(p.heading) - map.getBearing() - (r.trip.mode === "plane" ? 45 : 0)}deg)` : "";
           m.el.dataset.followed = String(h.id === following);
+        }
+        // Name tags that would sit on top of each other (owner, 10 Dec 2026: "when they meet at a location"): one tag for
+        // the group, "👥 15 hunters here · Ada, Tunde +13" (the followed hunter's own tag says how many are with them);
+        // anyone in the news (chased, arrested, fainted, travelling) keeps their own.
+        const tagged = s.hunters.flatMap((h, rank) => {
+          const m = markers.get(h.id);
+          return m && m.el.style.display !== "none" ? [{ h, m, rank, at: map.project(m.marker.getLngLat()) }] : [];
+        });
+        tagged.sort((a, b) => Number(b.h.id === following) - Number(a.h.id === following) || a.rank - b.rank);
+        const groups: { lead: (typeof tagged)[number]; members: typeof tagged; solo: boolean }[] = [];
+        for (const x of tagged) {
+          if (x.m.own && x.h.id !== following) {
+            groups.push({ lead: x, members: [x], solo: true });
+            continue;
+          }
+          const g = groups.find((g) => !g.solo && Math.abs(g.lead.at.x - x.at.x) < TAG_W && Math.abs(g.lead.at.y - x.at.y) < TAG_H);
+          if (g) g.members.push(x);
+          else groups.push({ lead: x, members: [x], solo: false });
+        }
+        for (const g of groups) {
+          const n = g.members.length;
+          const lead = g.lead;
+          const others = g.members.slice(1).map((x) => x.h.name);
+          const label = n === 1 ? lead.m.want : lead.h.id === following ? `${lead.m.want} · 👥 +${n - 1}` : `👥 ${n} hunters here · ${[lead.h.name, ...others].slice(0, 2).join(", ")}${n > 2 ? ` +${n - 2}` : ""}`;
+          if (lead.m.label !== label) {
+            lead.m.label = label;
+            lead.m.el.querySelector(".name")!.textContent = label;
+          }
+          lead.m.el.dataset.group = n > 1 ? String(n) : "";
+          lead.m.el.dataset.grouped = "false";
+          for (const x of g.members.slice(1)) x.m.el.dataset.grouped = "true";
         }
         if (t - crowdAt > 1000 || crowd.length !== crowdCount) {
           crowdAt = t;
@@ -1994,6 +2098,9 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
                 padding: { top: 0, left: 0, right: 0, bottom: 0 },
               });
             }
+            // The hunters round them, in 3D (not while the camera is in a place with them)
+            if (!anyScene) updateNeighbours(s, h, p, t, dt);
+            else dropNeighbours();
             // The traffic around them, and why they're slow
             trafficTick(t, motionSkew !== null ? T : Date.now(), p, netFor(h.id, p));
             const why = motionSkew !== null && !sc && !care ? whySlow(h.id, T) : 0;
@@ -2115,6 +2222,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           }
         } else {
           followPos = null;
+          dropNeighbours();
           if (followed) {
             layer.remove(followed.entity);
             followed = null;

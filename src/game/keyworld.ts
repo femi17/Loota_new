@@ -991,6 +991,10 @@ export function buildKeyWorld(rooms: HouseRoomView[], objects: HouseObjectView[]
   // The way round the walls: A* over half-metre squares of the town (it finds the alleys between the small houses),
   // then straightened (each turn kept only where the straight line would hit something). Squares are worked out as
   // they're reached, so a short walk looks at few of them.
+  // Never through a wall (owner, 10 Dec 2026: "I can tap on the house, and the avatar moves there… However the avatar
+  // walks into building walls just to get there, it doesn't follow any path"): a spot whose square sits on a wall is
+  // reached from the nearest free square beside it; a hunter standing against a wall starts from a free square they can
+  // step to; and a spot that can't be reached at all (a locked yard) takes them as near as the way goes, not straight at it.
   const CELL = 0.5, SIDE = Math.ceil((REACH * 2) / CELL);
   const cellOf = (p: Point) => [Math.floor((p.x + REACH) / CELL), Math.floor((p.z + REACH) / CELL)] as const;
   const centreOf = (cx: number, cz: number): Point => ({ x: -REACH + (cx + 0.5) * CELL, z: -REACH + (cz + 0.5) * CELL });
@@ -1005,9 +1009,27 @@ export function buildKeyWorld(rooms: HouseRoomView[], objects: HouseObjectView[]
       if (ok === undefined) free.set(id, (ok = !blocked(centreOf(cx, cz), BODY * 0.9)));
       return ok;
     };
-    const [sx, sz] = cellOf(start), [gx, gz] = cellOf(goal);
     const key = (cx: number, cz: number) => cz * SIDE + cx;
-    const g = new Map<number, number>([[key(sx, sz), 0]]);
+    const [sx, sz] = cellOf(start);
+    /** The free squares within `rings` of a square, nearest a point first (those `ok` only). */
+    const freeAround = (cx: number, cz: number, rings: number, near: Point, ok: (c: Point) => boolean = () => true) => {
+      const out: { cx: number; cz: number; d: number }[] = [];
+      for (let dz = -rings; dz <= rings; dz++)
+        for (let dx = -rings; dx <= rings; dx++) {
+          if (!open(cx + dx, cz + dz)) continue;
+          const c = centreOf(cx + dx, cz + dz);
+          if (ok(c)) out.push({ cx: cx + dx, cz: cz + dz, d: Math.hypot(c.x - near.x, c.z - near.z) });
+        }
+      return out.sort((a, b) => a.d - b.d);
+    };
+    // Where to: the spot's square, or the free one nearest it
+    let [gx, gz] = cellOf(goal);
+    if (!open(gx, gz)) {
+      const near = freeAround(gx, gz, 6, goal)[0];
+      if (!near) return [];
+      [gx, gz] = [near.cx, near.cz];
+    }
+    const g = new Map<number, number>();
     const prev = new Map<number, number>();
     // A small binary heap of [score, cell]
     const heap: [number, number][] = [];
@@ -1040,8 +1062,19 @@ export function buildKeyWorld(rooms: HouseRoomView[], objects: HouseObjectView[]
       const dx = Math.abs(cx - gx), dz = Math.abs(cz - gz);
       return dx + dz + (Math.SQRT2 - 2) * Math.min(dx, dz);
     };
-    push([h(sx, sz), key(sx, sz)]);
+    // From: their own square, or (against a wall) the free ones round them they can step to in a straight line
+    if (open(sx, sz)) {
+      g.set(key(sx, sz), 0);
+      push([h(sx, sz), key(sx, sz)]);
+    } else {
+      for (const c of freeAround(sx, sz, 2, start, (c) => clear(start, c))) {
+        g.set(key(c.cx, c.cz), c.d / CELL);
+        push([c.d / CELL + h(c.cx, c.cz), key(c.cx, c.cz)]);
+      }
+      if (!heap.length) return [];
+    }
     let found = false;
+    let best = heap[0][1], bestH = Infinity; // the square nearest the spot reached (if the spot itself can't be)
     for (let steps = 0; heap.length && steps < 60000; steps++) {
       const [, cur] = pop();
       const cx = cur % SIDE, cz = Math.floor(cur / SIDE);
@@ -1049,6 +1082,8 @@ export function buildKeyWorld(rooms: HouseRoomView[], objects: HouseObjectView[]
         found = true;
         break;
       }
+      const hh = h(cx, cz);
+      if (hh < bestH) [best, bestH] = [cur, hh];
       const base = g.get(cur)!;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
         const nx = cx + dx, nz = cz + dz;
@@ -1063,10 +1098,12 @@ export function buildKeyWorld(rooms: HouseRoomView[], objects: HouseObjectView[]
         }
       }
     }
-    if (!found) return [goal];
+    const end = found ? key(gx, gz) : best;
     const cells: Point[] = [];
-    for (let k: number | undefined = key(gx, gz); k !== undefined && k !== key(sx, sz); k = prev.get(k)) cells.unshift(centreOf(k % SIDE, Math.floor(k / SIDE)));
-    cells.push(goal);
+    for (let k: number | undefined = end; k !== undefined; k = prev.get(k)) if (k !== key(sx, sz)) cells.unshift(centreOf(k % SIDE, Math.floor(k / SIDE)));
+    // The spot itself, if it can be stepped to from the last square
+    if (found && (!cells.length || clear(cells[cells.length - 1], goal))) cells.push(goal);
+    if (!cells.length) return [];
     // Straightened: from each point, on to the farthest one in plain sight
     const out: Point[] = [];
     let at = start;

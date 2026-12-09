@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { AvatarLook } from "@/lib/avatar";
 import { animateAvatar, buildAvatar } from "@/game/models3d";
 import type { HouseObjectView, HouseRoomView, HouseStyle, InnerRoomView } from "@/game/house3d";
-import { buildKeyWorld, type KeyScene, type KeyWorld, type Point } from "@/game/keyworld";
+import { BODY, buildKeyWorld, type KeyScene, type KeyWorld, type Point } from "@/game/keyworld";
 import { daylight, sunAt } from "@/game/sun";
 import { cue } from "@/game/sound";
 import { RELIC_ICON, RELICS, type RelicId } from "@/game/items";
@@ -664,6 +664,10 @@ export function QuarterScene({
         arrive?.();
         path = p.slice();
         arrive = resolve;
+        if (!path.length) {
+          arrive = null;
+          resolve(); // nowhere to go (no way there): done
+        }
       });
 
     // Arrow keys / WASD: up the screen is away from the camera.
@@ -833,6 +837,12 @@ export function QuarterScene({
             arrive = null;
             done?.();
           }
+        } else if (kw.blocked({ x: me.x + (dx / d) * step, z: me.z + (dz / d) * step }, BODY * 0.6)) {
+          // A wall in the way (never walked through): stop here
+          path = [];
+          const done = arrive;
+          arrive = null;
+          done?.();
         } else {
           me.x += (dx / d) * step;
           me.z += (dz / d) * step;

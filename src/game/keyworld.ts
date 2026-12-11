@@ -754,7 +754,9 @@ export function buildKeyWorld(rooms: HouseRoomView[], objects: HouseObjectView[]
     const gm = tag(outdoor ? box(1.8, 0.9, 0.12, "#6B3E22", 0, 0.45, BD / 2 - 0.2) : gap > 1 ? box(gap * 2, 2.3, 0.1, "#8A8F96", 0, 1.15, BD / 2 - 0.1) : box(1.8, 2.3, 0.12, "#6B3E22", 0, 1.15, BD / 2 - 0.1), "room", r.id);
     gm.visible = r.locked === true;
     frame.add(gm);
-    gates.push({ ...solid(rectIn(c, f, -gap, gap, BD / 2 - 0.3, BD / 2), r.locked === true), mesh: gm });
+    // The same object the walls list holds (not a copy), so setLocked really opens and shuts the way in: since walks go
+    // round walls (10 Dec 2026), a copy left an opened door shut to the route-finder and the hunter stopped outside.
+    gates.push(Object.assign(solid(rectIn(c, f, -gap, gap, BD / 2 - 0.3, BD / 2), r.locked === true), { mesh: gm }));
     // What the place is, at its back
     const things = feature(kind, BW - 1, BD - 1, accent);
     frame.add(things);

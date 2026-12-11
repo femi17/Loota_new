@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PUZZLE_NAMES, type PuzzleKind } from "@/game/puzzles/names";
-import { preloadWords } from "./puzzles/WordPlay";
-import { PuzzleBoard } from "./puzzles/PuzzleTrial";
+import { PuzzleBoard, preloadWords } from "./puzzles/lazy";
 import { cue } from "@/game/sound";
 
 /**

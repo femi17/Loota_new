@@ -23,8 +23,7 @@ import type { LngLat } from "@/game/geo";
 import type { Place } from "@/game/places";
 import { PlaceSearch } from "./PlaceSearch";
 import { toast } from "./NewsToasts"; // hunt news shows on the map's news strip
-import { PuzzleTrial } from "./puzzles/PuzzleTrial";
-import { preloadWords } from "./puzzles/WordPlay";
+import { PuzzleTrial, preloadWords } from "./puzzles/lazy";
 import { cue } from "@/game/sound";
 import { Confetti } from "./Confetti";
 import { Celebration } from "./Celebration";

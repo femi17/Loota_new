@@ -11,7 +11,7 @@ import { daylight, sunAt } from "@/game/sun";
 import { cue } from "@/game/sound";
 import { RELIC_ICON, RELICS, type RelicId } from "@/game/items";
 import { AnswerMirror } from "@/components/game/puzzles/mirror";
-import { PuzzleBoard } from "./puzzles/PuzzleTrial";
+import { PuzzleBoard } from "./puzzles/lazy";
 import { PUZZLE_NAMES } from "@/game/puzzles/names";
 import type { Penalty } from "./PenaltyCard";
 import { Joystick, useHandheld } from "./Joystick";

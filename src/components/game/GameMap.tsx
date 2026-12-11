@@ -46,14 +46,14 @@ import { ROAD_CELL_DEG, ROAD_DATA_VERSION, decodeRoadCell, roadCellKey, type Roa
 import { PlaceSearch } from "./PlaceSearch";
 import { BackIcon, BagIcon, BusIcon, CloseIcon, DirectionsIcon, LampIcon, RadioIcon, TrophyIcon, VehicleIcon } from "./HudIcons";
 import { JourneyPanel, legText } from "./JourneyPanel";
-import { DjinnPanel, type ChamberResult, type DjinnActions, type DjinnChamber, type DjinnStage, type DjinnState, type GateVerdict } from "./DjinnPanel";
+import type { ChamberResult, DjinnActions, DjinnChamber, DjinnStage, DjinnState, GateVerdict } from "./DjinnPanel";
 import { wonderOf } from "@/game/wonders";
 import { LOCAL_M, coachPossible, flyingMakesSense, goLeg, inNigeria, journeyOf, rideLeg, type Journey } from "@/game/journey";
 import { NewsToasts } from "./NewsToasts";
 import { local, peopleOf, setCountry, words, type Role } from "@/game/locale";
 import { RadioPanel, useRadio } from "./RadioPanel";
 import { PenaltyCard, type Penalty } from "./PenaltyCard";
-import { QuarterScene } from "./QuarterScene";
+import { DjinnPanel, QuarterScene, preloadGameExtras } from "./lazy";
 import { JailCard } from "./JailCard";
 import { ChallengeBar, ShowdownPanel, TrackerCard, type ShowdownApi, type ShowdownTarget, type ShowdownView, type TrackedHolder } from "./ShowdownPanel";
 import { UpdateBanner } from "./UpdateBanner";
@@ -276,6 +276,19 @@ type Guide = {
 };
 
 const MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
+/**
+ * The connection to the map server opens as soon as this file runs, not when the map asks for its style a few seconds
+ * later: on a slow phone that saves the connection's set-up time (owner, 11 Dec 2026: "Is loota built to be fast?").
+ */
+if (typeof window !== "undefined") {
+  if (!document.querySelector('link[rel="preconnect"][href="https://tiles.openfreemap.org"]')) {
+    const link = document.createElement("link");
+    link.rel = "preconnect";
+    link.href = "https://tiles.openfreemap.org";
+    link.crossOrigin = "anonymous";
+    document.head.appendChild(link);
+  }
+}
 const SAVE_EVERY_MS = 4000;
 /** On the dev server only: a held ↑ walks straight on, for the automated tests (players never steer: owner, 8 Nov 2026). */
 const DEV_WALK = process.env.NODE_ENV !== "production";
@@ -9777,6 +9790,9 @@ export function GameMap({
       };
 
       map.on("load", () => {
+        // "load" = the first map is drawn, its tiles in; a moment later what was held back from the first load comes in
+        // the background. (Not on "idle": the 3D layer repaints every frame, so the map is never idle.)
+        setTimeout(() => !disposed && preloadGameExtras(), 1500);
         map.addSource("route", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
         // Above every road, bridge and tunnel line (the style puts some labels before
         // the bridges, so "before the first label" would hide the route under bridges),

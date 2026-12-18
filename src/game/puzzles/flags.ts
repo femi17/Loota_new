@@ -19,10 +19,13 @@ const KNOWN = [
 ];
 
 /** A puzzle of `count` flags (three: quick enough for a minute). */
-export function makeFlags(seed: number, count = 3): { puzzle: FlagsPuzzle; answer: FlagsAnswer } {
+/** `penalty` (by item key, as puzzleItems gives it): lower first, so a player gets flags they haven't had. */
+export function makeFlags(seed: number, count = 3, penalty?: (key: string) => number): { puzzle: FlagsPuzzle; answer: FlagsAnswer } {
   const rng = seeded(seed);
   const name = (code: string) => COUNTRIES.find((c) => c.code === code)!.name;
-  const picked = rng.shuffle(KNOWN).slice(0, count);
+  const shuffled = rng.shuffle(KNOWN);
+  const key = (c: string) => `flags:/flags/${FLAG_FILES[c]}`;
+  const picked = (penalty ? [...shuffled].sort((a, b) => penalty(key(a)) - penalty(key(b))) : shuffled).slice(0, count);
   const items = picked.map((code) => {
     const others = rng.shuffle(KNOWN.filter((c) => c !== code)).slice(0, 3);
     const options = rng.shuffle([code, ...others]).map(name);

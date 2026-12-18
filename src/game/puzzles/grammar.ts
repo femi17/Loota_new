@@ -112,9 +112,11 @@ const HARD: [string, string, string[]][] = [
 export const GRAMMAR_ALL = { easy: [...BANK, ...MORE_GRAMMAR.easy], hard: [...HARD, ...MORE_GRAMMAR.hard] };
 
 /** A puzzle of `count` sentences: the harder mix-ups from level 2. */
-export function makeGrammar(seed: number, count = 4, level = 1): { puzzle: GrammarPuzzle; answer: GrammarAnswer } {
+/** `penalty` (by item key, as puzzleItems gives it): lower first, so a player gets sentences they haven't had. */
+export function makeGrammar(seed: number, count = 4, level = 1, penalty?: (key: string) => number): { puzzle: GrammarPuzzle; answer: GrammarAnswer } {
   const rng = seeded(seed);
-  const picked = rng.shuffle(level >= 2 ? GRAMMAR_ALL.hard : GRAMMAR_ALL.easy).slice(0, count);
+  const shuffled = rng.shuffle(level >= 2 ? GRAMMAR_ALL.hard : GRAMMAR_ALL.easy);
+  const picked = (penalty ? [...shuffled].sort((a, b) => penalty(`g:${a[0]}`) - penalty(`g:${b[0]}`)) : shuffled).slice(0, count);
   const items = picked.map(([sentence, right, wrong]) => {
     const options = rng.shuffle([right, ...wrong]);
     return { sentence, options, right: options.indexOf(right) };

@@ -13,9 +13,12 @@ export type BrandsAnswer = number[];
 const SLUGS = Object.keys(LOGO_FILES);
 
 /** A puzzle of `count` logos (three: quick enough for a minute). */
-export function makeBrands(seed: number, count = 3): { puzzle: BrandsPuzzle; answer: BrandsAnswer } {
+/** `penalty` (by item key, as puzzleItems gives it): lower first, so a player gets logos they haven't had. */
+export function makeBrands(seed: number, count = 3, penalty?: (key: string) => number): { puzzle: BrandsPuzzle; answer: BrandsAnswer } {
   const rng = seeded(seed);
-  const picked = rng.shuffle(SLUGS).slice(0, count);
+  const shuffled = rng.shuffle(SLUGS);
+  const key = (s: string) => `brands:/logos/${LOGO_FILES[s].file}`;
+  const picked = (penalty ? [...shuffled].sort((a, b) => penalty(key(a)) - penalty(key(b))) : shuffled).slice(0, count);
   const items = picked.map((slug) => {
     const others = rng.shuffle(SLUGS.filter((s) => s !== slug)).slice(0, 3);
     const options = rng.shuffle([slug, ...others]).map((s) => LOGO_FILES[s].name);

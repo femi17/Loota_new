@@ -57,7 +57,7 @@ export const PUZZLE_SECONDS: Record<PuzzleKind, [number, number, number]> = {
 export const puzzleSeconds = (kind: PuzzleKind, level: number) => PUZZLE_SECONDS[kind]?.[Math.max(1, Math.min(3, Math.round(level || 1))) - 1] ?? 60;
 
 /** The puzzle for a kind and level (1–3), from a seed. */
-export function makePuzzle(kind: PuzzleKind, level: number, seed: number): { puzzle: AnyPuzzle; answer: unknown } {
+export function makePuzzle(kind: PuzzleKind, level: number, seed: number, penalty?: (key: string) => number): { puzzle: AnyPuzzle; answer: unknown } {
   const l = Math.max(1, Math.min(3, Math.round(level || 1)));
   if (kind === "tornmap") throw new Error("A Torn Map needs its streets: makeTornMap with drawingAround");
   // Every puzzle fair in 60 seconds (owner, 3 Nov 2026: "each puzzle time should be 60"): small boards, with enough
@@ -72,11 +72,11 @@ export function makePuzzle(kind: PuzzleKind, level: number, seed: number): { puz
   // The quick ones (owner, 4 Nov 2026: "grammar, simple algebra, type 5 coutries starting with L, guess the flag, …
   // guess the brand")
   // More of them at the later keys (owner, 8 Nov 2026: "the questions are cheap not tasking").
-  if (kind === "grammar") return makeGrammar(seed, [4, 5, 6][l - 1], l);
+  if (kind === "grammar") return makeGrammar(seed, [4, 5, 6][l - 1], l, penalty);
   if (kind === "algebra") return makeAlgebra(seed, l, [3, 4, 4][l - 1]);
   if (kind === "countries") return makeCountries(seed, 5, l); // six is more typing than its time allows (puzzle-sixty-check)
-  if (kind === "flags") return makeFlags(seed, [3, 4, 5][l - 1]);
-  if (kind === "brands") return makeBrands(seed, [3, 4, 5][l - 1]);
+  if (kind === "flags") return makeFlags(seed, [3, 4, 5][l - 1], penalty);
+  if (kind === "brands") return makeBrands(seed, [3, 4, 5][l - 1], penalty);
   // The word games (owner, 2 Dec 2026): a start word, and 12, 16 or 20 words to make from it (the ladder 10, 13 or 16)
   if (kind === "chain") return makeChain(seed, l);
   if (kind === "ladder") return makeLadder(seed, l);
@@ -104,16 +104,21 @@ export function puzzleItems(kind: string, puzzle: unknown): string[] {
 }
 
 /**
- * The puzzle, but none of what this player has had already (`seen`: puzzleItems of their past ones): other seeds tried
- * until one has nothing seen, or else the one with least seen (a player who has had nearly everything).
+ * The puzzle, but none of what this player has had already (`seen`: puzzleItems of their past ones), and where it can,
+ * none of what the other hunters have now (`others`): other seeds tried until one has nothing of either, or else the
+ * one with least seen by this player first, then least held by others (a player who has had nearly everything). The
+ * kinds made of several items from a list (grammar, flags, logos) take the unseen ones first.
  */
-export function makeFreshPuzzle(kind: PuzzleKind, level: number, seed: number, seen: Set<string>) {
-  let best = makePuzzle(kind, level, seed);
-  if (!seen.size || !puzzleItems(kind, best.puzzle).length) return best;
+export function makeFreshPuzzle(kind: PuzzleKind, level: number, seed: number, seen: Set<string>, others: Set<string> = new Set()) {
+  if (!seen.size && !others.size) return makePuzzle(kind, level, seed);
+  const penalty = (key: string) => (seen.has(key) ? 1000 : 0) + (others.has(key) ? 1 : 0);
+  let best = makePuzzle(kind, level, seed, penalty);
+  if (!puzzleItems(kind, best.puzzle).length) return best;
   let least = Infinity;
-  for (let k = 0; k < 60; k++) {
-    const made = k === 0 ? best : makePuzzle(kind, level, (seed + k * 7919) >>> 0);
-    const repeats = puzzleItems(kind, made.puzzle).filter((i) => seen.has(i)).length;
+  for (let k = 0; k < 80; k++) {
+    const made = k === 0 ? best : makePuzzle(kind, level, (seed + k * 7919) >>> 0, penalty);
+    const items = puzzleItems(kind, made.puzzle);
+    const repeats = items.filter((i) => seen.has(i)).length * 1000 + items.filter((i) => others.has(i)).length;
     if (repeats < least) {
       least = repeats;
       best = made;

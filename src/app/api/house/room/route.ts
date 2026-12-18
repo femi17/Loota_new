@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { makeFreshPuzzle, puzzleSeconds } from "@/game/puzzles";
 import { roomKind, roomLevel, roomSeed } from "@/lib/house-rooms";
-import { seenInBoxes } from "@/lib/seen-puzzles";
+import { rememberPuzzle, seenInBoxes } from "@/lib/seen-puzzles";
 
 /**
  * POST /api/house/room { hunt, room }: the signed-in hunter's puzzle for a room of the treasure building (they must be
@@ -28,8 +28,10 @@ export async function POST(request: Request) {
   const key = hp?.house_key ?? (hp?.keys_held ?? 0) + 1;
   const kind = roomKind(uid, body.hunt, key, room);
   const level = roomLevel(key);
-  // Not what they had before, nor the one they just ran out of time on (a new letter, flags, start word…)
-  const made = makeFreshPuzzle(kind, level, roomSeed(uid, body.hunt, key, room, step.try ?? 0), await seenInBoxes(admin, uid, kind));
+  // Never what they had before, in any box or try (a new letter, flags, start word…), and where it can, not what the
+  // other hunters at this hunt have now
+  const seen = await seenInBoxes(admin, uid, kind, body.hunt);
+  const made = makeFreshPuzzle(kind, level, roomSeed(uid, body.hunt, key, room, step.try ?? 0), seen.mine, seen.others);
   const { data, error } = await admin.rpc("house_room_ready", {
     p_user: uid,
     p_hunt: body.hunt,
@@ -41,5 +43,6 @@ export async function POST(request: Request) {
     p_seconds: puzzleSeconds(kind, level), // its own time (owner, 8 Nov 2026), not 60 for all
   });
   if (error) return Response.json({ error: "Couldn't open the room" }, { status: 500 });
+  if ((data as { ok?: boolean } | null)?.ok !== false) await rememberPuzzle(admin, uid, kind, made.puzzle);
   return Response.json(data);
 }

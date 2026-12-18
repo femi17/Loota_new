@@ -779,8 +779,9 @@ export function GameMap({
   };
   const [adviceOpen, setAdviceOpen] = useState(false);
   const lookKey = JSON.stringify(look);
-  const startLng = start.lng;
-  const startLat = start.lat;
+  const startAtLng = start.lng;
+  const startAtLat = start.lat;
+  const startAtMode = startMode;
 
   useEffect(() => {
     let disposed = false;
@@ -806,6 +807,15 @@ export function GameMap({
       setWorkerUrl("/maplibre-gl-worker.mjs");
 
       const supabase = createClient();
+      // Start where the server last saw the hunter, read fresh before anything is drawn (owner, 19 Dec 2026: "when I
+      // leave and come back … it doesn't show me in the current position but another position, and later it
+      // readjusts"). The page's own copy can be older: a page the browser kept from before (Back), or the save made on
+      // leaving still on its way when the page was rendered.
+      const { data: lastSeen } = await supabase.from("player_positions").select("lng, lat, mode").eq("user_id", playerId).maybeSingle();
+      if (disposed || !container.current) return;
+      const startLng = lastSeen ? Number(lastSeen.lng) : startAtLng;
+      const startLat = lastSeen ? Number(lastSeen.lat) : startAtLat;
+      const startMode: Mode = lastSeen && lastSeen.mode in MODES ? (lastSeen.mode as Mode) : startAtMode;
       const small = window.matchMedia("(max-width: 600px)").matches;
       /**
        * On a phone the hunter rides low on the screen, two-thirds of the way down, so more of the road ahead shows
@@ -9951,7 +9961,7 @@ export function GameMap({
       disposed = true;
       cleanup();
     };
-  }, [startLng, startLat, startMode, lookKey, playerId, username, huntId, device]);
+  }, [startAtLng, startAtLat, startAtMode, lookKey, playerId, username, huntId, device]);
 
   // The "do it here" buttons answer only a deliberate tap (owner, 28 Oct 2026: "my hands are mistakenly pressing the
   // prompts on the screen like refuel"): not in their first moment on screen (a tap meant for the map as one appears
@@ -10407,7 +10417,7 @@ export function GameMap({
                 </div>
                 <PlaceSearch
                   inline
-                  near={() => actions.current?.where() ?? { lng: startLng, lat: startLat }}
+                  near={() => actions.current?.where() ?? { lng: startAtLng, lat: startAtLat }}
                   onPick={(place) => {
                     const id = carpetFor;
                     setCarpetFor(null);
@@ -10419,7 +10429,7 @@ export function GameMap({
 
             {searchOpen && (
               <PlaceSearch
-                near={() => actions.current?.where() ?? { lng: startLng, lat: startLat }}
+                near={() => actions.current?.where() ?? { lng: startAtLng, lat: startAtLat }}
                 onPick={(place) => {
                   actions.current?.goTo(place);
                   setSearchOpen(false);

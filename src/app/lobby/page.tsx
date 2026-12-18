@@ -14,7 +14,9 @@ import { createClient } from "@/lib/supabase/server";
 import { logOut } from "../(auth)/actions";
 import { joinHunt } from "./actions";
 import { JoinButton, LeaveFullscreen, PlayLink } from "./PlayButtons";
+import { PictureCarousel } from "./PictureCarousel";
 import { huntResumesAt, type HuntSummary } from "@/game/hunt";
+import { areaLabel, huntArea } from "@/lib/hunt-area";
 
 /**
  * The lobby, "play first" (owner, 7 Nov 2026: "we need to redesign the lobby… the free roam when there is no hunt should
@@ -35,21 +37,31 @@ const when = (iso: string) =>
 const storage = (bucket: string, path: string) => `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/${bucket}/${path}`;
 
 type Trailer = { video: string; poster: string | null };
+/** What the lobby shows of a hunt beyond its summary: its trailer, its story pictures and where it's played. */
+type Extra = { trailer: Trailer | null; pictures: string[]; area: string | null };
 
 /**
- * Each story hunt's trailer (owner, 31 Oct 2026: "What will be in the lobby, story trailer, I will create that"), with
- * the story's first picture as its cover. Read with the server's key: players can't read hunts themselves (it holds the
- * story's answers), so only these two addresses leave the server.
+ * Each hunt's trailer (owner, 31 Oct 2026: "What will be in the lobby, story trailer, I will create that"), its story
+ * pictures (owner, 18 Dec 2026: "the picture and the details about the hunt shows there") and its area. Read with the
+ * server's key: players can't read hunts themselves (it holds the story's answers), so only these leave the server.
  */
-async function trailersOf(ids: string[]) {
-  if (!ids.length) return new Map<string, Trailer>();
-  const { data } = await createAdminClient().from("hunts").select("id, trailer_path, story_pictures(n, path)").in("id", ids).not("trailer_path", "is", null);
+async function extrasOf(ids: string[]) {
+  if (!ids.length) return new Map<string, Extra>();
+  const { data } = await createAdminClient().from("hunts").select("id, trailer_path, region, area_country, area_state, story_pictures(n, path)").in("id", ids);
   return new Map(
     (data ?? []).map((h) => {
-      const first = [...(h.story_pictures ?? [])].filter((p) => p.path).sort((a, b) => a.n - b.n)[0];
-      return [h.id, { video: storage("story-trailers", h.trailer_path!), poster: first ? storage("story-pictures", first.path!) : null }];
+      const pictures = [...(h.story_pictures ?? [])].filter((p) => p.path).sort((a, b) => a.n - b.n).map((p) => storage("story-pictures", p.path!));
+      const area = huntArea(h);
+      return [h.id, { trailer: h.trailer_path ? { video: storage("story-trailers", h.trailer_path), poster: pictures[0] ?? null } : null, pictures, area: area.region === "world" ? null : areaLabel(area).replace(/^in /, "") }];
     }),
   );
+}
+
+/** "Fri 25 Dec, 10:00 am – 9:00 pm (Lagos time)", or both full times when it runs over several days. */
+function span(startIso: string, endIso: string) {
+  const day = (iso: string) => new Date(iso).toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Lagos" });
+  const time = (iso: string) => new Date(iso).toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Africa/Lagos" });
+  return day(startIso) === day(endIso) ? `${day(startIso)}, ${time(startIso)} – ${time(endIso)} (Lagos time)` : `${day(startIso)}, ${time(startIso)} – ${day(endIso)}, ${time(endIso)} (Lagos time)`;
 }
 
 /** How many keys the player holds in each hunt they're in. */
@@ -178,50 +190,109 @@ function HuntClock({ h }: { h: HuntSummary }) {
   );
 }
 
-/** The top card when you're in a live hunt: where you are in it, and the way back in. */
-function HuntHero({ h, trailer, held }: { h: HuntSummary; trailer?: Trailer; held: number }) {
+/**
+ * The hunt, first and big (owner, 18 Dec 2026: "Hunt should be placed priority on, free roam… on the right as a
+ * sidebar, that way the picture and the details about the hunt shows there"): its trailer or story pictures, what it is,
+ * where, a big countdown, the prize and the way in (Join, Continue, or "you're in" till it opens).
+ */
+function FeaturedHunt({ h, extra, held }: { h: HuntSummary; extra?: Extra; held: number }) {
+  const live = h.phase === "live";
+  const clockLabel = live ? "Ends in" : h.phase === "paused" ? "Back in" : "Starts in";
+  const clockTo = live ? h.endsAt : h.phase === "paused" ? new Date(huntResumesAt(nowMs())).toISOString() : h.startsAt;
+  const stats: [string, ReactNode][] = [
+    ["Prize", h.prize],
+    ["Winners", h.winners],
+    ["Keys", h.keys],
+    ["Hunters", h.players],
+  ];
   return (
-    <section aria-label="Your hunt" className="overflow-hidden rounded-[28px] bg-ink-2 ring-[1.5px] ring-gold">
-      <article>
-        <div className="relative">
-          {trailer ? (
-            <TrailerVideo hunt={h} trailer={trailer} className="block aspect-video w-full" />
+    <section aria-label="The hunt" className="overflow-hidden rounded-[28px] bg-ink-2 ring-[1.5px] ring-gold">
+      <div className="relative aspect-video">
+        {extra?.trailer ? (
+          <TrailerVideo hunt={h} trailer={extra.trailer} className="absolute inset-0 size-full" />
+        ) : extra?.pictures.length ? (
+          <PictureCarousel pictures={extra.pictures} title={h.title} />
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center bg-[radial-gradient(ellipse_at_50%_60%,#4A3510_0%,#182033_70%)]">
+            <ChestArt size={140} />
+          </div>
+        )}
+        <span className="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-2">
+          {live ? (
+            <LiveChip>{h.joined ? "Live · you're in" : "Live now"}</LiveChip>
           ) : (
-            <div className="flex h-40 items-center justify-center bg-[radial-gradient(ellipse_at_50%_60%,#4A3510_0%,#182033_70%)]">
-              <ChestArt size={120} />
-            </div>
+            <span className="inline-flex rounded-full bg-ink/85 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-gold">{h.phase === "paused" ? "Resting till 9 am" : "Next hunt"}</span>
           )}
-          <span className="pointer-events-none absolute left-3 top-3">
-            <LiveChip>Live · you&apos;re in</LiveChip>
-          </span>
+          {h.joined && !live && <span className="inline-flex rounded-full bg-gold px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-ink">You&apos;re in</span>}
+        </span>
+      </div>
+      <article className="flex flex-col gap-5 p-5 lg:p-7">
+        <div className="flex flex-col gap-2">
+          {extra?.area && (
+            <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-gold">
+              {Icon.pin}
+              {extra.area}
+            </span>
+          )}
+          <h1 className="font-display text-3xl font-extrabold leading-tight lg:text-4xl">{h.title}</h1>
+          {h.description && <p className="text-muted lg:text-lg">{h.description}</p>}
         </div>
-        <div className="flex flex-col gap-4 p-5">
-          <h1 className="font-display text-[26px] font-extrabold leading-tight">{h.title}</h1>
-          <div className="flex flex-col gap-2">
-            <div className="flex justify-between text-sm">
-              <b>{held >= h.keys ? `All ${h.keys} keys found` : `Key ${held + 1} of ${h.keys}`}</b>
-              <span className="text-muted">
-                <HuntClock h={h} />
-              </span>
+
+        <div className="flex flex-col gap-3 rounded-2xl bg-ink p-4 sm:flex-row sm:items-center sm:gap-5">
+          <div className="flex flex-col">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted">{clockLabel}</span>
+            <span className="font-display text-4xl font-extrabold leading-none text-gold lg:text-5xl">
+              <Countdown to={clockTo} fallback="…" />
+            </span>
+          </div>
+          <p className="flex items-center gap-2 text-sm text-muted sm:border-l sm:border-line sm:pl-5">
+            {Icon.clock}
+            <span>{span(h.startsAt, h.endsAt)}</span>
+          </p>
+        </div>
+
+        <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {stats.map(([label, value]) => (
+            <div key={label} className="flex flex-col gap-0.5 rounded-2xl bg-ink px-3.5 py-3">
+              <dt className="text-[11px] font-bold uppercase tracking-wider text-muted">{label}</dt>
+              <dd className={`font-display font-extrabold leading-tight ${label === "Prize" ? "text-gold" : "text-xl"}`}>{value}</dd>
             </div>
+          ))}
+        </dl>
+
+        {h.joined && live && (
+          <div className="flex flex-col gap-2">
+            <b className="text-sm">{held >= h.keys ? `All ${h.keys} keys found` : `Key ${held + 1} of ${h.keys}`}</b>
             <div className="flex gap-1.5" role="img" aria-label={`${held} of ${h.keys} keys found`}>
               {Array.from({ length: h.keys }, (_, i) => (
                 <span key={i} className={`h-2 flex-1 rounded-full ${i < held ? "bg-gold" : i === held ? "bg-line ring-[1.5px] ring-inset ring-gold" : "bg-line"}`} />
               ))}
             </div>
           </div>
-          <p className="flex items-center gap-2 text-sm text-muted">
-            {Icon.trophy}
-            <span>
-              <b className="text-paper">{h.prize}</b> · {h.winners} winner{h.winners === 1 ? "" : "s"} · {h.players} hunter{h.players === 1 ? "" : "s"}
-            </span>
-          </p>
-          <PlayLink href={`/play?hunt=${h.id}`} className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-gold text-lg font-extrabold text-ink hover:bg-gold-hover">
-            {Icon.play()}
-            Continue the hunt
-          </PlayLink>
-          {h.streamUrl && <WatchLive url={h.streamUrl} live className="h-11 text-sm" />}
-        </div>
+        )}
+
+        {h.joined ? (
+          live ? (
+            <PlayLink href={`/play?hunt=${h.id}`} className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-gold text-lg font-extrabold text-ink hover:bg-gold-hover">
+              {Icon.play()}
+              Continue the hunt
+            </PlayLink>
+          ) : (
+            <p className="rounded-2xl border-[1.5px] border-gold px-4 py-3.5 text-center font-bold text-gold">
+              You&apos;re in. The keys open {h.phase === "paused" ? "again at 9 am" : `on ${span(h.startsAt, h.endsAt).split(" –")[0]}`}.
+            </p>
+          )
+        ) : (
+          <form action={joinHunt} className="flex flex-col gap-2">
+            <input type="hidden" name="hunt" value={h.id} />
+            <JoinButton className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gold text-lg font-extrabold text-ink hover:bg-gold-hover">
+              {Icon.play()}
+              Join the hunt
+            </JoinButton>
+            {!live && <p className="text-center text-xs text-muted">Free to join. Joining now saves your place; nobody can open a key before the start.</p>}
+          </form>
+        )}
+        {h.streamUrl && <WatchLive url={h.streamUrl} live={live} className="h-11 text-sm" />}
       </article>
     </section>
   );
@@ -252,8 +323,32 @@ function FreeRoamHero({ resting }: { resting: boolean }) {
   );
 }
 
+/** Free roam in the sidebar, beside a hunt (owner, 18 Dec 2026: "free roam, can be on the right as a sidebar"). */
+function FreeRoamCard({ resting }: { resting: boolean }) {
+  return (
+    <section aria-label="Free roam" className="overflow-hidden rounded-[22px] bg-ink-2">
+      <div className="relative h-28">
+        <MapArt />
+        {resting && <span className="absolute left-3 top-3 rounded-full bg-ink px-3 py-1.5 text-xs font-bold">Your hunt rests till 9 am</span>}
+      </div>
+      <div className="flex flex-col gap-3 p-4">
+        <div>
+          <h2 className="font-display text-xl font-extrabold leading-none">Free roam</h2>
+          <p className="mt-1 text-sm text-muted">Off the hunt: the Lamp&apos;s Detours, road games, rides and finds.</p>
+        </div>
+        <PlayLink href="/play" className="flex h-12 items-center justify-center gap-2 rounded-2xl border-[1.5px] border-gold font-extrabold text-gold hover:bg-gold hover:text-ink">
+          {Icon.play(16)}
+          Play free roam
+        </PlayLink>
+      </div>
+    </section>
+  );
+}
+
 /** A hunt in the list: what it is, how it stands, and Join (or the way back in). */
-function HuntCard({ h, trailer }: { h: HuntSummary; trailer?: Trailer }) {
+function HuntCard({ h, extra }: { h: HuntSummary; extra?: Extra }) {
+  const trailer = extra?.trailer ?? undefined;
+  const thumb = extra?.pictures[0];
   const live = h.phase === "live";
   const action = h.phase === "ended" ? null : h.joined ? (
     <PlayLink href={`/play?hunt=${h.id}`} className="inline-flex h-11 shrink-0 items-center rounded-xl bg-gold px-4 font-extrabold text-ink hover:bg-gold-hover">
@@ -271,11 +366,15 @@ function HuntCard({ h, trailer }: { h: HuntSummary; trailer?: Trailer }) {
     <article className="flex flex-col gap-3 overflow-hidden rounded-[22px] bg-ink-2 p-3.5">
       {trailer && <TrailerVideo hunt={h} trailer={trailer} className="aspect-video w-full rounded-2xl" />}
       <div className="flex gap-3">
-        {!trailer && (
-          <div className="flex size-20 shrink-0 items-center justify-center rounded-2xl bg-ink">
-            <ChestArt size={56} glow={live} />
-          </div>
-        )}
+        {!trailer &&
+          (thumb ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a story picture from Storage, shown as it is
+            <img src={thumb} alt="" className="size-20 shrink-0 rounded-2xl object-cover" />
+          ) : (
+            <div className="flex size-20 shrink-0 items-center justify-center rounded-2xl bg-ink">
+              <ChestArt size={56} glow={live} />
+            </div>
+          ))}
         <div className="flex min-w-0 flex-col gap-1.5">
           <div>
             {live ? (
@@ -328,69 +427,67 @@ function HuntCard({ h, trailer }: { h: HuntSummary; trailer?: Trailer }) {
 async function LobbyBody({ player }: { player: Player }) {
   const hunts = (await listHunts()).sort((x, y) => ORDER[x.phase] - ORDER[y.phase]);
   const open = hunts.filter((h) => h.phase !== "ended");
-  const [trailers, held] = await Promise.all([
-    trailersOf(open.map((h) => h.id)),
+  const [extras, held] = await Promise.all([
+    extrasOf(open.map((h) => h.id)),
     keysHeld(player.id, open.filter((h) => h.joined).map((h) => h.id)),
   ]);
-  const mine = open.find((h) => h.joined && h.phase === "live") ?? null;
-  const others = open.filter((h) => h !== mine);
+  // The hunt in the big spot: the live one you're in, else the first open hunt (live, resting, then coming up).
+  const featured = open.find((h) => h.joined && h.phase === "live") ?? open[0] ?? null;
+  const others = open.filter((h) => h !== featured);
   const past = hunts.filter((h) => h.phase === "ended");
   const resting = open.some((h) => h.joined && h.phase === "paused");
 
   return (
-    <>
-      {mine ? <HuntHero h={mine} trailer={trailers.get(mine.id)} held={held.get(mine.id) ?? 0} /> : <FreeRoamHero resting={resting} />}
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+      <div className="flex min-w-0 flex-col gap-5">
+        {featured ? <FeaturedHunt h={featured} extra={extras.get(featured.id)} held={held.get(featured.id) ?? 0} /> : <FreeRoamHero resting={resting} />}
 
-      {mine && (
-        <PlayLink href="/play" className="flex items-center gap-3 rounded-[20px] bg-ink-2 p-3 pr-4 hover:bg-line">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-map text-you">{Icon.map}</span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="font-display text-base font-extrabold">Free roam</span>
-            <span className="text-[13px] text-muted">Off the hunt: detours, road games, rides</span>
-          </span>
-          <span className="text-muted">{Icon.chevron}</span>
-        </PlayLink>
-      )}
-
-      <section aria-label="Hunts" className="flex flex-col gap-2.5">
-        <div className="flex items-baseline justify-between">
-          <h2 className="font-display text-xl font-extrabold">{mine ? "More hunts" : "Hunts"}</h2>
-          {others.some((h) => h.phase === "live") && <span className="text-[13px] text-muted">{others.filter((h) => h.phase === "live").length} live</span>}
-        </div>
-        {others.length ? (
-          others.map((h) => <HuntCard key={h.id} h={h} trailer={trailers.get(h.id)} />)
-        ) : (
-          <div className="flex items-center gap-3 rounded-[22px] border-[1.5px] border-dashed border-line p-4">
-            <ChestArt size={52} glow={false} />
-            <p className="text-sm text-muted">{mine ? "No other hunts right now." : "No hunts live yet. The next one will appear here with its prize, keys and start time."}</p>
-          </div>
+        {(others.length > 0 || !featured) && (
+          <section aria-label="Hunts" className="flex flex-col gap-2.5">
+            <div className="flex items-baseline justify-between">
+              <h2 className="font-display text-xl font-extrabold">{featured ? "More hunts" : "Hunts"}</h2>
+              {others.some((h) => h.phase === "live") && <span className="text-[13px] text-muted">{others.filter((h) => h.phase === "live").length} live</span>}
+            </div>
+            {others.length ? (
+              others.map((h) => <HuntCard key={h.id} h={h} extra={extras.get(h.id)} />)
+            ) : (
+              <div className="flex items-center gap-3 rounded-[22px] border-[1.5px] border-dashed border-line p-4">
+                <ChestArt size={52} glow={false} />
+                <p className="text-sm text-muted">No hunts live yet. The next one will appear here with its prize, keys and start time.</p>
+              </div>
+            )}
+          </section>
         )}
-      </section>
+      </div>
 
-      <section className="grid grid-cols-2 gap-2.5">
-        <ClanTile />
-        <Link href="/look" className="flex min-h-28 flex-col gap-2.5 rounded-[20px] bg-ink-2 p-3.5 hover:bg-line">
-          <span className="flex size-10 items-center justify-center rounded-xl bg-ink text-gold">{Icon.shirt}</span>
-          <span className="font-display text-base font-extrabold">Your look</span>
-          <span className="text-xs text-muted">Change your hunter</span>
-        </Link>
-      </section>
+      <aside aria-label="More to do" className="flex flex-col gap-4 lg:sticky lg:top-5">
+        {featured && <FreeRoamCard resting={resting} />}
 
-      {past.length > 0 && (
-        <details className="group rounded-[18px] border-[1.5px] border-dashed border-line">
-          <summary className="flex cursor-pointer list-none items-center gap-2.5 px-4 py-3.5 text-sm text-muted [&::-webkit-details-marker]:hidden">
-            {Icon.past}
-            <span className="flex-1">Past hunts ({past.length})</span>
-            <span className="transition-transform group-open:rotate-90">{Icon.chevron}</span>
-          </summary>
-          <div className="flex flex-col gap-2.5 p-2.5 pt-0">
-            {past.map((h) => (
-              <HuntCard key={h.id} h={h} />
-            ))}
-          </div>
-        </details>
-      )}
-    </>
+        <section className="grid grid-cols-2 gap-2.5">
+          <ClanTile />
+          <Link href="/look" className="flex min-h-28 flex-col gap-2.5 rounded-[20px] bg-ink-2 p-3.5 hover:bg-line">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-ink text-gold">{Icon.shirt}</span>
+            <span className="font-display text-base font-extrabold">Your look</span>
+            <span className="text-xs text-muted">Change your hunter</span>
+          </Link>
+        </section>
+
+        {past.length > 0 && (
+          <details className="group rounded-[18px] border-[1.5px] border-dashed border-line">
+            <summary className="flex cursor-pointer list-none items-center gap-2.5 px-4 py-3.5 text-sm text-muted [&::-webkit-details-marker]:hidden">
+              {Icon.past}
+              <span className="flex-1">Past hunts ({past.length})</span>
+              <span className="transition-transform group-open:rotate-90">{Icon.chevron}</span>
+            </summary>
+            <div className="flex flex-col gap-2.5 p-2.5 pt-0">
+              {past.map((h) => (
+                <HuntCard key={h.id} h={h} />
+              ))}
+            </div>
+          </details>
+        )}
+      </aside>
+    </div>
   );
 }
 
@@ -442,7 +539,7 @@ async function Lobby() {
   return (
     <>
       <header className="border-b border-line">
-        <div className="mx-auto flex max-w-xl items-center gap-2.5 px-4 py-3">
+        <div className="mx-auto flex max-w-6xl items-center gap-2.5 px-4 py-3">
           <Logo />
           <span className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-full bg-ink-2 px-3.5 font-bold" aria-label={`${player.coins} coins`}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F4B41A" strokeWidth="2.4" aria-hidden="true">
@@ -459,7 +556,7 @@ async function Lobby() {
       </header>
 
       <LeaveFullscreen />
-      <main className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 pb-10 pt-5">
+      <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pb-10 pt-5">
         <section className="flex items-center gap-3">
           <div className="flex size-13 shrink-0 items-end justify-center overflow-hidden rounded-2xl bg-map">
             <HunterFigure look={player.look} width={30} label={`${player.username}'s hunter`} />

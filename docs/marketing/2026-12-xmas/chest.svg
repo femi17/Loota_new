@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 440">
+  <!-- Chesty: the treasure chest in a Santa hat, up to no good -->
+  <ellipse cx="210" cy="412" rx="170" ry="20" fill="#000" opacity=".35"/>
+  <!-- coins spilling at its feet -->
+  <g>
+    <ellipse cx="70" cy="398" rx="30" ry="12" fill="#B7800F"/><ellipse cx="70" cy="392" rx="30" ry="12" fill="#F4B41A"/>
+    <ellipse cx="98" cy="384" rx="28" ry="11" fill="#B7800F"/><ellipse cx="98" cy="378" rx="28" ry="11" fill="#FFD25A"/>
+    <ellipse cx="350" cy="400" rx="30" ry="12" fill="#B7800F"/><ellipse cx="350" cy="394" rx="30" ry="12" fill="#F4B41A"/>
+    <g transform="rotate(-25 380 360)"><ellipse cx="380" cy="360" rx="12" ry="28" fill="#B7800F"/><ellipse cx="376" cy="360" rx="12" ry="28" fill="#FFD25A"/></g>
+  </g>
+  <!-- body -->
+  <rect x="50" y="215" width="320" height="180" rx="26" fill="#7A3F18"/>
+  <rect x="50" y="215" width="320" height="180" rx="26" fill="url(#wood)"/>
+  <path d="M60 270 H360 M60 330 H360" stroke="#5E2F10" stroke-width="5" opacity=".6"/>
+  <rect x="72" y="215" width="26" height="180" fill="#F4B41A"/><rect x="322" y="215" width="26" height="180" fill="#F4B41A"/>
+  <rect x="50" y="372" width="320" height="23" rx="10" fill="#E0A214"/>
+  <!-- lid, a little open: gold light inside -->
+  <path d="M58 218 Q210 236 362 218 L362 206 Q210 222 58 206 Z" fill="#FFE08A"/>
+  <path d="M52 206 Q52 104 210 98 Q368 104 368 206 Q210 222 52 206 Z" fill="#9A5222"/>
+  <path d="M52 206 Q52 104 210 98 Q368 104 368 206 Q210 222 52 206 Z" fill="url(#wood)"/>
+  <path d="M72 205 Q74 128 98 112 L124 106 Q100 130 98 210 Z M322 210 Q320 130 296 106 L322 112 Q346 128 348 205 Z" fill="#F4B41A"/>
+  <!-- eyes, looking sideways: mischief -->
+  <g>
+    <ellipse cx="160" cy="262" rx="34" ry="40" fill="#fff"/><ellipse cx="262" cy="262" rx="34" ry="40" fill="#fff"/>
+    <circle cx="176" cy="270" r="17" fill="#1b1206"/><circle cx="278" cy="270" r="17" fill="#1b1206"/>
+    <circle cx="182" cy="263" r="6" fill="#fff"/><circle cx="284" cy="263" r="6" fill="#fff"/>
+    <path d="M124 218 Q160 200 192 216" stroke="#1b1206" stroke-width="9" fill="none" stroke-linecap="round"/>
+    <path d="M232 212 Q262 196 298 214" stroke="#1b1206" stroke-width="9" fill="none" stroke-linecap="round"/>
+  </g>
+  <!-- the lock for a nose, and a grin -->
+  <rect x="190" y="292" width="42" height="50" rx="10" fill="#F4B41A" stroke="#B7800F" stroke-width="4"/>
+  <circle cx="211" cy="310" r="7" fill="#1b1206"/><rect x="208" y="312" width="6" height="16" fill="#1b1206"/>
+  <path d="M146 350 Q211 392 276 350" stroke="#1b1206" stroke-width="9" fill="#fff" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Santa hat on the lid -->
+  <g transform="rotate(-14 210 110)">
+    <path d="M118 108 Q150 20 250 14 Q330 18 372 70 Q330 58 300 64 Q292 86 296 104 Z" fill="#E23B3B"/>
+    <path d="M250 14 Q330 18 372 70 Q340 60 300 64 Q290 40 250 14 Z" fill="#B91F25"/>
+    <rect x="104" y="92" width="212" height="34" rx="17" fill="#FFF8E8"/>
+    <circle cx="378" cy="74" r="24" fill="#FFF8E8"/>
+  </g>
+  <defs>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".18"/>
+    </linearGradient>
+  </defs>
+</svg>

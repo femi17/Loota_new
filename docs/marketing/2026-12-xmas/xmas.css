@@ -1,0 +1,33 @@
+@font-face{font-family:Brico;src:url(../../../assets/fonts/BricolageGrotesque-ExtraBold.ttf)}
+@font-face{font-family:DM;font-weight:500;src:url(../../../assets/fonts/DMSans-Medium.ttf)}
+@font-face{font-family:DM;font-weight:700;src:url(../../../assets/fonts/DMSans-Bold.ttf)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{overflow:hidden;background:#0d1322;font-family:DM,sans-serif;font-weight:500;color:#fff8e8;position:relative}
+/* night sky: warm gold glow, a red one, falling sparkles */
+.sky{position:absolute;inset:0;background:
+  radial-gradient(circle at 75% 65%,rgba(244,180,26,.30),transparent 50%),
+  radial-gradient(circle at 10% 90%,rgba(226,59,59,.22),transparent 45%),
+  radial-gradient(circle at 0% 0%,rgba(31,138,76,.25),transparent 40%)}
+.spark{position:absolute;width:10px;height:10px;border-radius:50%;background:#fff8e8;box-shadow:0 0 14px 4px rgba(255,248,232,.55)}
+.spark.s{width:6px;height:6px}
+.spark.g{background:#FFD25A;box-shadow:0 0 16px 5px rgba(244,180,26,.6)}
+/* a string of Christmas lights across the top */
+.lights{position:absolute;left:-20px;right:-20px;top:0;height:120px}
+.logo{height:70px}
+.when{display:inline-flex;flex-direction:column;align-items:center;background:#E23B3B;color:#fff;font-family:Brico;border-radius:18px;padding:10px 22px 12px;line-height:1;box-shadow:0 10px 30px rgba(226,59,59,.45);transform:rotate(3deg)}
+.when b{font-size:34px;letter-spacing:.5px}
+.when span{font-family:DM;font-weight:700;font-size:22px;margin-top:6px;letter-spacing:1px;opacity:.95}
+.big{font-family:Brico;color:#F4B41A;line-height:.9;letter-spacing:-4px;text-shadow:0 8px 40px rgba(244,180,26,.4)}
+.h{font-family:Brico;line-height:1.02;letter-spacing:-1px}
+.h em{font-style:normal;color:#F4B41A}
+.h .red{color:#FF5A4E}
+.sub{line-height:1.38;color:#e8dcc4}
+.sub b{color:#fff8e8}
+.pill{white-space:nowrap;display:inline-flex;align-items:center;gap:14px;background:#F4B41A;color:#1b1206;border-radius:20px;padding:16px 26px;font-family:Brico;font-size:36px;box-shadow:0 12px 40px rgba(244,180,26,.35)}
+.pill small{font-family:DM;font-weight:700;font-size:24px}
+.phone{aspect-ratio:540/1169;border-radius:54px;border:13px solid #05070d;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 3px rgba(244,180,26,.55);overflow:hidden;background:#000}
+.phone img{width:100%;height:100%;object-fit:cover;display:block}
+.bubble{position:absolute;background:#fff8e8;color:#1b1206;font-family:Brico;border-radius:28px;padding:18px 26px;line-height:1.1;box-shadow:0 14px 40px rgba(0,0,0,.45)}
+.bubble::after{content:"";position:absolute;width:34px;height:34px;background:#fff8e8;transform:rotate(45deg)}
+.prize{display:flex;gap:14px;flex-wrap:wrap}
+.prize div{background:rgba(255,248,232,.08);border:2px solid rgba(244,180,26,.55);border-radius:16px;padding:10px 16px;font-weight:700;font-size:24px;color:#fff8e8}

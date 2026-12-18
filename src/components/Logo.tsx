@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { logoSrc } from "@/lib/xmas";
 
 export function KeyIcon({ size = 24 }: { size?: number }) {
   return (
@@ -12,16 +13,15 @@ export function KeyIcon({ size = 24 }: { size?: number }) {
 
 /** The logo's own proportions (public/brand, made by scripts/build-logo.mjs from the owner's artwork). */
 const LOGO_RATIO = 265 / 240;
-const TONES = { light: "/brand/loota-light.png", dark: "/brand/loota-dark.png", gold: "/brand/loota-gold.png" } as const;
 
 /**
  * The Loota logo (owner, 19 Oct 2026): the script "Loota". Cream on the dark screens, brown on the parchment cards,
- * gold for the big moments.
+ * gold for the big moments. In the Christmas season it wears a Santa hat (src/lib/xmas.ts).
  */
-export function LootaLogo({ height = 40, tone = "light", className = "", priority = false }: { height?: number; tone?: keyof typeof TONES; className?: string; priority?: boolean }) {
+export function LootaLogo({ height = 40, tone = "light", className = "", priority = false }: { height?: number; tone?: "light" | "dark" | "gold"; className?: string; priority?: boolean }) {
   return (
     <Image
-      src={TONES[tone]}
+      src={logoSrc(tone)}
       alt="Loota"
       width={Math.round(height * LOGO_RATIO)}
       height={height}

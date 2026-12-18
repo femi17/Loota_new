@@ -8,6 +8,7 @@
  * blocked on an https page), plain MP3 (plays in every browser). Before launch: the stations' OK (see GAME_DESIGN).
  */
 import { countryNow, onCountry } from "./locale";
+import { logoSrc } from "@/lib/xmas";
 
 export type Station = { id: string; name: string; what: string; url: string };
 
@@ -138,7 +139,7 @@ function showOnLockScreen(st: Station) {
   navigator.mediaSession.metadata = new MediaMetadata({
     title: st.name,
     artist: `${st.what} · Loota Radio`,
-    artwork: [{ src: "/brand/loota-gold.png", sizes: "265x240", type: "image/png" }],
+    artwork: [{ src: logoSrc("gold"), sizes: "265x240", type: "image/png" }],
   });
   navigator.mediaSession.setActionHandler("play", () => radioOn(true));
   navigator.mediaSession.setActionHandler("pause", () => radioOn(false));

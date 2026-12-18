@@ -13,7 +13,7 @@ body{overflow:hidden;background:#0d1322;font-family:DM,sans-serif;font-weight:50
 .spark.g{background:#FFD25A;box-shadow:0 0 16px 5px rgba(244,180,26,.6)}
 /* a string of Christmas lights across the top */
 .lights{position:absolute;left:-20px;right:-20px;top:0;height:120px}
-.logo{height:70px}
+.logo{height:92px}
 .when{display:inline-flex;flex-direction:column;align-items:center;background:#E23B3B;color:#fff;font-family:Brico;border-radius:18px;padding:10px 22px 12px;line-height:1;box-shadow:0 10px 30px rgba(226,59,59,.45);transform:rotate(3deg)}
 .when b{font-size:34px;letter-spacing:.5px}
 .when span{font-family:DM;font-weight:700;font-size:22px;margin-top:6px;letter-spacing:1px;opacity:.95}

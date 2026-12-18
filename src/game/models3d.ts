@@ -6,6 +6,7 @@
  */
 import * as THREE from "three";
 import type { AvatarLook } from "@/lib/avatar";
+import { logoSrc } from "@/lib/xmas";
 import type { Mode, Phase } from "./movement";
 
 const materials = new Map<string, THREE.MeshLambertMaterial>();
@@ -580,7 +581,7 @@ function logoDecal(tone: "dark" | "gold" | "light", height: number) {
   if (!m) {
     let t = logoTextures.get(tone);
     if (!t) {
-      t = new THREE.TextureLoader().load(`/brand/loota-${tone}.png`);
+      t = new THREE.TextureLoader().load(logoSrc(tone));
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = 4;
       logoTextures.set(tone, t);

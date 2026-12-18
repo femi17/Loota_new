@@ -157,7 +157,8 @@ if (argv.includes("--check")) {
 // ---- The hunt
 let hunt = opt("hunt", "");
 if (hunt) {
-  const { data: h } = await db.from("hunts").select("id, published").eq("id", hunt).maybeSingle();
+  const { data: h, error: huntError } = await db.from("hunts").select("id, published").eq("id", hunt).maybeSingle();
+  if (huntError) throw new Error(`Could not read hunt ${hunt}: ${huntError.message}`);
   if (!h) throw new Error(`No hunt ${hunt}`);
   if (h.published) throw new Error("That hunt is published: unpublish it before giving it a new story.");
 } else {

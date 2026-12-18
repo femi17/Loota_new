@@ -325,9 +325,10 @@ export default function Home() {
 
       <footer className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 border-t border-line px-4 py-8 text-sm text-muted sm:px-8">
         <LootaLogo height={36} />
-        <nav aria-label="Footer" className="flex gap-5">
+        <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-2">
           <Link href="/login" className="hover:text-paper">Log in</Link>
           <Link href="/signup" className="hover:text-paper">Sign up</Link>
+          <Link href="/how-to-play" className="hover:text-paper">How to play</Link>
           <Link href="/rules" className="hover:text-paper">Hunt rules</Link>
           <Link href="/terms" className="hover:text-paper">Terms</Link>
           <Link href="/privacy" className="hover:text-paper">Privacy</Link>

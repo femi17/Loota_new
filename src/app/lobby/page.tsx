@@ -293,8 +293,26 @@ function FeaturedHunt({ h, extra, held }: { h: HuntSummary; extra?: Extra; held:
           </form>
         )}
         {h.streamUrl && <WatchLive url={h.streamUrl} live={live} className="h-11 text-sm" />}
+        <GuideLinks />
       </article>
     </section>
+  );
+}
+
+/**
+ * How to play and the rules, for players waiting for a hunt to open (owner, 18 Dec 2026: "include the how to play, the
+ * rules, link in the lobby, so as they wait, they understand it").
+ */
+function GuideLinks() {
+  return (
+    <nav aria-label="How it works" className="grid grid-cols-2 gap-2.5">
+      <Link href="/how-to-play" className="flex h-11 items-center justify-center rounded-xl bg-ink text-sm font-bold hover:bg-line">
+        How to play
+      </Link>
+      <Link href="/rules" className="flex h-11 items-center justify-center rounded-xl bg-ink text-sm font-bold hover:bg-line">
+        Hunt rules
+      </Link>
+    </nav>
   );
 }
 
@@ -318,6 +336,7 @@ function FreeRoamHero({ resting }: { resting: boolean }) {
           {Icon.play()}
           Play free roam
         </PlayLink>
+        <GuideLinks />
       </div>
     </section>
   );
@@ -461,6 +480,16 @@ async function LobbyBody({ player }: { player: Player }) {
       </div>
 
       <aside aria-label="More to do" className="flex flex-col gap-4 lg:sticky lg:top-5">
+        {/* On a desktop the hunt card's own links sit below the fold: the guide up here too */}
+        {featured && (
+          <section aria-label="New here" className="hidden flex-col gap-3 rounded-[22px] bg-ink-2 p-4 lg:flex">
+            <div>
+              <h2 className="font-display text-xl font-extrabold leading-none">New here?</h2>
+              <p className="mt-1 text-sm text-muted">How the hunt works, in a few minutes&apos; read.</p>
+            </div>
+            <GuideLinks />
+          </section>
+        )}
         {featured && <FreeRoamCard resting={resting} />}
 
         <section className="grid grid-cols-2 gap-2.5">

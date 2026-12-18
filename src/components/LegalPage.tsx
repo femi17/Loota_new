@@ -6,13 +6,14 @@ import { LootaLogo } from "@/components/Logo";
 export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL || "support@playloota.com";
 
 const PAGES = [
-  { href: "/rules", label: "Hunt rules" },
+  { href: "/how-to-play", label: "How to play" },
+  { href: "/rules", label: "Rules" },
   { href: "/terms", label: "Terms" },
   { href: "/privacy", label: "Privacy" },
 ];
 
 /**
- * The rules, terms and privacy pages (owner, 23 Nov 2026, before the first ads): one plain layout, readable on a
+ * How to play, the rules, terms and privacy pages (owner, 23 Nov 2026, before the first ads): one plain layout, readable on a
  * phone, open to visitors and players alike.
  */
 export function LegalPage({ title, updated, intro, children, path }: { title: string; updated: string; intro: ReactNode; children: ReactNode; path: string }) {
@@ -23,7 +24,7 @@ export function LegalPage({ title, updated, intro, children, path }: { title: st
           <Link href="/" aria-label="Loota home">
             <LootaLogo height={34} />
           </Link>
-          <nav aria-label="Legal" className="ml-auto flex gap-4 text-sm">
+          <nav aria-label="Guides and legal" className="ml-auto flex flex-wrap justify-end gap-x-4 gap-y-1 text-sm">
             {PAGES.map((p) => (
               <Link key={p.href} href={p.href} aria-current={p.href === path ? "page" : undefined} className={p.href === path ? "font-bold text-gold" : "text-muted hover:text-paper"}>
                 {p.label}

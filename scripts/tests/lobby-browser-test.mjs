@@ -65,7 +65,16 @@ try {
   check("…fits a phone (no sideways scroll)", !before.wide);
   const shown = await page.waitForFunction(() => { const i = document.querySelector('section[aria-label="The hunt"] img'); return !!i && i.complete && i.naturalWidth > 0; }, { timeout: 20000 }).then(() => true, () => false);
   check("…its first picture loads on a phone", shown);
+  const guide = await page.evaluate(() => [...document.querySelectorAll('section[aria-label="The hunt"] nav[aria-label="How it works"] a')].map((a) => a.getAttribute("href")));
+  check("…How to play and Hunt rules links on the hunt's card", guide.join() === "/how-to-play,/rules", guide.join());
   await page.screenshot({ path: `${OUT}/lobby-1-phone.png`, fullPage: true });
+  // The guide opens from the lobby and reads on a phone
+  await page.click('section[aria-label="The hunt"] a[href="/how-to-play"]');
+  await page.waitForFunction(() => location.pathname === "/how-to-play" && document.querySelector("h1")?.textContent === "How to play", { timeout: 30000 }).catch(() => {});
+  const howTo = await page.evaluate(() => ({ path: location.pathname, h2: [...document.querySelectorAll("main h2")].map((h) => h.textContent), wide: document.documentElement.scrollWidth > innerWidth + 1 }));
+  check("How to play opens from the lobby, with its steps, and fits a phone", howTo.path === "/how-to-play" && howTo.h2.length >= 6 && !howTo.wide, howTo.h2.join(" | "));
+  await page.screenshot({ path: `${OUT}/how-to-play-phone.png`, fullPage: true });
+  await page.goto("http://localhost:3000/lobby", { waitUntil: "networkidle2", timeout: 120000 });
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
   await page.goto("http://localhost:3000/lobby", { waitUntil: "networkidle2", timeout: 120000 });
   const desk = await look();

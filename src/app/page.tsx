@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import { connection } from "next/server";
 import { Logo, LootaLogo } from "@/components/Logo";
 import { PhoneShot } from "@/components/PhoneShot";
@@ -17,6 +18,7 @@ import storyShot from "@/images/landing/masquerade.webp";
 import petrolShot from "@/images/landing/petrol.webp";
 import { WatchLive } from "@/components/WatchLive";
 import chessShot from "@/images/landing/chess.webp";
+import crowdShot from "@/images/landing/broadcast-crowd.webp";
 
 export const metadata: Metadata = { title: "Loota: a treasure hunt on the real map" };
 
@@ -97,7 +99,7 @@ async function LiveHunt() {
         <span className="block truncate font-bold">{h.title}</span>
         <span className="block text-sm text-muted">
           🏆 {h.prize} · <b className="text-[#3DD68C]">Free entry</b>
-          {live && hunters > 0 ? ` · ${hunters} hunter${hunters === 1 ? "" : "s"} racing` : ""}
+          {hunters > 0 ? ` · ${hunters} hunter${hunters === 1 ? "" : "s"} ${live ? "racing" : "joined"}` : ""}
         </span>
       </span>
       <span className="shrink-0 text-right text-sm">
@@ -124,6 +126,54 @@ function Shield() {
       <path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z" />
       <path d="M8.5 12l2.5 2.5 4.5-5" />
     </svg>
+  );
+}
+
+/** How many have joined the next hunt (or the live one): shown with the broadcast picture. */
+async function JoinedCount() {
+  await connection();
+  const { data: h } = await createAdminClient()
+    .from("hunts")
+    .select("title, hunt_players(count)")
+    .eq("published", true)
+    .gt("ends_at", new Date().toISOString())
+    .order("starts_at")
+    .limit(1)
+    .maybeSingle();
+  const n = (h?.hunt_players as unknown as { count: number }[] | null)?.[0]?.count ?? 0;
+  if (!h || n < 2) return null;
+  return (
+    <p className="text-lg text-muted">
+      <b className="text-paper">{n} hunters</b> have already joined <b className="text-gold">{h.title}</b>. Join them, it&apos;s free.
+    </p>
+  );
+}
+
+/** Hunters already in (owner, 19 Dec 2026: "show it has people signup and join the hunt. I think it sells"): the live
+ * broadcast map with the field waiting, and how many have joined. */
+function AlreadyIn() {
+  return (
+    <section className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 sm:px-8" aria-labelledby="in">
+      <div className="flex flex-col gap-3">
+        <Heading kicker="Hunters are already in" title="From Lagos to the world, the race is filling up" id="in" />
+        <Suspense fallback={null}>
+          <JoinedCount />
+        </Suspense>
+      </div>
+      <figure className="flex flex-col gap-3">
+        {/* On a phone: closer in, on the hunters in Nigeria and Turkey; wider screens: the whole map */}
+        <div className="relative aspect-[4/3] overflow-hidden rounded-3xl ring-1 ring-line sm:aspect-[1918/866]">
+          <Image src={crowdShot} alt="The Loota live broadcast map: hunters standing where they are in the world, Nigeria, Turkey and Canada, with the leaderboard, waiting for The King's Copy to open" fill sizes="(min-width: 1152px) 1088px, (min-width: 640px) 100vw, 200vw" className="object-cover object-[70%_60%] sm:object-center" />
+          <span className="absolute right-3 top-3 hidden items-center gap-2 rounded-full bg-ink/90 px-3 py-1.5 text-xs font-extrabold uppercase tracking-wider text-paper sm:inline-flex">
+            <span className="size-2 rounded-full bg-danger" aria-hidden="true" /> Live broadcast
+          </span>
+        </div>
+        <figcaption className="text-sm text-muted"><b className="text-paper sm:hidden"><span className="mr-1.5 inline-block size-2 rounded-full bg-danger" aria-hidden="true" />Live broadcast. </b>Every hunter stands on the live map, wherever they play from. Watch the race on the broadcast, or be in it.</figcaption>
+      </figure>
+      <Link href="/signup" className="inline-flex h-14 w-fit items-center rounded-2xl bg-gold px-7 text-[17px] font-bold text-ink hover:bg-gold-hover">
+        Join the hunt, free
+      </Link>
+    </section>
   );
 }
 
@@ -201,6 +251,8 @@ export default function Home() {
             </div>
           </div>
         </section>
+
+        <AlreadyIn />
 
         {/* How a hunt works */}
         <section className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 sm:px-8" aria-labelledby="how">

@@ -125,22 +125,28 @@ body {
   .loota-whirlwind-screen, .loota-whirlwind-screen > span, .loota-whirlwind { animation: none; }
 }
 
-/* Broadcast: a hunter's dot and name (gold = leader, purple = in a Key Trial, green = finished). */
-.loota-hunter-marker { display: flex; flex-direction: column; align-items: center; transform: translateY(-8px); pointer-events: none; }
+/* Broadcast: a hunter standing in their own look, feet on the spot, name below (owner, 19 Dec 2026); the ring at their
+   feet says who they are (gold = leader, purple = in a Key Trial, green = finished). */
+.loota-hunter-marker { display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.loota-hunter-marker .fig { position: relative; z-index: 1; display: block; margin-top: -38px; line-height: 0; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55)); }
+.loota-hunter-marker .fig svg { display: block; width: 24px; height: 40px; }
+.loota-hunter-marker[data-followed="true"] .fig { margin-top: -48px; }
+.loota-hunter-marker[data-followed="true"] .fig svg { width: 30px; height: 50px; }
 .loota-hunter-marker .dot {
-  width: 12px; height: 12px; border-radius: 9999px; background: #fff;
-  border: 2px solid #0e1320; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  width: 20px; height: 7px; margin-top: -5px; border-radius: 50%; background: rgba(255, 255, 255, 0.9);
+  border: 1.5px solid #0e1320; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 .loota-hunter-marker[data-kind="leader"] .dot { background: #f4b41a; }
 .loota-hunter-marker[data-kind="trial"] .dot { background: #9b5de5; }
 .loota-hunter-marker[data-kind="finished"] .dot { background: #1e9e62; }
-.loota-hunter-marker[data-followed="true"] .dot { width: 18px; height: 18px; }
-/* Folded into a group's tag (broadcast): the dot stays, the name goes. */
+.loota-hunter-marker[data-followed="true"] .dot { width: 26px; height: 9px; }
+/* Folded into a group's tag (broadcast): the hunter stays, the name goes. */
 .loota-hunter-marker[data-grouped="true"] .name { display: none; }
 .loota-hunter-marker:not([data-group=""])[data-group] .name { background: rgba(244, 180, 26, 0.92); color: #0e1320; }
-/* On a trip (broadcast): the vehicle instead of the dot, turned the way it's going. */
+/* On a trip (broadcast): the vehicle instead of the hunter, turned the way it's going. */
+.loota-hunter-marker[data-kind="trip"] .fig { display: none; }
 .loota-hunter-marker[data-kind="trip"] .dot {
-  width: auto; height: auto; border: 0; background: none; box-shadow: none;
+  width: auto; height: auto; margin-top: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
   font-size: 22px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
 }
 .loota-hunter-marker .name {

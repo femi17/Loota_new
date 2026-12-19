@@ -4,6 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
 import { LootaLogo } from "@/components/Logo";
 import { keeperLook, normalizeLook } from "@/lib/avatar";
+import { hunterFigureSvg } from "@/lib/hunter-figure-svg";
 import { daylight } from "@/game/clock";
 import { WEATHER_CREDIT, weatherDim, weatherIcon, weatherWords, type Weather } from "@/game/weather";
 import { ordinal } from "@/game/hunt";
@@ -1316,7 +1317,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
         setCover((c) => c && { ...c, leaving: true });
         window.setTimeout(() => setCover((c) => (c?.leaving ? null : c)), 450);
       };
-      const markers = new Map<string, { marker: import("maplibre-gl").Marker; el: HTMLDivElement; label: string; want: string; own: boolean }>();
+      const markers = new Map<string, { marker: import("maplibre-gl").Marker; el: HTMLDivElement; label: string; want: string; own: boolean; fig: string }>();
       // ---- The hunters round the one followed, in 3D (owner, 10 Dec 2026: "we can still show 10 users on the screen
       // without issues right?"): the nearest NEAR_MAX within NEAR_M, as a hunter's own game draws those round them
       // (GameMap's SHOW_MAX, its grey name plates, and a step aside for anyone standing where someone else is). The server
@@ -1511,7 +1512,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           else Object.assign(cur, at);
         }
 
-        // A dot and name for every hunter, moved every frame.
+        // A standing avatar (their own look) and name for every hunter, moved every frame (owner, 19 Dec 2026).
         const leaderId = s.hunters[0]?.id;
         const following = viewRef.current.kind === "follow" ? viewRef.current.id : null;
         const crowd: [number, number][] = [];
@@ -1532,8 +1533,8 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           if (!m) {
             const el = document.createElement("div");
             el.className = "loota-hunter-marker";
-            el.innerHTML = '<span class="dot"></span><span class="name"></span>';
-            m = { marker: new Marker({ element: el, anchor: "top" }).setLngLat([p.lng, p.lat]).addTo(map), el, label: "", want: "", own: false };
+            el.innerHTML = '<span class="fig"></span><span class="dot"></span><span class="name"></span>';
+            m = { marker: new Marker({ element: el, anchor: "top" }).setLngLat([p.lng, p.lat]).addTo(map), el, label: "", want: "", own: false, fig: "" };
             markers.set(h.id, m);
           }
           m.marker.setLngLat([p.lng, p.lat]);
@@ -1570,6 +1571,12 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           const dot = m.el.querySelector<HTMLElement>(".dot")!;
           if (dot.textContent !== icon) dot.textContent = icon;
           dot.style.transform = r ? `rotate(${geo.compassFromHeading(p.heading) - map.getBearing() - (r.trip.mode === "plane" ? 45 : 0)}deg)` : "";
+          // Their own look, standing on the spot (redrawn only when the look changes); the dot becomes the ring at their feet.
+          const figKey = JSON.stringify(h.look ?? null);
+          if (m.fig !== figKey) {
+            m.fig = figKey;
+            m.el.querySelector<HTMLElement>(".fig")!.innerHTML = hunterFigureSvg(normalizeLook(h.look), 24);
+          }
           m.el.dataset.followed = String(h.id === following);
         }
         // Name tags that would sit on top of each other (owner, 10 Dec 2026: "when they meet at a location"): one tag for

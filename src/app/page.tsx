@@ -62,7 +62,7 @@ const promises = [
 ];
 
 const questions = [
-  { q: "Is Loota free to play?", a: "Yes. You get 500 coins when you set your home, and walking never costs anything. Coins pay for rides, fuel, food and gear; you earn more on the road (roadside games, helping travellers, the Lamp's finds) or buy them." },
+  { q: "Is Loota free to play?", a: "Yes, 100% free. There is no entry fee and you never have to pay to join a hunt or to win a prize. You get 500 coins when you set your home, and walking never costs anything. Coins pay for rides, fuel, food and gear; you earn more on the road (roadside games, helping travellers, the Lamp's finds) or buy them." },
   { q: "Do I have to be in Nigeria?", a: "No. Loota plays on the real map wherever you are, with local shops, bus stations and radio. Hunts take place at real places, and you can travel to them in the game by bus, train or plane." },
   { q: "What can I win?", a: "Each hunt has its own prize and number of winners, shown on the hunt's card before you join. The prize is paid for before the hunt starts." },
   { q: "Do I need to download anything?", a: "No. Loota runs in the browser on your phone or computer. Sign up, choose your look and set your home." },
@@ -96,7 +96,7 @@ async function LiveHunt() {
         <span className="block text-xs font-bold uppercase tracking-wider text-gold">{night ? "Resting till 9 am" : live ? "Live now" : "Next hunt"}</span>
         <span className="block truncate font-bold">{h.title}</span>
         <span className="block text-sm text-muted">
-          🏆 {h.prize}
+          🏆 {h.prize} · <b className="text-[#3DD68C]">Free entry</b>
           {live && hunters > 0 ? ` · ${hunters} hunter${hunters === 1 ? "" : "s"} racing` : ""}
         </span>
       </span>
@@ -147,7 +147,7 @@ export default function Home() {
           <a href="#faq" className="hidden px-2 text-muted hover:text-paper md:inline">Questions</a>
           <Link href="/login" className="px-2 text-paper hover:text-gold">Log in</Link>
           <Link href="/signup" className="inline-flex h-11 items-center rounded-xl bg-gold px-5 font-bold text-ink hover:bg-gold-hover">
-            Play now
+            Play free
           </Link>
         </nav>
       </header>
@@ -161,6 +161,10 @@ export default function Home() {
               <p className="inline-flex w-fit items-center gap-2 rounded-full bg-ink-2 px-3 py-1.5 text-sm font-bold text-gold ring-1 ring-line">
                 <span aria-hidden="true">🗺️</span> A treasure hunt on the real map
               </p>
+              {/* Free, said loud (owner, 19 Dec 2026: "maybe user think they will pay. We need to make them know this hunt is free") */}
+              <p className="-mb-2 inline-flex w-fit items-center gap-2 rounded-xl bg-[#1E9E62]/15 px-3 py-2 text-[15px] font-extrabold text-[#3DD68C] ring-1 ring-[#1E9E62]/50">
+                <span aria-hidden="true">✅</span> 100% FREE to play. No entry fee, no card, nothing to pay to win.
+              </p>
               <h1 className="font-display text-[clamp(42px,6.4vw,76px)] font-extrabold leading-[0.98]">
                 Real map. Real prizes. <span className="text-gold">Race for the keys.</span>
               </h1>
@@ -170,14 +174,15 @@ export default function Home() {
               </p>
               <div className="flex flex-wrap gap-3">
                 <Link href="/signup" className="inline-flex h-14 items-center rounded-2xl bg-gold px-7 text-[17px] font-bold text-ink shadow-[0_10px_30px_-10px_rgba(244,180,26,0.7)] hover:bg-gold-hover">
-                  Create your hunter
+                  Create your hunter, free
                 </Link>
                 <Link href="/login" className="inline-flex h-14 items-center rounded-2xl border-[1.5px] border-line px-6 hover:border-muted">
                   I already have an account
                 </Link>
               </div>
               <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted" aria-label="Good to know">
-                <li><span aria-hidden="true">🎁</span> 500 coins to start</li>
+                <li><span aria-hidden="true">🆓</span> Free to enter, free to win</li>
+                <li><span aria-hidden="true">🎁</span> 500 free coins to start</li>
                 <li><span aria-hidden="true">🚶</span> Walking is always free</li>
                 <li><span aria-hidden="true">📱</span> No download: plays in your browser</li>
               </ul>

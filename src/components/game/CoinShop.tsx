@@ -126,6 +126,7 @@ export function CoinShop({
           <div>
             <h2 className="font-display text-2xl font-extrabold">Buy coins</h2>
             <p className="text-sm text-muted">You have {coins.toLocaleString("en-NG")} coins. Coins pay for rides, fuel, food, repairs and vehicles.</p>
+            <p className="text-sm font-bold text-[#3DD68C]">Optional: the hunt is free, and you can win without buying coins (walking is always free).</p>
           </div>
           <button type="button" onClick={onClose} disabled={!!busy} aria-label="Close" className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-ink-2 disabled:opacity-40">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">

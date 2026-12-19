@@ -22,7 +22,7 @@ export function SignupForm() {
     <form action={action} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <h1 className="font-display text-3xl font-extrabold">Create your hunter</h1>
-        <p className="text-muted">Free to join. Prizes are paid for upfront.</p>
+        <p className="text-muted"><b className="text-[#3DD68C]">100% free.</b> No entry fee and no card needed. Prizes are paid for upfront.</p>
       </div>
       <FormField label="Hunter name" name="username" autoComplete="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" hint="3–20 letters, numbers or underscores. Shown on leaderboards." />
       <FormField label="Email" name="email" type="email" autoComplete="email" required />

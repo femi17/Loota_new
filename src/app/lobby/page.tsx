@@ -224,6 +224,7 @@ function FeaturedHunt({ h, extra, held }: { h: HuntSummary; extra?: Extra; held:
             <span className="inline-flex rounded-full bg-ink/85 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-gold">{h.phase === "paused" ? "Resting till 9 am" : "Next hunt"}</span>
           )}
           {h.joined && !live && <span className="inline-flex rounded-full bg-gold px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-ink">You&apos;re in</span>}
+          {!h.joined && <span className="inline-flex rounded-full bg-[#1E9E62] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white">Free entry</span>}
         </span>
       </div>
       <article className="flex flex-col gap-5 p-5 lg:p-7">
@@ -287,9 +288,12 @@ function FeaturedHunt({ h, extra, held }: { h: HuntSummary; extra?: Extra; held:
             <input type="hidden" name="hunt" value={h.id} />
             <JoinButton className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gold text-lg font-extrabold text-ink hover:bg-gold-hover">
               {Icon.play()}
-              Join the hunt
+              Join the hunt, free
             </JoinButton>
-            {!live && <p className="text-center text-xs text-muted">Free to join. Joining now saves your place; nobody can open a key before the start.</p>}
+            <p className="text-center text-sm text-muted">
+              <b className="text-[#3DD68C]">100% free: no entry fee, nothing to pay to win.</b>
+              {!live && " Joining now saves your place; nobody can open a key before the start."}
+            </p>
           </form>
         )}
         {h.streamUrl && <WatchLive url={h.streamUrl} live={live} className="h-11 text-sm" />}
@@ -377,7 +381,7 @@ function HuntCard({ h, extra }: { h: HuntSummary; extra?: Extra }) {
     <form action={joinHunt} className="shrink-0">
       <input type="hidden" name="hunt" value={h.id} />
       <JoinButton className="h-11 rounded-xl border-[1.5px] border-gold px-4 font-extrabold text-gold hover:bg-gold hover:text-ink">
-        {live ? "Join the hunt" : "Join"}
+        Join free
       </JoinButton>
     </form>
   );

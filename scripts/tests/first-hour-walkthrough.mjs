@@ -38,7 +38,7 @@ try {
   // ---- Home and sign up
   await page.goto(BASE, { waitUntil: "networkidle2", timeout: 120000 });
   await shot("home");
-  await clickText("Play now");
+  await clickText("Play free");
   await page.waitForNavigation({ waitUntil: "networkidle2" }).catch(() => {});
   await shot("signup");
   note("SIGNUP PAGE:", (await body()).slice(0, 300));

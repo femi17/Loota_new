@@ -1014,6 +1014,28 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
       let careKey = "";
       let skyAt = -Infinity;
       let nightNow = false;
+      // Place names at night (owner, 19 Dec 2026, on YouTube: "the map text looks blurry… make it darker, only in the night"):
+      // by day the labels are black with a soft white glow, which on the dark night map becomes a white smudge that the
+      // stream's compression blurs further. At night: darker letters and a thin, crisp, dimmer outline with no blur; by day
+      // each label goes back to exactly what it was.
+      let labelsDay: { id: string; paint: Record<string, unknown> }[] | null = null;
+      let labelsNight = false;
+      const LABEL_PAINT = ["text-color", "text-halo-color", "text-halo-width", "text-halo-blur"] as const;
+      const nightLabels = (on: boolean) => {
+        // The values read from the style, put back as they were
+        const setBack = map.setPaintProperty.bind(map) as (id: string, name: string, value: unknown) => unknown;
+        if (!labelsDay || on === labelsNight) return;
+        labelsNight = on;
+        for (const l of labelsDay) {
+          if (!map.getLayer(l.id)) continue;
+          if (on) {
+            map.setPaintProperty(l.id, "text-color", "#0B0F19");
+            map.setPaintProperty(l.id, "text-halo-color", "#AEB9CC");
+            map.setPaintProperty(l.id, "text-halo-width", 1.4);
+            map.setPaintProperty(l.id, "text-halo-blur", 0);
+          } else for (const k of LABEL_PAINT) setBack(l.id, k, l.paint[k]);
+        }
+      };
       let weatherKey = "";
       const serverNowFor = () => Date.now() + skew;
       // ---- The vulcanizer brought back to a flat (owner, 9 Nov 2026: "The vulcanizer, following you back to the vehicle,
@@ -1428,6 +1450,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           }
           layer.setDaylight(light);
           nightNow = light < 0.35;
+          nightLabels(nightNow);
         }
         builtThisFrame = false;
         // Every hunter where they were a moment ago, between the positions heard; on a trip, where the trip is.
@@ -2295,6 +2318,10 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
 
       map.on("load", () => {
         styleMapForGame(map);
+        labelsDay = map
+          .getStyle()
+          .layers.filter((l) => l.type === "symbol" && l.layout?.["text-field"] !== undefined)
+          .map((l) => ({ id: l.id, paint: Object.fromEntries(LABEL_PAINT.map((k) => [k, map.getPaintProperty(l.id, k)])) }));
         {
           const styleLayers = map.getStyle().layers;
           let lastRoad = -1;

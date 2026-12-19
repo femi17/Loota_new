@@ -217,6 +217,13 @@ function FeaturedHunt({ h, extra, held }: { h: HuntSummary; extra?: Extra; held:
             <ChestArt size={140} />
           </div>
         )}
+        {/* A FREE ribbon across the corner (owner, 19 Dec 2026: "add a ribbon on the hunt… the free ribbon") */}
+        <div className="pointer-events-none absolute right-0 top-0 z-10 size-36 overflow-hidden" aria-hidden="true">
+          <span className="absolute right-[-46px] top-[40px] block w-[200px] rotate-45 bg-[#1E9E62] py-2 text-center text-[16px] font-extrabold uppercase tracking-[0.2em] text-white shadow-[0_4px_12px_rgba(0,0,0,0.45)] ring-1 ring-white/30">
+            Free
+          </span>
+        </div>
+        <span className="sr-only">Free entry</span>
         <span className="pointer-events-none absolute left-3 top-3 flex flex-wrap gap-2">
           {live ? (
             <LiveChip>{h.joined ? "Live · you're in" : "Live now"}</LiveChip>
@@ -224,7 +231,6 @@ function FeaturedHunt({ h, extra, held }: { h: HuntSummary; extra?: Extra; held:
             <span className="inline-flex rounded-full bg-ink/85 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-gold">{h.phase === "paused" ? "Resting till 9 am" : "Next hunt"}</span>
           )}
           {h.joined && !live && <span className="inline-flex rounded-full bg-gold px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-ink">You&apos;re in</span>}
-          {!h.joined && <span className="inline-flex rounded-full bg-[#1E9E62] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white">Free entry</span>}
         </span>
       </div>
       <article className="flex flex-col gap-5 p-5 lg:p-7">

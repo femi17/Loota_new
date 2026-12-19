@@ -161,10 +161,6 @@ export default function Home() {
               <p className="inline-flex w-fit items-center gap-2 rounded-full bg-ink-2 px-3 py-1.5 text-sm font-bold text-gold ring-1 ring-line">
                 <span aria-hidden="true">🗺️</span> A treasure hunt on the real map
               </p>
-              {/* Free, said loud (owner, 19 Dec 2026: "maybe user think they will pay. We need to make them know this hunt is free") */}
-              <p className="-mb-2 inline-flex w-fit items-center gap-2 rounded-xl bg-[#1E9E62]/15 px-3 py-2 text-[15px] font-extrabold text-[#3DD68C] ring-1 ring-[#1E9E62]/50">
-                <span aria-hidden="true">✅</span> 100% FREE to play. No entry fee, no card, nothing to pay to win.
-              </p>
               <h1 className="font-display text-[clamp(42px,6.4vw,76px)] font-extrabold leading-[0.98]">
                 Real map. Real prizes. <span className="text-gold">Race for the keys.</span>
               </h1>

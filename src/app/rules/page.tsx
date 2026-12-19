@@ -1,22 +1,42 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CONTACT_EMAIL, LegalPage } from "@/components/LegalPage";
+import { IconTiles } from "@/components/HowToPlaySteps";
 
 export const metadata: Metadata = { title: "Hunt rules · Loota", description: "How Loota's prize hunts work, who wins, and how prizes are claimed and paid." };
+
+/** The rules in pictures (owner, 19 Dec 2026: people don't read; one set of rules for every hunt). Each tile is a rule below. */
+const AT_A_GLANCE = [
+  { icon: "🆓", text: "Free to enter, free to win" },
+  { icon: "🏁", text: "First to collect every key wins" },
+  { icon: "👤", text: "One account per person" },
+  { icon: "🚫", text: "No bots, cheats or bug abuse" },
+  { icon: "🪪", text: "13+ to play, 18+ to claim a prize" },
+  { icon: "📧", text: "Winners get a prize code by email" },
+  { icon: "⏳", text: "Claim within 7 days" },
+  { icon: "🏦", text: "Paid to your own bank account" },
+  { icon: "🔒", text: "We never ask for a fee or your password" },
+];
 
 export default function RulesPage() {
   return (
     <LegalPage
       path="/rules"
       title="Hunt rules"
-      updated="23 November 2026"
+      updated="19 December 2026"
       intro={
         <p>
-          These rules apply to every Loota hunt that has a prize. Taking part in a hunt means you accept them, along with our{" "}
+          One set of rules for <b>every</b> Loota hunt with a prize: each hunt&apos;s own details (prize, winners, keys, area and
+          times) are on its card. Taking part in a hunt means you accept them, along with our{" "}
           <Link href="/terms" className="text-gold">Terms</Link>.
         </p>
       }
     >
+      <div className="flex flex-col gap-3">
+        <h2>The rules at a glance</h2>
+        <IconTiles items={AT_A_GLANCE} />
+        <p className="text-sm text-muted">The full rules are below.</p>
+      </div>
       <section>
         <h2>1. Free to enter</h2>
         <ul>

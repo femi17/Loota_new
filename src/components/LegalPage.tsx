@@ -33,7 +33,7 @@ export function LegalPage({ title, updated, intro, children, path }: { title: st
           </nav>
         </div>
       </header>
-      <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 leading-relaxed sm:px-6 [&_h2]:mt-4 [&_h2]:font-display [&_h2]:text-xl [&_h2]:font-extrabold [&_li]:ml-5 [&_li]:list-disc [&_p]:text-paper/90 [&_ul]:flex [&_ul]:flex-col [&_ul]:gap-2">
+      <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 leading-relaxed sm:px-6 [&_h2]:mt-4 [&_h2]:font-display [&_h2]:text-xl [&_h2]:font-extrabold [&_p]:text-paper/90 [&_section_li]:ml-5 [&_section_li]:list-disc [&_section_ul]:flex [&_section_ul]:flex-col [&_section_ul]:gap-2">
         <div className="flex flex-col gap-2">
           <h1 className="font-display text-3xl font-extrabold">{title}</h1>
           <p className="text-sm text-muted">Last updated {updated}</p>

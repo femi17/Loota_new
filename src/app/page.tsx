@@ -1,12 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import Image from "next/image";
 import { connection } from "next/server";
 import { Logo, LootaLogo } from "@/components/Logo";
 import { PhoneShot } from "@/components/PhoneShot";
-import { HunterFigure } from "@/components/HunterFigure";
-import { normalizeLook } from "@/lib/avatar";
+import { HomeLiveMap } from "@/components/HomeLiveMap";
 import { Countdown } from "@/components/Countdown";
 import { Masquerade } from "@/components/game/Masquerade";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -20,7 +18,6 @@ import storyShot from "@/images/landing/masquerade.webp";
 import petrolShot from "@/images/landing/petrol.webp";
 import { WatchLive } from "@/components/WatchLive";
 import chessShot from "@/images/landing/chess.webp";
-import crowdShot from "@/images/landing/broadcast-crowd.webp";
 
 export const metadata: Metadata = { title: "Loota: a treasure hunt on the real map" };
 
@@ -131,21 +128,12 @@ function Shield() {
   );
 }
 
-/** A country code as its flag (NG → 🇳🇬). */
-const flagOf = (cc: string | null) =>
-  cc && /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : "";
-
-const LINEUP = 8;
-
-/** Who has joined the next hunt (or the live one), live from the database on every visit: the count, and the newest
- * hunters standing in their own looks with their names (owner, 19 Dec 2026: "is the broadcast image… dynamic or
- * static? … this is not well optimized for mobile"). */
-async function HuntersIn() {
+/** How many have joined the next hunt (or the live one), read on every visit. */
+async function JoinedCount() {
   await connection();
-  const db = createAdminClient();
-  const { data: h } = await db
+  const { data: h } = await createAdminClient()
     .from("hunts")
-    .select("id, title, hunt_players(count)")
+    .select("title, hunt_players(count)")
     .eq("published", true)
     .gt("ends_at", new Date().toISOString())
     .order("starts_at")
@@ -153,59 +141,26 @@ async function HuntersIn() {
     .maybeSingle();
   const n = (h?.hunt_players as unknown as { count: number }[] | null)?.[0]?.count ?? 0;
   if (!h || n < 2) return null;
-  const { data: rows } = await db
-    .from("hunt_players")
-    .select("user_id, joined_at, profiles(username, avatar)")
-    .eq("hunt_id", h.id)
-    .order("joined_at", { ascending: false })
-    .limit(LINEUP);
-  const list = (rows ?? []) as unknown as { user_id: string; profiles: { username: string; avatar: unknown } | null }[];
-  const { data: where } = await db.from("player_positions").select("user_id, country").in("user_id", list.map((r) => r.user_id));
-  const country = new Map((where ?? []).map((w) => [w.user_id as string, w.country as string | null]));
   return (
-    <div className="flex flex-col gap-4">
-      <p className="text-lg text-muted">
-        <b className="text-paper">{n} hunters</b> have already joined <b className="text-gold">{h.title}</b>. Join them, it&apos;s free.
-      </p>
-      <ul className="grid grid-cols-4 gap-x-2 gap-y-4 rounded-3xl bg-ink-2 px-3 pb-4 pt-5 ring-1 ring-line/60 sm:grid-cols-8 sm:px-5" aria-label={`The newest of the ${n} hunters in`}>
-        {list.map((r) => (
-          <li key={r.user_id} className="flex min-w-0 flex-col items-center gap-1.5">
-            <span className="flex flex-col items-center">
-              <HunterFigure look={normalizeLook(r.profiles?.avatar)} width={40} />
-              <span className="-mt-1.5 h-2 w-10 rounded-[50%] bg-black/40" aria-hidden="true" />
-            </span>
-            <span className="flex max-w-full items-center gap-1 text-[13px] font-bold">
-              <span className="truncate">{r.profiles?.username ?? "Hunter"}</span>
-              {flagOf(country.get(r.user_id) ?? null) && <span aria-hidden="true">{flagOf(country.get(r.user_id) ?? null)}</span>}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {n > list.length && <p className="-mt-1 text-center text-sm text-muted">+ {n - list.length} more hunters</p>}
-    </div>
+    <p className="text-lg text-muted">
+      <b className="text-paper">{n} hunters</b> have already joined <b className="text-gold">{h.title}</b>. Join them, it&apos;s free.
+    </p>
   );
 }
 
-/** Hunters already in (owner, 19 Dec 2026: "show it has people signup and join the hunt. I think it sells"): who has
- * joined, live; on wider screens the broadcast map as well. */
+/** Hunters already in (owner, 19 Dec 2026: "show it has people signup and join the hunt", "show them on the map. Do not
+ * make the map static"): how many have joined, and the live map of where they all stand. */
 function AlreadyIn() {
   return (
     <section className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 sm:px-8" aria-labelledby="in">
-      <Heading kicker="Hunters are already in" title="From Lagos to the world, the race is filling up" id="in" />
-      <Suspense fallback={null}>
-        <HuntersIn />
-      </Suspense>
-      {/* The broadcast map (a picture from the live show): too small to read on a phone, so wider screens only */}
-      <figure className="hidden flex-col gap-3 sm:flex">
-        <div className="relative overflow-hidden rounded-3xl ring-1 ring-line">
-          <Image src={crowdShot} alt="The Loota live broadcast map: hunters standing where they are in the world, with the leaderboard" sizes="(min-width: 1152px) 1088px, 100vw" className="h-auto w-full" />
-          <span className="absolute right-3 top-3 inline-flex items-center gap-2 rounded-full bg-ink/90 px-3 py-1.5 text-xs font-extrabold uppercase tracking-wider text-paper">
-            <span className="size-2 rounded-full bg-danger" aria-hidden="true" /> Live broadcast
-          </span>
-        </div>
-      </figure>
+      <div className="flex flex-col gap-3">
+        <Heading kicker="Hunters are already in" title="From Lagos to the world, the race is filling up" id="in" />
+        <Suspense fallback={null}>
+          <JoinedCount />
+        </Suspense>
+      </div>
+      <HomeLiveMap />
       <p className="text-muted">
-        <span className="mr-1.5 inline-block size-2 rounded-full bg-danger align-middle" aria-hidden="true" />
         Every hunter stands on the live map, wherever they play from. Watch it live on{" "}
         <a href="https://www.youtube.com/@playloota" target="_blank" rel="noopener noreferrer" className="font-bold text-paper underline decoration-danger underline-offset-4 hover:text-gold">
           YouTube Live

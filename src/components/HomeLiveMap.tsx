@@ -53,6 +53,8 @@ export function HomeLiveMap() {
   const [board, setBoard] = useState(true);
   const [tick, setTick] = useState(0);
   const [now, setNow] = useState(0);
+  const [turned, setTurned] = useState(false);
+  const [isGlobe, setIsGlobe] = useState(false);
   const boardRef = useRef(true);
   const head = useRef<HTMLDivElement>(null);
   const respread = useRef<() => void>(() => {});
@@ -88,7 +90,11 @@ export function HomeLiveMap() {
         import("@/game/attribution"),
       ]);
       if (disposed || !box.current) return;
-      if (box.current.clientWidth < 640) {
+      // A phone: the world as a globe to turn with a finger (owner, 19 Dec 2026: "since mobile is small, it cannot fit
+      // in all the users at a glance… make the map a globe… focus on where they are much and display that first")
+      const globe = box.current.clientWidth < 640;
+      if (globe) {
+        setIsGlobe(true);
         boardRef.current = false;
         setBoard(false);
       }
@@ -99,7 +105,7 @@ export function HomeLiveMap() {
         style: MAP_STYLE,
         center: [3.38, 6.52],
         zoom: 1.6,
-        cooperativeGestures: true,
+        cooperativeGestures: !globe, // the globe turns with one finger; the flat map needs two, so the page still scrolls
         attributionControl: { compact: true },
         dragRotate: false,
         pitchWithRotate: false,
@@ -107,6 +113,15 @@ export function HomeLiveMap() {
       map.touchZoomRotate.disableRotation();
       foldAttribution(map);
       map.on("load", () => styleMapForGame(map));
+      if (globe) map.on("style.load", () => map.setProjection({ type: "globe" }));
+      /** Round the back of the globe: not drawn, and left out when setting people out. */
+      const hidden = (m: Mk) => {
+        if (!globe) return false;
+        // More than ~80° round the world from the middle of the view: past the globe's edge
+        const r = Math.PI / 180, p = m.marker.getLngLat(), c = map.getCenter();
+        const cos = Math.sin(p.lat * r) * Math.sin(c.lat * r) + Math.cos(p.lat * r) * Math.cos(c.lat * r) * Math.cos((p.lng - c.lng) * r);
+        return cos < Math.cos(80 * r);
+      };
 
       type Mk = { marker: InstanceType<typeof Marker>; el: HTMLDivElement; fig: string; label: string };
       const markers = new Map<string, Mk>();
@@ -144,7 +159,11 @@ export function HomeLiveMap() {
         const TOP = topClear();
         const maxRows = Math.max(1, Math.floor((H - TOP - BOTTOM) / CELL_H));
         type Item = { m: Mk; p: { x: number; y: number } };
-        const all: Item[] = [...markers.values()].map((m) => ({ m, p: map.project(m.marker.getLngLat()) }));
+        const all: Item[] = [];
+        for (const m of markers.values()) {
+          if (hidden(m)) m.el.style.display = "none";
+          else all.push({ m, p: map.project(m.marker.getLngLat()) });
+        }
         // Those whose spots are closer than a hunter's room: one group (and whoever is close to any of them)
         const parent = all.map((_, i) => i);
         const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
@@ -249,12 +268,28 @@ export function HomeLiveMap() {
           fitted = true;
           const b = new LngLatBounds();
           f.hunters.forEach((h) => b.extend([h.lng, h.lat]));
-          map.fitBounds(b, { padding: { top: topClear() + 20, bottom: BOTTOM + 20, left: 60, right: boardRef.current ? 240 : 60 }, maxZoom: 11, duration: 0 });
+          if (globe) {
+            // Where most of them are: the hunter with the most others within ~2,000 km, and that crowd's middle
+            const rad = Math.PI / 180;
+            const km = (a: { lng: number; lat: number }, c: { lng: number; lat: number }) =>
+              6371 * Math.acos(Math.min(1, Math.sin(a.lat * rad) * Math.sin(c.lat * rad) + Math.cos(a.lat * rad) * Math.cos(c.lat * rad) * Math.cos((a.lng - c.lng) * rad)));
+            let best = f.hunters;
+            for (const h of f.hunters) {
+              const near = f.hunters.filter((o) => km(h, o) < 2000);
+              if (near.length > best.length || best === f.hunters) best = near;
+            }
+            const lng = best.reduce((t, h) => t + h.lng, 0) / best.length, lat = best.reduce((t, h) => t + h.lat, 0) / best.length;
+            map.jumpTo({ center: [lng, lat], zoom: best.length > 1 && best.every((h) => km(h, best[0]) < 300) ? 4 : 1.6 });
+          } else map.fitBounds(b, { padding: { top: topClear() + 20, bottom: BOTTOM + 20, left: 60, right: boardRef.current ? 240 : 60 }, maxZoom: 11, duration: 0 });
         }
         spread();
       }
       respread.current = spread;
       map.on("move", drawLines);
+      if (globe) {
+        map.on("move", () => markers.size <= 60 && spread()); // people come round the globe as it turns
+        map.once("dragstart", () => setTurned(true));
+      }
       map.on("moveend", spread);
       map.on("zoom", () => markers.size <= 60 && spread());
       map.on("resize", spread);
@@ -333,6 +368,13 @@ export function HomeLiveMap() {
             </ol>
           )}
         </div>
+      )}
+
+      {/* On the globe, till it's first turned: how to see the rest */}
+      {isGlobe && !turned && f && (
+        <span className="pointer-events-none absolute right-2.5 z-10 rounded-full bg-gold px-3 py-1 text-xs font-extrabold text-ink shadow-lg" style={{ top: "calc(50% - 14px)" }}>
+          👆 Drag to turn the globe
+        </span>
       )}
 
       {/* The latest news, one at a time: "3 h ago Pope joined the hunt" */}

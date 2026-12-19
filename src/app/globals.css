@@ -361,3 +361,6 @@ body {
   .loota-side .max-w-md:not([role="note"]) svg[width="30"] { width: 20px; height: 20px; }
   .loota-side .max-w-md:not([role="note"]) .h-10 { height: 1.9rem; }
 }
+
+/* The home page's live map: names kept to the room each hunter has when a group stands side by side. */
+.loota-home-map .loota-hunter-marker .name { max-width: 76px; overflow: hidden; text-overflow: ellipsis; }

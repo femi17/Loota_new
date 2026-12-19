@@ -168,7 +168,12 @@ function AlreadyIn() {
             <span className="size-2 rounded-full bg-danger" aria-hidden="true" /> Live broadcast
           </span>
         </div>
-        <figcaption className="text-sm text-muted"><b className="text-paper sm:hidden"><span className="mr-1.5 inline-block size-2 rounded-full bg-danger" aria-hidden="true" />Live broadcast. </b>Every hunter stands on the live map, wherever they play from. Watch the race on the broadcast, or be in it.</figcaption>
+        <figcaption className="text-sm text-muted"><b className="text-paper sm:hidden"><span className="mr-1.5 inline-block size-2 rounded-full bg-danger" aria-hidden="true" />Live broadcast. </b>Every hunter stands on the live map, wherever they play from. Watch it live on{" "}
+          <a href="https://www.youtube.com/@playloota" target="_blank" rel="noopener noreferrer" className="font-bold text-paper underline decoration-danger underline-offset-4 hover:text-gold">
+            YouTube Live
+          </a>
+          , or be in it.
+        </figcaption>
       </figure>
       <Link href="/signup" className="inline-flex h-14 w-fit items-center rounded-2xl bg-gold px-7 text-[17px] font-bold text-ink hover:bg-gold-hover">
         Join the hunt, free

@@ -54,7 +54,8 @@ async function Prizes({ searchParams }: { searchParams: Search }) {
   const { message, error } = await searchParams;
   const db = createAdminClient();
   const since = daysAgo(60);
-  const { data: hunts } = await db.from("hunts").select("id, title, prize, winners").gte("ends_at", since);
+  // Real hunts only (owner, 20 Dec 2026: "remove the other prize winners… those are not real"): a test hunt is never published.
+  const { data: hunts } = await db.from("hunts").select("id, title, prize, winners").gte("ends_at", since).eq("published", true);
   const byId = new Map((hunts ?? []).map((h) => [h.id as string, h]));
   const ids = [...byId.keys()];
   const [{ data: finishers }, { data: claims }] = ids.length
@@ -63,8 +64,13 @@ async function Prizes({ searchParams }: { searchParams: Search }) {
         db.from("prize_claims").select("hunt_id, user_id, emailed_at, email_to, paid_at, paid_note").in("hunt_id", ids),
       ])
     : [{ data: [] }, { data: [] }];
-  const won = (finishers ?? []).filter((f) => f.place != null && f.place <= (byId.get(f.hunt_id)?.winners ?? 0));
-  const { data: names } = won.length ? await db.from("profiles").select("id, username").in("id", [...new Set(won.map((w) => w.user_id))]) : { data: [] };
+  const placed = (finishers ?? []).filter((f) => f.place != null && f.place <= (byId.get(f.hunt_id)?.winners ?? 0));
+  const { data: names } = placed.length
+    ? await db.from("profiles").select("id, username, prize_eligible, is_admin").in("id", [...new Set(placed.map((w) => w.user_id))])
+    : { data: [] };
+  // Never the team's own accounts (staff, family, test: profiles.prize_eligible), whatever place an old finish recorded
+  const canWin = new Set((names ?? []).filter((n) => n.prize_eligible !== false && !n.is_admin).map((n) => n.id as string));
+  const won = placed.filter((w) => canWin.has(w.user_id));
   const nameOf = new Map((names ?? []).map((n) => [n.id as string, n.username as string]));
   const claimOf = new Map((claims ?? []).map((c) => [`${c.hunt_id}:${c.user_id}`, c]));
   const winners: Winner[] = won

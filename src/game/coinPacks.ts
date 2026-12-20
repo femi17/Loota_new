@@ -13,6 +13,12 @@ export const COIN_PACKS: readonly CoinPack[] = [
   { id: "vault", name: "A vault", coins: 15000, naira: 10000 },
 ];
 
+/**
+ * Coins are free while the shop runs on Paystack's test keys (owner, 20 Dec 2026: "add a free on the wallet... they
+ * should just click on success, to complete the free payment"). Real keys (pk_live_) bring the prices back.
+ */
+export const COINS_FREE = (process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY ?? "").startsWith("pk_test_");
+
 export const packById = (id: string) => COIN_PACKS.find((p) => p.id === id) ?? null;
 
 /** How many more coins than ₦1 a coin, as a percentage (0 for the smallest pack). */

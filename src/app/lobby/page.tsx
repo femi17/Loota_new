@@ -17,6 +17,7 @@ import { JoinButton, LeaveFullscreen, PlayLink } from "./PlayButtons";
 import { PictureCarousel } from "./PictureCarousel";
 import { huntResumesAt, type HuntSummary } from "@/game/hunt";
 import { areaLabel, huntArea } from "@/lib/hunt-area";
+import { COINS_FREE } from "@/game/coinPacks";
 
 /**
  * The lobby, "play first" (owner, 7 Nov 2026: "we need to redesign the lobby… the free roam when there is no hunt should
@@ -580,12 +581,17 @@ async function Lobby() {
       <header className="border-b border-line">
         <div className="mx-auto flex max-w-6xl items-center gap-2.5 px-4 py-3">
           <Logo />
-          <span className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-full bg-ink-2 px-3.5 font-bold" aria-label={`${player.coins} coins`}>
+          <Link
+            href="/play?coins=1"
+            className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-full bg-ink-2 px-3.5 font-bold ring-1 ring-line hover:ring-gold"
+            aria-label={`${player.coins} coins: ${COINS_FREE ? "get more free" : "buy more"}`}
+          >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F4B41A" strokeWidth="2.4" aria-hidden="true">
               <circle cx="12" cy="12" r="8.5" />
             </svg>
             {player.coins.toLocaleString("en-NG")}
-          </span>
+            {COINS_FREE && <span className="rounded-full bg-[#3DD68C] px-2 text-[11px] font-extrabold leading-5 text-ink">+ FREE</span>}
+          </Link>
           <form action={logOut}>
             <button type="submit" className="h-10 rounded-xl border-[1.5px] border-line px-3 text-sm text-muted hover:border-muted hover:text-paper">
               Log out

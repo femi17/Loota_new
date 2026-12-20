@@ -23,6 +23,7 @@ import { NurseScene, TreatmentScene, type Discharge, type Treatment } from "./Nu
 import { TicketScene, type TicketActions, type TicketOffer } from "./TicketScene";
 import { QuizScene, type QuizActions, type QuizOffer } from "./QuizScene";
 import { CoinShop, confirmPayment } from "./CoinShop";
+import { COINS_FREE } from "@/game/coinPacks";
 import { PumpScene, type PumpActions, type PumpOffer } from "./PumpScene";
 import { FlatScene, type FlatActions, type FlatOffer } from "./FlatScene";
 import { SessionContext } from "./OneDevice";
@@ -709,6 +710,14 @@ export function GameMap({
   /** Who asks the Key Trial at the key's place on the map. */
   const [trialKeeper, setTrialKeeper] = useState("The Keeper");
   const [coinShop, setCoinShop] = useState<{ notice: { text: string; good: boolean } | null } | null>(null);
+  // From the lobby's wallet (/play?coins=1): open the coin shop.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("coins") !== "1") return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("coins");
+    window.history.replaceState(null, "", url.toString());
+    setCoinShop({ notice: null });
+  }, []);
   // Back from Paystack's own page (/play?paid=…): check the payment with Paystack through our server, then show it.
   useEffect(() => {
     const reference = new URLSearchParams(window.location.search).get("paid");
@@ -10345,14 +10354,17 @@ export function GameMap({
           <button
             type="button"
             onClick={() => setCoinShop({ notice: null })}
-            className="pointer-events-auto flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-ink px-3 text-sm font-bold"
-            aria-label={`${hud.coins} coins: buy more`}
-            title="Coins: buy more"
+            className="pointer-events-auto relative flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-ink px-3 text-sm font-bold"
+            aria-label={`${hud.coins} coins: ${COINS_FREE ? "get more free" : "buy more"}`}
+            title={COINS_FREE ? "Coins: get more free" : "Coins: buy more"}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F4B41A" strokeWidth="2.4" aria-hidden="true">
               <circle cx="12" cy="12" r="8.5" />
             </svg>
             {hud.coins.toLocaleString("en-NG")}
+            {COINS_FREE && (
+              <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 animate-pulse rounded-full bg-[#3DD68C] px-1.5 text-[9px] font-extrabold leading-4 text-ink">FREE</span>
+            )}
           </button>
           <button
             type="button"

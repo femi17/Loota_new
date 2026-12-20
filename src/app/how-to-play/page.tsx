@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
+import { COINS_FREE } from "@/game/coinPacks";
+import freeCoinsPaystack from "../../../public/how-to-play/free-coins-paystack.png";
 import { LegalPage } from "@/components/LegalPage";
 import { HowToPlaySteps, IconTiles } from "@/components/HowToPlaySteps";
 
@@ -36,6 +39,23 @@ export default function HowToPlayPage() {
         <h2>Good to know</h2>
         <IconTiles items={GOOD_TO_KNOW} />
       </div>
+
+      {COINS_FREE && (
+        <section id="free-coins" className="flex scroll-mt-6 flex-col gap-3 rounded-2xl bg-[#1E9E62]/15 p-4 ring-1 ring-[#3DD68C]">
+          <h2>🎁 Coins are free during launch</h2>
+          <ol className="list-decimal pl-5">
+            <li>Tap your <b>coins</b> (the one marked <b>FREE</b>) and pick any pack.</li>
+            <li>In the Paystack window, tick <b>Success</b>.</li>
+            <li>Tap <b>Pay</b>. It shows a naira price, but <b>nothing is charged</b> and you need no card. Your coins arrive straight away.</li>
+          </ol>
+          <Image
+            src={freeCoinsPaystack}
+            alt="The Paystack window: tick Success, then tap the green Pay button"
+            className="h-auto w-full max-w-md rounded-xl ring-1 ring-line"
+            sizes="(max-width: 480px) 100vw, 448px"
+          />
+        </section>
+      )}
 
       <div className="flex flex-wrap gap-3">
         <Link href="/lobby" className="inline-flex h-12 items-center rounded-2xl bg-gold px-6 font-bold text-ink hover:bg-gold-hover">

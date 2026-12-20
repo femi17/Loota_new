@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { COIN_PACKS, packBonus, type CoinPack } from "@/game/coinPacks";
+import { COIN_PACKS, COINS_FREE, packBonus, type CoinPack } from "@/game/coinPacks";
 
 /** Paystack's payment window (https://js.paystack.co/v2/inline.js). */
 type PaystackPopup = {
@@ -75,7 +75,7 @@ export function CoinShop({
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; good: boolean } | null>(notice);
-  const test = (process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY ?? "").startsWith("pk_test_");
+  const test = COINS_FREE;
 
   async function buy(pack: CoinPack) {
     setBusy(pack.id);
@@ -124,9 +124,9 @@ export function CoinShop({
       <div role="dialog" aria-label="Buy coins" className="max-h-[88dvh] w-full overflow-y-auto rounded-t-3xl bg-ink p-5 sm:max-w-md sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-display text-2xl font-extrabold">Buy coins</h2>
+            <h2 className="font-display text-2xl font-extrabold">{test ? "Free coins" : "Buy coins"}</h2>
             <p className="text-sm text-muted">You have {coins.toLocaleString("en-NG")} coins. Coins pay for rides, fuel, food, repairs and vehicles.</p>
-            <p className="text-sm font-bold text-[#3DD68C]">Optional: the hunt is free, and you can win without buying coins (walking is always free).</p>
+            {!test && <p className="text-sm font-bold text-[#3DD68C]">Optional: the hunt is free, and you can win without buying coins (walking is always free).</p>}
           </div>
           <button type="button" onClick={onClose} disabled={!!busy} aria-label="Close" className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-ink-2 disabled:opacity-40">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
@@ -134,6 +134,13 @@ export function CoinShop({
             </svg>
           </button>
         </div>
+        {test && (
+          <div className="mt-3 rounded-2xl bg-[#1E9E62]/20 p-3 text-sm text-paper ring-1 ring-[#3DD68C]">
+            <p className="font-display text-lg font-extrabold text-[#3DD68C]">🎁 FREE during launch</p>
+            <p className="mt-1">No real money, no card. Pick a pack, then in the Paystack window tick <b className="text-[#3DD68C]">Success</b> and tap <b className="text-[#3DD68C]">Pay</b>. The Pay button shows a naira price, but nothing is charged.</p>
+            <a href="/how-to-play#free-coins" target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs font-bold text-gold underline">See how, with a picture</a>
+          </div>
+        )}
         <ul className="mt-4 grid grid-cols-2 gap-2">
           {COIN_PACKS.map((p) => {
             const bonus = packBonus(p);
@@ -143,7 +150,7 @@ export function CoinShop({
                   type="button"
                   disabled={!!busy}
                   onClick={() => void buy(p)}
-                  aria-label={`${p.name}: ${p.coins} coins for ${naira(p.naira)}`}
+                  aria-label={`${p.name}: ${p.coins} coins ${test ? "free" : `for ${naira(p.naira)}`}`}
                   className="relative flex w-full flex-col items-start gap-0.5 rounded-2xl bg-ink-2 p-3 text-left ring-1 ring-line hover:ring-gold disabled:opacity-50"
                 >
                   {bonus > 0 && <span className="absolute right-2 top-2 rounded-full bg-gold px-1.5 text-[10px] font-extrabold text-ink">+{bonus}%</span>}
@@ -154,7 +161,16 @@ export function CoinShop({
                     </svg>
                     {p.coins.toLocaleString("en-NG")}
                   </span>
-                  <span className="text-sm font-bold text-gold">{busy === p.id ? "Opening Paystack…" : naira(p.naira)}</span>
+                  {busy === p.id ? (
+                    <span className="text-sm font-bold text-gold">Opening Paystack…</span>
+                  ) : test ? (
+                    <span className="flex items-center gap-1.5 text-sm font-bold">
+                      <s className="text-muted">{naira(p.naira)}</s>
+                      <span className="rounded-full bg-[#3DD68C] px-1.5 text-[11px] font-extrabold text-ink">FREE</span>
+                    </span>
+                  ) : (
+                    <span className="text-sm font-bold text-gold">{naira(p.naira)}</span>
+                  )}
                 </button>
               </li>
             );
@@ -165,11 +181,12 @@ export function CoinShop({
             {message.text}
           </p>
         )}
-        <p className="mt-3 text-xs text-muted">Payments by Paystack: cards, bank transfer and USSD. Coins arrive as soon as Paystack confirms.</p>
-        {test && (
-          <p className="mt-2 rounded-xl bg-[#3B2F0A] p-2 text-xs text-gold">
-            Test mode: no real money. Use Paystack&apos;s test card 4084 0840 8408 4081, any future expiry, CVV 408, PIN 0000, OTP 123456.
+        {test ? (
+          <p className="mt-3 text-xs text-muted">
+            No Success button? Choose Card and use 4084 0840 8408 4081, any future expiry, CVV 408, PIN 0000, OTP 123456. It&apos;s Paystack&apos;s free test card: nothing is charged.
           </p>
+        ) : (
+          <p className="mt-3 text-xs text-muted">Payments by Paystack: cards, bank transfer and USSD. Coins arrive as soon as Paystack confirms.</p>
         )}
       </div>
     </div>

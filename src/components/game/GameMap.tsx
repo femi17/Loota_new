@@ -8442,7 +8442,7 @@ export function GameMap({
           if (arrestRide) endArrestRide();
           dropCell();
           setHud((h) => ({ ...h, jail: null }));
-          say(`🔓 You're out of the cell${station ? ` at ${station}` : ""}. Keep moving, or rest at a chill spot: standing an hour on a main road gets you arrested again.`, true);
+          say(`🔓 You're out of the cell${station ? ` at ${station}` : ""}. Keep moving, or rest at a chill spot: during a hunt, standing an hour on a main road gets you arrested again.`, true);
         }
         if (r.state === "warn" && performance.now() - warnedAt > 5 * 60_000) {
           warnedAt = performance.now();

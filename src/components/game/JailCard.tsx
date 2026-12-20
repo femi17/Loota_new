@@ -61,7 +61,7 @@ export function JailCard({
             <>
               <h2 className="font-display text-2xl font-extrabold">Idling on a main road</h2>
               <p className="text-sm text-paper/80">
-                You stood still on a main road for {jail.minutes && jail.minutes >= 60 ? `${Math.floor(jail.minutes / 60)} h${jail.minutes % 60 ? ` ${jail.minutes % 60} min` : ""}` : "an hour"}. Next time, rest at a chill spot: a park, a mall or a place to eat.
+                During the hunt, you stood still on a main road for {jail.minutes && jail.minutes >= 60 ? `${Math.floor(jail.minutes / 60)} h${jail.minutes % 60 ? ` ${jail.minutes % 60} min` : ""}` : "an hour"}. Next time, rest at a chill spot: a park, a mall or a place to eat.
               </p>
             </>
           )}

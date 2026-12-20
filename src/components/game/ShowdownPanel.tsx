@@ -19,6 +19,9 @@ export type ShowdownView = {
   thief: { id: string; name: string };
   target: { id: string; name: string };
   keyN: number;
+  /** A duel at a supply drop (owner, 20 Dec 2026): the loser's drop puzzles are wiped and they're thrown 2 km. */
+  dropId?: number | null;
+  dropWonder?: string | null;
   stake: number;
   status: "challenged" | "running" | "fight" | "stolen" | "defended" | "escaped" | "cancelled";
   offered: string[];
@@ -36,7 +39,8 @@ export type ShowdownView = {
   now: string;
 };
 export type TrackedHolder = { id: string; name: string; keys: number; metres: number; bearing: number; band: string; lng: number | null; lat: number | null };
-export type ShowdownTarget = { id: string; name: string; keys: number; metres: number; blocked: string | null; safeUntil: string | null };
+/** `drop`: a rival at the supply drop (`keys` is then how many of its 3 puzzles they've solved). */
+export type ShowdownTarget = { id: string; name: string; keys: number; metres: number; blocked: string | null; safeUntil: string | null; drop?: boolean };
 
 export type ShowdownApi = {
   challenge: (id: string) => Promise<string | null>;
@@ -77,10 +81,10 @@ export function ChallengeBar({ targets, stake, busy, onChallenge }: { targets: S
             disabled={busy}
             onClick={() => onChallenge(t.id)}
             className="pointer-events-auto flex h-11 items-center gap-2 rounded-2xl bg-[#B4232A] px-4 text-sm font-extrabold text-white shadow-xl ring-2 ring-gold active:scale-95 disabled:opacity-50"
-            aria-label={`Challenge ${t.name} to a showdown for a key`}
+            aria-label={t.drop ? `Challenge ${t.name} to a duel at the supply drop` : `Challenge ${t.name} to a showdown for a key`}
             data-challenge={t.id}
           >
-            ⚔️ Challenge {t.name} · 🗝 {t.keys} <span className="font-bold text-white/80">· {stake} coins at stake</span>
+            ⚔️ {t.drop ? "Duel" : "Challenge"} {t.name} · {t.drop ? `📦 ${t.keys}/3` : `🗝 ${t.keys}`} <span className="font-bold text-white/80">· {stake} coins at stake</span>
           </button>
         ),
       )}
@@ -140,6 +144,8 @@ export function ShowdownPanel({ view, skew, api }: { view: ShowdownView; skew: n
   const starts = view.startsAt ? Date.parse(view.startsAt) : 0;
   const ends = view.endsAt ? Date.parse(view.endsAt) : 0;
   const live = view.status === "fight" && now >= starts;
+  const atDrop = !!view.dropId;
+  const prize = atDrop ? "the supply drop" : `Key ${view.keyN}`;
 
   // A word game on offer or picked: its dictionary fetched now, not on the clock
   useEffect(() => {
@@ -203,7 +209,9 @@ export function ShowdownPanel({ view, skew, api }: { view: ShowdownView; skew: n
         <>
           <h2 className="font-display text-2xl font-extrabold">⚔️ {them.name} challenges you!</h2>
           <p className="text-sm text-paper/85">
-            They want your Key {view.keyN}. Pick your battle: you both get the same puzzle, and the first right answer wins. Lose, and they take the key.
+            {atDrop
+              ? "A duel at the supply drop. Pick your battle: you both get the same puzzle, and the first right answer wins. Lose, and your drop puzzles are wiped and you're thrown 2 km away."
+              : `They want your Key ${view.keyN}. Pick your battle: you both get the same puzzle, and the first right answer wins. Lose, and they take the key.`}
           </p>
           <div className="grid w-full gap-2">
             {view.offered.map((k) => (
@@ -221,7 +229,7 @@ export function ShowdownPanel({ view, skew, api }: { view: ShowdownView; skew: n
         <>
           <h2 className="font-display text-2xl font-extrabold">⚔️ You challenged {them.name}</h2>
           <p className="text-sm text-paper/85">
-            {`For their Key ${view.keyN}, with ${view.stake} coins at stake. They're choosing the battle… (or they'll run)`}
+            {`For ${atDrop ? "the supply drop" : `their Key ${view.keyN}`}, with ${view.stake} coins at stake. They're choosing the battle… (or they'll run)`}
           </p>
           <p className="text-xs font-bold text-gold">{left}s</p>
         </>
@@ -285,8 +293,17 @@ export function ShowdownPanel({ view, skew, api }: { view: ShowdownView; skew: n
     );
   } else {
     const won = view.winner === me.id;
-    const text =
-      view.status === "escaped"
+    const text = atDrop
+      ? view.status === "escaped"
+        ? view.role === "target"
+          ? `You got away from ${them.name}!`
+          : `${them.name} got away. Your ${view.stake} coins are back.`
+        : won
+          ? view.role === "thief"
+            ? `You won! ${them.name}'s drop puzzles are wiped and they're thrown 2 km away. Your ${view.stake} coins are back: now crack the drop!`
+            : `You won! ${them.name}'s ${view.stake} coins are yours, and they're thrown 2 km away with their drop puzzles wiped.`
+          : `${them.name} won the duel. Your drop puzzles are wiped and you were thrown 2 km away.`
+      : view.status === "escaped"
         ? view.role === "target"
           ? `You got away from ${them.name}! Your key is safe.`
           : `${them.name} got away. Your ${view.stake} coins are back.`
@@ -311,9 +328,9 @@ export function ShowdownPanel({ view, skew, api }: { view: ShowdownView; skew: n
   }
 
   return (
-    <div className="absolute inset-0 z-30 flex items-end justify-center bg-ink/60 sm:items-center" role="dialog" aria-label="Showdown" data-showdown={view.status}>
+    <div className="pointer-events-auto fixed inset-0 z-40 flex items-end justify-center bg-ink/60 sm:items-center" role="dialog" aria-label="Showdown" data-showdown={view.status}>
       <div className="flex max-h-[92dvh] w-full flex-col items-center gap-3 overflow-y-auto rounded-t-3xl bg-ink p-4 text-center text-paper ring-2 ring-[#FF4D6D] sm:max-w-md sm:rounded-3xl" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
-        <p className="text-xs font-extrabold uppercase tracking-[0.25em] text-[#FF8FA3]">⚔️ Showdown · Key {view.keyN}</p>
+        <p className="text-xs font-extrabold uppercase tracking-[0.25em] text-[#FF8FA3]">⚔️ {atDrop ? "Duel · Supply drop" : `Showdown · Key ${view.keyN}`}</p>
         {body}
       </div>
     </div>
@@ -328,6 +345,7 @@ export type BroadcastShowdownData = {
   thiefName: string;
   targetName: string;
   keyN: number;
+  dropId?: number | null;
   status: ShowdownView["status"];
   kind: string | null;
   createdAt: string;
@@ -359,9 +377,13 @@ export function BroadcastShowdown({ sd, skew }: { sd: BroadcastShowdownData; ske
             ? `${KIND_ICON[sd.kind ?? ""] ?? "🧩"} ${kindName(sd.kind ?? "")}: starting in ${secs(starts - now)}…`
             : `${KIND_ICON[sd.kind ?? ""] ?? "🧩"} ${kindName(sd.kind ?? "")} · the same puzzle for both · ${secs(ends - now)}s left`
           : sd.status === "stolen"
-            ? `🗝️ ${sd.thiefName} wins and steals Key ${sd.keyN} from ${sd.targetName}!`
+            ? sd.dropId
+              ? `⚔️ ${sd.thiefName} wins the duel! ${sd.targetName} is thrown 2 km from the drop`
+              : `🗝️ ${sd.thiefName} wins and steals Key ${sd.keyN} from ${sd.targetName}!`
             : sd.status === "defended"
-              ? `🛡️ ${sd.targetName} wins and keeps the key! ${sd.thiefName} is thrown 2 km away`
+              ? sd.dropId
+                ? `🛡️ ${sd.targetName} wins the duel! ${sd.thiefName} is thrown 2 km from the drop`
+                : `🛡️ ${sd.targetName} wins and keeps the key! ${sd.thiefName} is thrown 2 km away`
               : sd.status === "escaped"
                 ? `🏃 ${sd.targetName} got away!`
                 : "";
@@ -384,11 +406,11 @@ export function BroadcastShowdown({ sd, skew }: { sd: BroadcastShowdownData; ske
   return (
     <div className="pointer-events-none absolute left-1/2 top-16 z-30 w-[min(92vw,40rem)] -translate-x-1/2" role="status" aria-label="Showdown" data-showdown-shown={sd.status}>
       <div className="flex flex-col gap-2 rounded-2xl bg-ink/95 px-5 py-3 text-paper shadow-2xl ring-2 ring-[#FF4D6D]">
-        <p className="text-center text-sm font-extrabold uppercase tracking-[0.3em] text-[#FF8FA3]">⚔️ Showdown · Key {sd.keyN}</p>
+        <p className="text-center text-sm font-extrabold uppercase tracking-[0.3em] text-[#FF8FA3]">⚔️ {sd.dropId ? "Duel at the supply drop" : `Showdown · Key ${sd.keyN}`}</p>
         <div className="flex items-center gap-4">
-          {bar(`${sd.thiefName} (thief)`, sd.status === "stolen" ? 1 : sd.thiefProgress, sd.thiefTries, "#FF4D6D", sd.winner === sd.thief)}
+          {bar(`${sd.thiefName} (${sd.dropId ? "challenger" : "thief"})`, sd.status === "stolen" ? 1 : sd.thiefProgress, sd.thiefTries, "#FF4D6D", sd.winner === sd.thief)}
           <span className="text-lg font-extrabold text-paper/50">vs</span>
-          {bar(`${sd.targetName} (key holder)`, sd.status === "defended" && sd.winner === sd.target && sd.targetProgress > 0 ? 1 : sd.targetProgress, sd.targetTries, "#F4B41A", sd.winner === sd.target)}
+          {bar(`${sd.targetName} (${sd.dropId ? "challenged" : "key holder"})`, sd.status === "defended" && sd.winner === sd.target && sd.targetProgress > 0 ? 1 : sd.targetProgress, sd.targetTries, "#F4B41A", sd.winner === sd.target)}
         </div>
         <p className="text-center text-sm font-bold text-gold" data-showdown-line>
           {line}

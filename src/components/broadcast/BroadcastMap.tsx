@@ -23,6 +23,7 @@ import { jamLines } from "@/game/traffic";
 import { loadSignals, signalState, signalsNear, type Signal } from "@/game/signals";
 import { ROAD_DATA_VERSION, decodeRoadCell, roadCellKey, roadCellOf, type RoadCellData, type RoadCellFile } from "@/game/roadData";
 import { BroadcastShowdown, type BroadcastShowdownData } from "@/components/game/ShowdownPanel";
+import { wonderOf } from "@/game/wonders";
 import { Celebration } from "@/components/game/Celebration";
 import { Narrator } from "./narrator";
 
@@ -69,6 +70,18 @@ type Visit = {
   approach: [number, number][] | null;
   route: [number, number][] | null;
 };
+type BroadcastDrop = {
+  id: number;
+  wonder: string;
+  lng: number;
+  lat: number;
+  place: string | null;
+  landsAt: string;
+  endsAt: string;
+  claimedAt: string | null;
+  claimedBy: string | null;
+  racers: { name: string; solved: number }[];
+};
 type State = {
   hunt: { id: string; title: string; prize: string; winners: number; startsAt: string; endsAt: string; phase: string; keys: number };
   hunters: Hunter[];
@@ -80,6 +93,8 @@ type State = {
   /** Police chases (13 Nov 2026): the police's track ([ms, car, lng, lat, heading]) and what happened ([ms, what, detail]). */
   /** Showdowns going on (and just ended): a thief against a key holder (14 Nov 2026). */
   showdowns?: BroadcastShowdownData[];
+  /** The supply drop now (owner, 20 Dec 2026): where, what it holds, who's cracking it. */
+  drop?: BroadcastDrop | null;
   chases?: {
     userId: string;
     event: number;
@@ -1411,6 +1426,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
         }
       };
       let lastDomeKey = "";
+      let lastDropKey = "";
       let frame = 0;
       let last = performance.now();
 
@@ -1655,6 +1671,27 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           (map.getSource("b-domes") as import("maplibre-gl").GeoJSONSource | undefined)?.setData({
             type: "FeatureCollection",
             features: s.domes.map(domeShape),
+          });
+        }
+
+        // The supply drop: its column of light (re-sent when it lands, moves on or is cracked)
+        const dr = s.drop && !s.drop.claimedBy && Date.now() + skew < Date.parse(s.drop.endsAt) ? s.drop : null;
+        const dropKey = dr ? `${dr.id}:${Date.now() + skew >= Date.parse(dr.landsAt)}` : "";
+        if (dropKey !== lastDropKey) {
+          lastDropKey = dropKey;
+          const ring = (d: BroadcastDrop, r: number) =>
+            Array.from({ length: 33 }, (_, i) => {
+              const a = (i / 32) * 2 * Math.PI;
+              return [d.lng + (r * Math.sin(a)) / (111320 * Math.cos((d.lat * Math.PI) / 180)), d.lat + (r * Math.cos(a)) / 110574];
+            });
+          (map.getSource("b-drop") as import("maplibre-gl").GeoJSONSource | undefined)?.setData({
+            type: "FeatureCollection",
+            features: dr
+              ? [
+                  { type: "Feature", properties: { part: "beam", height: dropKey.endsWith("true") ? 900 : 500 }, geometry: { type: "Polygon", coordinates: [ring(dr, 14)] } },
+                  { type: "Feature", properties: { part: "pin", label: `SUPPLY DROP · ${wonderOf(dr.wonder).name.replace(/^the /, "")}` }, geometry: { type: "Point", coordinates: [dr.lng, dr.lat] } },
+                ]
+              : [],
           });
         }
 
@@ -2352,6 +2389,23 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
         map.addSource("b-domes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
         map.addLayer({ id: "b-domes-fill", type: "fill", source: "b-domes", paint: { "fill-color": "#9B5DE5", "fill-opacity": 0.22 } });
         map.addLayer({ id: "b-domes-edge", type: "line", source: "b-domes", paint: { "line-color": "#C89BFF", "line-width": 3 } });
+        map.addSource("b-drop", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        map.addLayer({
+          id: "b-drop-beam",
+          type: "fill-extrusion",
+          source: "b-drop",
+          filter: ["==", ["get", "part"], "beam"],
+          paint: { "fill-extrusion-color": "#FFD45C", "fill-extrusion-height": ["get", "height"], "fill-extrusion-base": 0, "fill-extrusion-opacity": 0.6 },
+        });
+        map.addLayer({ id: "b-drop-pin", type: "circle", source: "b-drop", filter: ["==", ["get", "part"], "pin"], paint: { "circle-radius": 10, "circle-color": "#F4B41A", "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 3 } });
+        map.addLayer({
+          id: "b-drop-name",
+          type: "symbol",
+          source: "b-drop",
+          filter: ["==", ["get", "part"], "pin"],
+          layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 15, "text-offset": [0, 1.4], "text-anchor": "top", "text-allow-overlap": true },
+          paint: { "text-color": "#FFE7A3", "text-halo-color": "#2A1A00", "text-halo-width": 2 },
+        });
         map.addLayer(layer);
         frame = requestAnimationFrame(loop);
       });
@@ -2414,6 +2468,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           </div>
         </>
       )}
+      {state?.drop && <BroadcastDropCard drop={state.drop} skew={srvSkew} />}
       {/* The followed hunter fainted: the ambulance, the ride, the ward (owner, 9 Nov 2026) */}
       {/* A showdown (owner, 14 Nov 2026): the followed hunter's, or any going on when watching the whole field */}
       {(() => {
@@ -2758,6 +2813,52 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           </div>
           {sound && soundHeld && <span className="rounded-lg bg-ink/85 px-2 py-0.5 text-[11px] font-bold text-paper">Tap the page to hear the narrator</span>}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** The supply drop as the viewers see it (owner, 20 Dec 2026): what it holds, where, its clock, who's cracking it. */
+function BroadcastDropCard({ drop, skew }: { drop: BroadcastDrop; skew: number }) {
+  const [now, setNow] = useState(() => Date.now() + skew);
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now() + skew), 500);
+    return () => window.clearInterval(t);
+  }, [skew]);
+  const w = wonderOf(drop.wonder);
+  const lands = Date.parse(drop.landsAt);
+  const ends = Date.parse(drop.endsAt);
+  const clock = (ms: number) => {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  };
+  if (!drop.claimedBy && now > ends) return null;
+  return (
+    <div className="pointer-events-none absolute left-4 top-44 z-20 w-72 rounded-2xl bg-ink/92 px-4 py-3 text-paper shadow-2xl ring-2 ring-gold" role="status" aria-label="Supply drop" data-drop-shown={drop.id}>
+      <p className="flex items-center justify-between text-sm font-extrabold uppercase tracking-widest text-gold">
+        <span>📦 Supply drop</span>
+        <span className="tabular-nums text-paper/80">{drop.claimedBy ? "" : now < lands ? `lands ${clock(lands - now)}` : `${clock(ends - now)} left`}</span>
+      </p>
+      <p className="mt-1 flex items-center gap-2 text-lg font-extrabold">
+        <span aria-hidden="true">{w.icon}</span>
+        <span className="min-w-0 leading-tight">
+          {w.name.replace(/^the /, "The ")}
+          {drop.place && <span className="block truncate text-sm font-normal text-paper/70">near {drop.place}</span>}
+        </span>
+      </p>
+      {drop.claimedBy ? (
+        <p className="mt-1 text-base font-extrabold text-gold">🏆 {drop.claimedBy} cracked it!</p>
+      ) : drop.racers.length ? (
+        <ul className="mt-1.5 flex flex-col gap-0.5 text-sm">
+          {drop.racers.slice(0, 4).map((r) => (
+            <li key={r.name} className="flex items-center justify-between gap-2">
+              <span className="truncate font-bold">{r.name}</span>
+              <span className="tabular-nums text-gold">{"●".repeat(r.solved)}{"○".repeat(Math.max(0, 3 - r.solved))}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-sm text-paper/75">{now < lands ? "Falling now: who gets there first?" : "Waiting: first to solve 3 puzzles takes it."}</p>
       )}
     </div>
   );

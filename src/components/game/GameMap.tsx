@@ -56,6 +56,7 @@ import { PenaltyCard, type Penalty } from "./PenaltyCard";
 import { DjinnPanel, QuarterScene, preloadGameExtras } from "./lazy";
 import { JailCard } from "./JailCard";
 import { ChallengeBar, ShowdownPanel, TrackerCard, type ShowdownApi, type ShowdownTarget, type ShowdownView, type TrackedHolder } from "./ShowdownPanel";
+import { SupplyDrop, type DropApi, type DropNews } from "./SupplyDrop";
 import { UpdateBanner } from "./UpdateBanner";
 import { ScrollIcon, StoryScroll, useHuntStory } from "./StoryScroll";
 import { DETOUR_REACH_M, LampPanel, type LampActions, type LampDetour, type LampItem, type LampQuestion, type LampResult, type LampState } from "./LampPanel";
@@ -688,6 +689,18 @@ export function GameMap({
       solve: (a) => showdownApi.current?.solve(a) ?? Promise.resolve(null),
       progress: (p) => showdownApi.current?.progress(p),
       dismiss: () => showdownApi.current?.dismiss(),
+    }),
+    [],
+  );
+  // Supply drops (owner, 20 Dec 2026): the drop in the hunt now (from the Wonder news), and what its card calls
+  const [supplyDrop, setSupplyDrop] = useState<{ news: DropNews; skew: number } | null>(null);
+  const dropApiRef = useRef<DropApi | null>(null);
+  const dropApi = useMemo<DropApi>(
+    () => ({
+      pointer: (lng, lat) => dropApiRef.current?.pointer(lng, lat) ?? null,
+      puzzle: (id) => dropApiRef.current?.puzzle(id) ?? Promise.resolve(null),
+      solve: (id, a) => dropApiRef.current?.solve(id, a) ?? Promise.resolve(null),
+      goTo: (d) => dropApiRef.current?.goTo(d),
     }),
     [],
   );
@@ -2906,6 +2919,8 @@ export function GameMap({
       let sdProgressAt = 0;
       let trackedWarnAt = -Infinity;
       let trackerBearing = 0;
+      let dropSeen: DropNews | null = null; // the supply drop now (set by the Wonder news)
+      let lastTargets: ShowdownTarget[] = [];
       const sdLive = (v: ShowdownView | null) => !!v && (v.status === "challenged" || v.status === "running" || v.status === "fight");
       const sdShow = () => setShowdown(sdView && sdView.id !== sdDismissed ? { view: sdView, skew: sdSkew } : null);
       async function coinsNow() {
@@ -2931,13 +2946,13 @@ export function GameMap({
           sdSkew = Date.parse(v.now) - Date.now();
           if (v.role === "target" && v.status === "challenged" && prev?.id !== v.id) {
             cue("siren");
-            say(`⚔️ ${v.thief.name} challenges you to a showdown for your Key ${v.keyN}!`, true);
+            say(v.dropId ? `⚔️ ${v.thief.name} challenges you to a duel at the supply drop!` : `⚔️ ${v.thief.name} challenges you to a showdown for your Key ${v.keyN}!`, true);
           }
           if (!sdLive(v) && (!prev || prev.id !== v.id || sdLive(prev))) {
             // How it ended: the keys moved (the hunt card), the coins, a thief that lost thrown 2 km away
             window.dispatchEvent(new Event("loota:hunt-changed"));
             void coinsNow();
-            if (v.role === "thief" && v.thrown && v.status === "defended") placeAt(v.thrown.lng, v.thrown.lat);
+            if (v.thrown && ((v.role === "thief" && v.status === "defended") || (v.role === "target" && v.status === "stolen" && v.dropId))) placeAt(v.thrown.lng, v.thrown.lat);
           }
         }
         sdShow();
@@ -2956,9 +2971,12 @@ export function GameMap({
         setTracker({ holders: r.holders ?? [], until: trackerUntil });
       }
       async function targetsPoll() {
-        const { data } = await supabase.rpc("showdown_targets");
+        // Rivals at the supply drop too (a duel there), when one is down
+        const atDrop = !!dropSeen && !dropSeen.claimedBy && geo.distanceM([dropSeen.lng, dropSeen.lat], [traveller.pos.lng, traveller.pos.lat]) <= 80;
+        const [{ data }, rivals] = await Promise.all([supabase.rpc("showdown_targets"), atDrop ? supabase.rpc("drop_targets") : Promise.resolve({ data: [] })]);
         if (disposed) return;
-        const list = (data ?? []) as ShowdownTarget[];
+        const list = [...((rivals.data ?? []) as ShowdownTarget[]), ...((data ?? []) as ShowdownTarget[])];
+        lastTargets = list;
         targetsShown = list.length > 0;
         setChallengeable(list);
       }
@@ -2998,7 +3016,8 @@ export function GameMap({
       showdownApi.current = {
         challenge: async (id) => {
           await savePosition();
-          const { data } = await supabase.rpc("showdown_challenge", { p_target: id });
+          const atDrop = lastTargets.find((t) => t.id === id)?.drop;
+          const { data } = await supabase.rpc(atDrop ? "drop_challenge" : "showdown_challenge", { p_target: id });
           const r = data as { ok: boolean; reason?: string; stake?: number; showdown?: ShowdownView } | null;
           if (r?.ok && r.showdown) {
             sdView = r.showdown;
@@ -3022,6 +3041,8 @@ export function GameMap({
             offline: "They're not playing right now.",
             no_key: "They have no key to take.",
             no_hunt: "Showdowns are for a live hunt you've joined.",
+            no_drop: "The supply drop has gone.",
+            not_in_hunt: "They're not racing in this hunt.",
           };
           const msg = why[r?.reason ?? ""] ?? "Couldn't challenge them just now.";
           say(msg, true);
@@ -8136,6 +8157,7 @@ export function GameMap({
         eyeUntil: string | null;
         cloakUntil: string | null;
         mirrorUntil: string | null;
+        drop?: DropNews | null;
       };
       type EyeHunter = { name: string; lng: number; lat: number; keysHeld: number; chasing: { key: number; lng: number; lat: number; radiusM: number } | null };
       const WONDER_POLL_MS = 8000;
@@ -8594,6 +8616,89 @@ export function GameMap({
         }
         if (Date.now() < mirroredUntil) lastAnnounce = 0;
         showWonders();
+        dropNews(n.drop ?? null, Date.parse(n.now) - Date.now());
+      }
+
+      // ---- Supply drops (owner, 20 Dec 2026: "Like we light up a location in the 3d world … It should not be close to
+      // any user … they race to get it. Then when they reach, they all have to solve 3 puzzle"). The drop comes with the
+      // Wonder news: told when it's announced and when someone cracks it, a column of light on the map where it lands,
+      // and its card (SupplyDrop) with the way there and the button to open it.
+      let dropShown = "";
+      function dropNews(d: DropNews | null, skew: number) {
+        const prev = dropSeen;
+        dropSeen = d;
+        const serverNow = Date.now() + skew;
+        if (d && !d.claimedBy && serverNow < Date.parse(d.endsAt) && prev?.id !== d.id) {
+          const m = geo.distanceM([traveller.pos.lng, traveller.pos.lat], [d.lng, d.lat]);
+          const far = m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`;
+          banners.push({ icon: "📦", text: `Supply drop! ${wonderOf(d.wonder).name.replace(/^the /, "The ")} is falling near ${d.place ?? "a road"}, ${far} from you. First to solve its 3 puzzles takes it!`, hit: false, flash: false });
+          if (!bannerTimer) nextBanner();
+          cue("siren");
+        } else if (d && prev?.id === d.id && !prev.claimedBy && d.claimedBy && !d.mine) {
+          banners.push({ icon: "📦", text: `${d.claimedBy} cracked the supply drop and took ${wonderOf(d.wonder).name}.`, hit: false, flash: false });
+          if (!bannerTimer) nextBanner();
+        }
+        drawDrop(d && !d.claimedBy && serverNow < Date.parse(d.endsAt) ? d : null, serverNow);
+        const key = d ? JSON.stringify(d) : "";
+        if (key !== dropShown) {
+          dropShown = key;
+          setSupplyDrop(d ? { news: d, skew } : null);
+        }
+      }
+      /** The column of light where the drop is (taller and brighter once it has landed), and the 60 m where it opens. */
+      function drawDrop(d: DropNews | null, serverNow: number) {
+        const source = map.getSource("drop") as import("maplibre-gl").GeoJSONSource | undefined;
+        if (!source) return;
+        if (!d) {
+          source.setData({ type: "FeatureCollection", features: [] });
+          return;
+        }
+        const landed = serverNow >= Date.parse(d.landsAt);
+        const ring = (r: number) =>
+          Array.from({ length: 33 }, (_, i) => {
+            const a = (i / 32) * 2 * Math.PI;
+            return [d.lng + (r * Math.sin(a)) / (111320 * Math.cos((d.lat * Math.PI) / 180)), d.lat + (r * Math.cos(a)) / 110574];
+          });
+        source.setData({
+          type: "FeatureCollection",
+          features: [
+            { type: "Feature", properties: { part: "zone" }, geometry: { type: "Polygon", coordinates: [ring(60)] } },
+            { type: "Feature", properties: { part: "beam", height: landed ? 900 : 500 }, geometry: { type: "Polygon", coordinates: [ring(12)] } },
+            { type: "Feature", properties: { part: "pin", label: `SUPPLY DROP · ${wonderOf(d.wonder).name.replace(/^the /, "")}` }, geometry: { type: "Point", coordinates: [d.lng, d.lat] } },
+          ],
+        });
+      }
+      dropApiRef.current = {
+        pointer: (lng, lat) => {
+          const here: [number, number] = [traveller.pos.lng, traveller.pos.lat];
+          return {
+            bearing: Math.round(geo.compassFromHeading(geo.headingOf(here, [lng, lat])) - map.getBearing()),
+            metres: Math.round(geo.distanceM(here, [lng, lat])),
+          };
+        },
+        puzzle: async (id) => {
+          await savePosition(true);
+          const res = await fetch("/api/drop/puzzle", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ drop: id }) });
+          const r = res.ok ? ((await res.json()) as import("./SupplyDrop").DropStep & { lng?: number; lat?: number; saved?: boolean }) : null;
+          if (r?.reason === "thrown") dropThrown(r);
+          return r;
+        },
+        solve: async (id, answer) => {
+          const res = await fetch("/api/drop/solve", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ drop: id, answer }) });
+          const r = res.ok ? ((await res.json()) as import("./SupplyDrop").DropAnswer & { lng?: number; lat?: number; saved?: boolean }) : null;
+          if (r?.reason === "thrown") dropThrown(r);
+          if (r?.right) void wonderNews(); // the card's count, and "it's yours"
+          return r;
+        },
+        goTo: (d) => actions.current?.goTo({ name: `Supply drop${d.place ? ` near ${d.place}` : ""}`, detail: "Supply drop", lng: d.lng, lat: d.lat }),
+      };
+      function dropThrown(r: { lng?: number; lat?: number; saved?: boolean }) {
+        if (r.saved) {
+          say("Out of time at the supply drop… but your Djinn's Coin glowed and you stood your ground! It's dust now.", true);
+          return;
+        }
+        if (r.lng != null && r.lat != null) placeAt(r.lng, r.lat);
+        say("⏱ Out of time at the supply drop: thrown 2 km away! The puzzles you solved still count. Get back there.", true);
       }
 
       async function useWonder(id: string, to?: LngLat): Promise<string> {
@@ -9888,6 +9993,31 @@ export function GameMap({
           layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 12, "text-offset": [0, 1.2], "text-anchor": "top" },
           paint: { "text-color": "#FFFFFF", "text-halo-color": "#2A1747", "text-halo-width": 2 },
         });
+        // A supply drop: the zone, the column of light, its name
+        map.addSource("drop", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        map.addLayer({ id: "drop-zone", type: "fill", source: "drop", filter: ["==", ["get", "part"], "zone"], paint: { "fill-color": "#F4B41A", "fill-opacity": 0.18 } }, firstSymbol);
+        map.addLayer({
+          id: "drop-beam",
+          type: "fill-extrusion",
+          source: "drop",
+          filter: ["==", ["get", "part"], "beam"],
+          paint: { "fill-extrusion-color": "#FFD45C", "fill-extrusion-height": ["get", "height"], "fill-extrusion-base": 0, "fill-extrusion-opacity": 0.6 },
+        });
+        map.addLayer({
+          id: "drop-pin",
+          type: "circle",
+          source: "drop",
+          filter: ["==", ["get", "part"], "pin"],
+          paint: { "circle-radius": 9, "circle-color": "#F4B41A", "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 3 },
+        });
+        map.addLayer({
+          id: "drop-name",
+          type: "symbol",
+          source: "drop",
+          filter: ["==", ["get", "part"], "pin"],
+          layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 13, "text-offset": [0, 1.4], "text-anchor": "top", "text-allow-overlap": true },
+          paint: { "text-color": "#FFE7A3", "text-halo-color": "#2A1A00", "text-halo-width": 2 },
+        });
         styleMapForGame(map);
         map.addLayer(layer);
         frame = requestAnimationFrame(loop);
@@ -10783,6 +10913,7 @@ export function GameMap({
             {tracker && !showdown && <TrackerCard holders={tracker.holders} until={tracker.until} mapBearing={mapBearing} />}
             {!showdown && challengeable.length > 0 && <ChallengeBar targets={challengeable} stake={50} busy={hud.busy} onChallenge={(id) => void sdApi.challenge(id)} />}
             {showdown && <ShowdownPanel view={showdown.view} skew={showdown.skew} api={sdApi} />}
+            {supplyDrop && !showdown && <SupplyDrop drop={supplyDrop.news} skew={supplyDrop.skew} api={dropApi} />}
             {houseOpen && huntId && (
               <QuarterScene
                 huntId={huntId}

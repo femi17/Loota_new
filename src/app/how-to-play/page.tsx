@@ -108,6 +108,15 @@ export default function HowToPlayPage() {
         </section>
 
         <section>
+          <h2>Supply drops</h2>
+          <ul>
+            <li>At random times during a live hunt, a <b>supply drop</b> falls somewhere in the hunt&apos;s area, far from everyone. Everyone sees where it lands and which Wonder is inside: a column of light on the map.</li>
+            <li>Get within 55 m and open it: <b>3 puzzles in a row</b>. The first hunter to solve all 3 takes the Wonder, theirs to use until the hunt ends. Run out of time and you&apos;re thrown about 2 km away (the puzzles you solved still count).</li>
+            <li>Others racing for it? Challenge one to a <b>duel</b> at the drop. The loser&apos;s drop puzzles are wiped and they&apos;re thrown 2 km away.</li>
+          </ul>
+        </section>
+
+        <section>
           <h2>Tips</h2>
           <ul>
             <li>Solve the riddle before you set off: a long trip to the wrong place costs more than a minute&apos;s thinking.</li>

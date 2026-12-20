@@ -15,6 +15,7 @@ import { StoryTrailer } from "./StoryTrailer";
 import { CreateButton } from "./CreateButton";
 import { TrailerScript, type Trailer } from "./TrailerScript";
 import { DeleteHunt } from "./DeleteHunt";
+import { DropNow } from "./DropNow";
 import { NewHuntFields } from "./NewHuntFields";
 import { COUNTRIES, areaLabel, areaRequest, huntArea } from "@/lib/hunt-area";
 import { questionStock, refillRequest } from "@/lib/question-stock";
@@ -218,6 +219,7 @@ async function Admin({ searchParams }: { searchParams: SearchParams }) {
                             </button>
                           </form>
                         )}
+                        {(status(h) === "live" || status(h) === "draft") && <DropNow hunt={h.id} />}
                         {status(h) !== "live" && <DeleteHunt hunt={h.id} title={h.title} />}
                       </div>
                     </div>

@@ -275,7 +275,7 @@ export function PuzzleBoard({ kind, puzzle, warn = true, disabled, onDone, onPro
   if (kind === "threads") return <ThreadsPlay p={puzzle as { n: number; ends: [number, number][] }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "plots") return <PlotsPlay p={puzzle as { n: number; clues: Record<number, number> }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "patchwork") return <PatchworkPlay p={puzzle as { n: number; target: number[]; pieces: [number, number][][] }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
-  if (kind === "grammar" || kind === "flags" || kind === "brands") return <ChoicePlay items={(puzzle as { items: { sentence?: string; image?: string; clue?: string; options: string[] }[] }).items} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
+  if (kind === "grammar" || kind === "flags" || kind === "brands") return <ChoicePlay items={(puzzle as { items: { sentence?: string; image?: string; clue?: string; options: string[]; struck?: number[] }[] }).items} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "algebra") return <AlgebraPlay items={(puzzle as { items: { equation: string }[] }).items} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "chain") return <ChainPlay p={puzzle as { start: string; count: number }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "ladder") return <LadderPlay p={puzzle as { start: string; count: number }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;

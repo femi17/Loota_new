@@ -23,6 +23,10 @@ const USE_LABEL: Record<RelicId, string | null> = {
   fast_pass: "Use",
   lockdown_orb: "Raise dome",
   tracker: "Track",
+  swift_sandals: "Put on",
+  sands_of_time: "Ready",
+  owl_feather: "Ready",
+  home_feather: "Fly home",
 };
 
 /** What each Wonder's button says (the Djinn's Coin works by itself). */

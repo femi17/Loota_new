@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { makeFreshPuzzle, puzzleSeconds, type PuzzleKind } from "@/game/puzzles";
 import { roomSeed } from "@/lib/house-rooms";
 import { rememberPuzzle, seenInBoxes } from "@/lib/seen-puzzles";
+import { withAids } from "@/lib/aids";
 
 /**
  * POST /api/drop/puzzle { drop }: the hunter's puzzle at a supply drop (owner, 20 Dec 2026: "when they reach, they all
@@ -30,18 +31,24 @@ export async function POST(request: Request) {
   const kind = kinds[n] ?? "grammar";
   const level = 2;
   let made: { puzzle: unknown; answer: unknown } = { puzzle: null, answer: null };
+  let seconds = puzzleSeconds(kind, level);
+  let shown: unknown = null;
   if (step.fresh) {
     const seen = await seenInBoxes(admin, uid, kind, d?.hunt_id);
     made = makeFreshPuzzle(kind, level, roomSeed(uid, `drop:${drop}`, n + 1, 1, step.try ?? 0), seen.mine, seen.others);
+    // The player's readied aids (Sands of Time, an Owl Feather)
+    const aided = await withAids(admin, uid, kind, made.puzzle, made.answer, seconds);
+    shown = aided.puzzle;
+    seconds = aided.seconds;
   }
   const { data, error } = await admin.rpc("drop_ready", {
     p_user: uid,
     p_drop: drop,
     p_kind: kind,
-    p_puzzle: made.puzzle,
+    p_puzzle: shown,
     p_solution: made.answer,
     p_try: step.try ?? 0,
-    p_seconds: puzzleSeconds(kind, level),
+    p_seconds: seconds,
   });
   if (error) return Response.json({ error: "Couldn't open the drop" }, { status: 500 });
   if (step.fresh && (data as { ok?: boolean } | null)?.ok !== false) await rememberPuzzle(admin, uid, kind, made.puzzle);

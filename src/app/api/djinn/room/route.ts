@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { makeFreshPuzzle, puzzleSeconds } from "@/game/puzzles";
 import { roomKind, roomLevel, roomSeed } from "@/lib/house-rooms";
 import { rememberPuzzle, seenInBoxes } from "@/lib/seen-puzzles";
+import { withAids } from "@/lib/aids";
 
 /** The Djinn's puzzles are as hard as a hunt's last keys. */
 const DJINN_LEVEL_KEY = 3;
@@ -24,7 +25,7 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
   const { data: at } = await admin.rpc("djinn_world_room_try", { p_user: uid, p_room: room });
-  const step = at as { ok: boolean; reason?: string; try?: number; open?: boolean; wager?: string } | null;
+  const step = at as { ok: boolean; reason?: string; try?: number; open?: boolean; wager?: string; fresh?: boolean } | null;
   if (!step?.ok || step.open || !step.wager) return Response.json(step ?? { ok: false, reason: "error" });
   const kind = roomKind(uid, step.wager, DJINN_LEVEL_KEY, room);
   const level = roomLevel(DJINN_LEVEL_KEY);
@@ -32,14 +33,16 @@ export async function POST(request: Request) {
   // players have had lately
   const seen = await seenInBoxes(admin, uid, kind);
   const made = makeFreshPuzzle(kind, level, roomSeed(uid, step.wager, DJINN_LEVEL_KEY, room, step.try ?? 0), seen.mine, seen.others);
+  // A new puzzle takes the player's readied aids (Sands of Time, an Owl Feather); a reload of one under way doesn't
+  const aided = step.fresh ? await withAids(admin, uid, kind, made.puzzle, made.answer, puzzleSeconds(kind, level)) : { puzzle: made.puzzle, seconds: puzzleSeconds(kind, level) };
   const { data, error } = await admin.rpc("djinn_world_room_ready", {
     p_user: uid,
     p_room: room,
     p_kind: kind,
-    p_puzzle: made.puzzle,
+    p_puzzle: aided.puzzle,
     p_solution: made.answer,
     p_try: step.try ?? 0,
-    p_seconds: puzzleSeconds(kind, level),
+    p_seconds: aided.seconds,
   });
   if (error) return Response.json({ error: "Couldn't open the lock" }, { status: 500 });
   if ((data as { ok?: boolean } | null)?.ok !== false) await rememberPuzzle(admin, uid, kind, made.puzzle);

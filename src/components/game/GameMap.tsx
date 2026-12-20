@@ -1704,10 +1704,37 @@ export function GameMap({
       let trafficSpeed = 1; // in a jam: cars crawl, motorbikes weave through (src/game/clock.ts)
       let darkFactor = 1; // your own bicycle after dark without a light (darkTick)
       let sandFactor = 1; // in someone's sandstorm (the Sandstorm Crown): half speed, whatever you ride
+      // Swift Sandals (a relic, 20 Dec 2026): walking 1.5 times as fast until then (ms on this device's clock); ended 3 s
+      // early here, as the server allows a little after (save_position)
+      let sandalsUntil = 0;
+      let sandalsOn = false;
       function applySpeed() {
         traveller.speedFactor =
-          vehicleFactor * sandFactor * darkFactor * (traveller.mode === "walk" || traveller.mode === "bicycle" ? weatherFactor : trafficSpeed);
+          vehicleFactor *
+          sandFactor *
+          darkFactor *
+          (traveller.mode === "walk" && sandalsOn ? 1.5 : 1) *
+          (traveller.mode === "walk" || traveller.mode === "bicycle" ? weatherFactor : trafficSpeed);
       }
+      let lastSandals = -Infinity;
+      function sandalsTick(now: number) {
+        if (now - lastSandals < 1000) return;
+        lastSandals = now;
+        const on = sandalsUntil - 3000 > Date.now();
+        if (on === sandalsOn) return;
+        sandalsOn = on;
+        applySpeed();
+        if (!on) say("👟 Your Swift Sandals have worn off: back to your usual pace.");
+      }
+      /** The aids readied from the bag, and the Sandals' time (after a reload too). */
+      async function refreshAids() {
+        const { data } = await supabase.rpc("my_aids");
+        const a = data as { now: string; sandalsUntil: string | null; sands: boolean; owl: boolean } | null;
+        if (!a || disposed) return;
+        sandalsUntil = a.sandalsUntil ? Date.now() + (Date.parse(a.sandalsUntil) - Date.parse(a.now)) : 0;
+        lastSandals = -Infinity;
+      }
+      void refreshAids();
       // After dark, your own bicycle without a light: you crawl (you can't see the road). Rentals come with a light.
       let lastDark = -Infinity;
       function darkTick(now: number) {
@@ -2840,6 +2867,15 @@ export function GameMap({
               no_hunt: "That relic works during a live hunt you've joined (a Lockdown Orb locks your current key's area; a Tracker finds the key holders).",
               final_key: "The Lockdown Orb can't be used on a hunt's final key.",
               dome_up: "A dome is already up in this hunt. Only one at a time.",
+              armed: "You've already readied one of those for your next puzzle. It's used up when that puzzle starts.",
+              in_hunt: "The Homeward Feather works in free roam only, not during a hunt you've joined.",
+              no_home: "Set your home first, then the Feather knows where to take you.",
+              at_home: "You're already home.",
+              rental: "Return your rental first (vehicle button, then Get off): the Feather carries only you.",
+              trip: "Finish your ride first.",
+              hospital: "Not from the hospital bed: get well first.",
+              jailed: "Not from a cell: serve your time or pay the bail first.",
+              fainted: "You've fainted: call the ambulance first.",
             }[r.reason ?? ""] ?? "Couldn't use that relic."
           );
         }
@@ -2895,6 +2931,22 @@ export function GameMap({
           radarUntil = new Date(r.until).getTime();
           lastRadarPing = 0;
           return "Radar on for 5 minutes: follow the arrow to the nearest relic (and, on a hunt's final approach, to the key).";
+        }
+        if (r.relic === "swift_sandals") {
+          await refreshAids();
+          return "👟 Swift Sandals on: you walk 50% faster for 10 minutes.";
+        }
+        if (r.relic === "sands_of_time") return "⏳ Sands of Time readied: your next puzzle (a key, a quarter, the Djinn or a supply drop; not a duel) gets 30 extra seconds.";
+        if (r.relic === "owl_feather") return "🦉 Owl Feather readied: your next grammar, flags or logos puzzle has one wrong answer struck out of every question.";
+        if (r.relic === "home_feather") {
+          const home = r as { lng?: number; lat?: number };
+          if (home.lng != null && home.lat != null) {
+            pocketed(); // the Feather carries only you; your vehicle rides in your pocket
+            snapReachM = 3000; // set down at home: onto its nearest road
+            placeAt(home.lng, home.lat);
+            void refreshVehicles();
+          }
+          return "🪶 The Homeward Feather carries you home in a blink.";
         }
         if (r.relic === "rain_charm") {
           lastEffects = 0;
@@ -6399,6 +6451,7 @@ export function GameMap({
       function skyAndTrafficTick(now: number) {
         lightsTick(now);
         darkTick(now);
+        sandalsTick(now);
         parkedTick(now);
         strandGuideTick(now);
         const wall = Date.now();

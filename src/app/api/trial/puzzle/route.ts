@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { makeFreshPuzzle, puzzleItems, type PuzzleKind } from "@/game/puzzles";
 import { inkedPieces, makeTornMap } from "@/game/puzzles/tornmap";
 import { drawingAround } from "@/lib/tornmap-drawing";
+import { takeAids, strikeWrong, SANDS_SECONDS } from "@/lib/aids";
 
 /**
  * POST /api/trial/puzzle: the signed-in player's Key Trial puzzle (owner, 24 Oct 2026: tasks, not only questions).
@@ -53,7 +54,16 @@ export async function POST() {
     puzzle = made.puzzle;
     solution = made.answer;
   }
+  // A new puzzle takes the player's readied aids: an Owl Feather strikes a wrong answer from each question, Sands of
+  // Time adds 30 seconds (once its clock has started)
+  const aids = t.puzzle ? { sands: false, owl: false } : await takeAids(admin, uid, t.kind);
+  if (aids.owl) puzzle = strikeWrong(puzzle, solution);
   const { data: view, error } = await admin.rpc("puzzle_ready", { p_attempt: t.id, p_puzzle: puzzle, p_solution: solution });
   if (error) return Response.json({ error: "Couldn't start the puzzle" }, { status: 500 });
+  if (aids.sands) {
+    await admin.rpc("aid_trial_time", { p_attempt: t.id, p_secs: SANDS_SECONDS });
+    const { data: longer } = await admin.rpc("puzzle_ready", { p_attempt: t.id, p_puzzle: puzzle, p_solution: solution });
+    return Response.json(longer ?? view);
+  }
   return Response.json(view);
 }

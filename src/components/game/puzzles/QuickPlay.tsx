@@ -11,7 +11,7 @@ type Done = { disabled: boolean; onDone: (a: unknown) => void; onProgress: (shar
  * one answer for each; "Check" sends them once every question has one. A question is a sentence with a gap, or a
  * picture (a flag, a logo).
  */
-export function ChoicePlay({ items, disabled, onDone, onProgress }: Done & { items: { sentence?: string; image?: string; clue?: string; options: string[] }[] }) {
+export function ChoicePlay({ items, disabled, onDone, onProgress }: Done & { items: { sentence?: string; image?: string; clue?: string; options: string[]; struck?: number[] }[] }) {
   const [picks, setPicks] = useAnswer<(number | null)[]>("picks", () => items.map(() => null));
   const done = picks.filter((p) => p !== null).length;
   useEffect(() => onProgress(done / items.length), [done, items.length, onProgress]);
@@ -36,17 +36,24 @@ export function ChoicePlay({ items, disabled, onDone, onProgress }: Done & { ite
           )}
           {item.clue && <p className="text-sm font-bold">{item.clue}</p>}
           <div className="grid grid-cols-2 gap-1.5">
-            {item.options.map((o, j) => (
-              <button
-                key={j}
-                type="button"
-                disabled={disabled}
-                onClick={() => setPicks((ps) => ps.map((p, k) => (k === i ? j : p)))}
-                className={`min-h-10 rounded-lg px-2 text-sm font-bold ring-1 ${picks[i] === j ? "bg-gold text-ink ring-gold" : "bg-ink-2 text-paper ring-line"}`}
-              >
-                {o}
-              </button>
-            ))}
+            {item.options.map((o, j) =>
+              item.struck?.includes(j) ? (
+                // Struck out by an Owl Feather: a wrong answer, shown crossed out
+                <span key={j} data-struck="" className="flex min-h-10 items-center justify-center rounded-lg bg-ink px-2 text-sm font-bold text-paper/35 line-through ring-1 ring-line/50">
+                  🦉 {o}
+                </span>
+              ) : (
+                <button
+                  key={j}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => setPicks((ps) => ps.map((p, k) => (k === i ? j : p)))}
+                  className={`min-h-10 rounded-lg px-2 text-sm font-bold ring-1 ${picks[i] === j ? "bg-gold text-ink ring-gold" : "bg-ink-2 text-paper ring-line"}`}
+                >
+                  {o}
+                </button>
+              ),
+            )}
           </div>
         </div>
       ))}

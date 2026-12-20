@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { makeFreshPuzzle, puzzleSeconds } from "@/game/puzzles";
 import { roomKind, roomLevel, roomSeed } from "@/lib/house-rooms";
 import { rememberPuzzle, seenInBoxes } from "@/lib/seen-puzzles";
+import { withAids } from "@/lib/aids";
 
 /**
  * POST /api/house/room { hunt, room }: the signed-in hunter's puzzle for a room of the treasure building (they must be
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
   const { data: at } = await admin.rpc("house_room_try", { p_user: uid, p_hunt: body.hunt, p_room: room });
-  const step = at as { ok: boolean; reason?: string; try?: number; open?: boolean; outcome?: string; seconds?: number } | null;
+  const step = at as { ok: boolean; reason?: string; try?: number; open?: boolean; outcome?: string; seconds?: number; fresh?: boolean } | null;
   if (!step?.ok || step.open) return Response.json(step ?? { ok: false, reason: "error" });
   // The key the hunter is at (house_room_try has checked they're inside its building): a puzzle of its own.
   const { data: hp } = await admin.from("hunt_players").select("house_key, keys_held").eq("hunt_id", body.hunt).eq("user_id", uid).single();
@@ -32,15 +33,17 @@ export async function POST(request: Request) {
   // other hunters at this hunt have now
   const seen = await seenInBoxes(admin, uid, kind, body.hunt);
   const made = makeFreshPuzzle(kind, level, roomSeed(uid, body.hunt, key, room, step.try ?? 0), seen.mine, seen.others);
+  // A new puzzle takes the player's readied aids (Sands of Time, an Owl Feather); a reload of one under way doesn't
+  const aided = step.fresh ? await withAids(admin, uid, kind, made.puzzle, made.answer, puzzleSeconds(kind, level)) : { puzzle: made.puzzle, seconds: puzzleSeconds(kind, level) };
   const { data, error } = await admin.rpc("house_room_ready", {
     p_user: uid,
     p_hunt: body.hunt,
     p_room: room,
     p_kind: kind,
-    p_puzzle: made.puzzle,
+    p_puzzle: aided.puzzle,
     p_solution: made.answer,
     p_try: step.try ?? 0,
-    p_seconds: puzzleSeconds(kind, level), // its own time (owner, 8 Nov 2026), not 60 for all
+    p_seconds: aided.seconds, // its own time (owner, 8 Nov 2026), not 60 for all
   });
   if (error) return Response.json({ error: "Couldn't open the room" }, { status: 500 });
   if ((data as { ok?: boolean } | null)?.ok !== false) await rememberPuzzle(admin, uid, kind, made.puzzle);

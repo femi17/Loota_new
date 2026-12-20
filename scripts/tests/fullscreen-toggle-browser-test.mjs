@@ -3,7 +3,8 @@
 //   1. off to start: the map has the switch, and the page isn't full screen;
 //   2. tap it: full screen, upright (never turned sideways), and the choice is remembered;
 //   3. tap again: out of full screen, and remembered off;
-//   4. switched on, then the lobby's Play button: full screen again; switched off: it stays a normal page.
+//   4. switched on, then the lobby's Play button: full screen again; switched off: it stays a normal page;
+//   5. phones only: no switch on a tablet or a computer.
 //   SHOTS=<folder> BASE=http://localhost:3001 node scripts/tests/fullscreen-toggle-browser-test.mjs
 import { createRequire } from "node:module";
 import puppeteer from "puppeteer-core";
@@ -82,6 +83,17 @@ try {
   await wait(3000);
   s = await state();
   check("…switched off: a normal page", !s.full, JSON.stringify(s));
+
+  // 5. Phones only
+  for (const [label, view] of [["a tablet", { width: 820, height: 1180, isMobile: true, hasTouch: true }], ["a computer", { width: 1440, height: 900 }]]) {
+    const other = await page.browserContext().newPage();
+    await other.setViewport(view);
+    await other.goto(`${BASE}/play`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    const tools = await until(() => other.$('[data-tool="directions"]'), 90000);
+    const sw = await other.$('[data-tool="fullscreen"]');
+    check(`5. ${label}: no full screen switch`, !!tools && !sw);
+    await other.close();
+  }
   check("no page errors", problems.length === 0, problems.slice(0, 2).join(" | "));
 } catch (e) {
   fails++;

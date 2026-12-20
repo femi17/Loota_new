@@ -27,6 +27,7 @@ export const isFullscreen = () => typeof document !== "undefined" && !!document.
  * Full screen as the player's own choice (owner, 20 Dec 2026, from a test player: "return the full screen mode, but
  * make it like a toggle, so users have a choice to toggle on or off"): a switch on the map, remembered on this device.
  * Upright, never turned sideways for them (sideways cut the puzzle cards off); they can turn the phone themselves.
+ * Phones only (owner, 20 Dec 2026: "only on mobile, not tablet or desktop").
  */
 const CHOICE_KEY = "loota:fullscreen";
 /** Whether the player switched full screen on (this device). */
@@ -46,7 +47,7 @@ export async function setFullscreenChoice(on: boolean): Promise<boolean> {
     await leaveFullscreen();
     return false;
   }
-  if (!canFullscreen()) return false;
+  if (!isTouchPhone() || !canFullscreen()) return false;
   try {
     if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: "hide" });
     return true;
@@ -96,8 +97,8 @@ const onFullscreenChange = (fn: () => void) => {
 };
 /** Whether the page is full screen now, kept up to date. */
 export const useFullscreen = () => useSyncExternalStore(onFullscreenChange, isFullscreen, () => false);
-/** Whether this browser can go full screen (Android, a computer; not an iPhone), for showing the switch. */
-export const useCanFullscreen = () => useSyncExternalStore(noChange, canFullscreen, () => false);
+/** Whether this is a phone that can go full screen (an Android phone; not an iPhone, a tablet or a computer), for showing the switch. */
+export const useCanFullscreen = () => useSyncExternalStore(noChange, () => isTouchPhone() && canFullscreen(), () => false);
 /** Whether the player has full screen switched on (the switch's state), kept up to date. */
 export const useFullscreenChosen = () => useSyncExternalStore(onFullscreenChange, fullscreenChosen, () => false);
 const noChange = () => () => {};

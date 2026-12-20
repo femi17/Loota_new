@@ -2846,6 +2846,7 @@ function BroadcastDropCard({ drop, skew }: { drop: BroadcastDrop; skew: number }
           {drop.place && <span className="block truncate text-sm font-normal text-paper/70">near {drop.place}</span>}
         </span>
       </p>
+      {w.effect && <p className="mt-1 text-sm leading-snug text-paper/90">{w.effect}</p>}
       {drop.claimedBy ? (
         <p className="mt-1 text-base font-extrabold text-gold">🏆 {drop.claimedBy} cracked it!</p>
       ) : drop.racers.length ? (

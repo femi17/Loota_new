@@ -8631,7 +8631,7 @@ export function GameMap({
         if (d && !d.claimedBy && serverNow < Date.parse(d.endsAt) && prev?.id !== d.id) {
           const m = geo.distanceM([traveller.pos.lng, traveller.pos.lat], [d.lng, d.lat]);
           const far = m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`;
-          banners.push({ icon: "📦", text: `Supply drop! ${wonderOf(d.wonder).name.replace(/^the /, "The ")} is falling near ${d.place ?? "a road"}, ${far} from you. First to solve its 3 puzzles takes it!`, hit: false, flash: false });
+          banners.push({ icon: "📦", text: `Supply drop! ${wonderOf(d.wonder).name.replace(/^the /, "The ")} is falling near ${d.place ?? "a road"}, ${far} from you. What it does: ${wonderOf(d.wonder).effect} First to solve its 3 puzzles takes it!`, hit: false, flash: false });
           if (!bannerTimer) nextBanner();
           cue("siren");
         } else if (d && prev?.id === d.id && !prev.claimedBy && d.claimedBy && !d.mine) {

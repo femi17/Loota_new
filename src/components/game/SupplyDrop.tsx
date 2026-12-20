@@ -99,6 +99,11 @@ export function SupplyDrop({ drop, skew, api }: { drop: DropNews; skew: number; 
             {drop.place ? <span className="block truncate text-xs font-normal text-paper/70">near {drop.place}</span> : null}
           </span>
         </p>
+        {w.effect && (
+          <p className="mt-1 rounded-lg bg-ink-2 px-2 py-1 text-xs leading-snug text-paper/90" data-drop-effect>
+            <b className="text-gold">What it does:</b> {w.effect}
+          </p>
+        )}
         {drop.claimedBy ? (
           <p className="mt-1.5 text-xs font-bold text-gold" data-drop-claimed>
             {drop.mine ? `🏆 It's yours! ${w.name} is in your bag.` : `${drop.claimedBy} cracked it first.`}
@@ -205,7 +210,7 @@ function DropPuzzles({ drop, api, onClose }: { drop: DropNews; api: DropApi; onC
       }
       if (r.won) {
         cue("solved");
-        return setEnd({ won: true, text: `${w.name.replace(/^the /, "The ")} is yours! It's in your bag until the hunt ends: use it well.` });
+        return setEnd({ won: true, text: `${w.name.replace(/^the /, "The ")} is yours! ${w.effect} It's in your bag until the hunt ends: use it well.` });
       }
       if (r.ok === false) {
         cue("wrong");
@@ -215,7 +220,7 @@ function DropPuzzles({ drop, api, onClose }: { drop: DropNews; api: DropApi; onC
       setStep(null);
       void next();
     },
-    [api, busy, drop.id, next, step, w.name],
+    [api, busy, drop.id, next, step, w.name, w.effect],
   );
 
   const n = step?.step ?? Math.min(3, drop.solved + 1);
@@ -248,6 +253,14 @@ function DropPuzzles({ drop, api, onClose }: { drop: DropNews; api: DropApi; onC
                 <span key={i} className={`h-2.5 w-10 rounded-full ${i < n ? "bg-gold" : i === n ? "bg-gold/60" : "bg-ink-2"}`} />
               ))}
             </div>
+            {w.effect && (
+              <p className="w-full rounded-lg bg-ink-2 px-3 py-1.5 text-left text-xs leading-snug text-paper/90">
+                <b className="text-gold">
+                  {w.icon} {w.name.replace(/^the /, "The ")}:
+                </b>{" "}
+                {w.effect}
+              </p>
+            )}
             <p className="text-xs text-paper/75">First to solve all 3 takes it. Run out of time and you&apos;re thrown 2 km away.</p>
             {step?.kind && step.puzzle != null ? (
               <>

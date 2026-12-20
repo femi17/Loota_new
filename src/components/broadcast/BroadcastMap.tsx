@@ -275,6 +275,36 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
   const [failed, setFailed] = useState(false);
   /** A hunter who has just collected the last key: confetti over the show (owner, 19 Nov 2026). */
   const [cheer, setCheer] = useState<{ id: string; name: string; place: number; keys: number } | null>(null);
+  /**
+   * Each key's chapter riddle (owner, 20 Dec 2026: "Home users just need to know what the players are solving… we never
+   * reveal the answer"): the riddle the hunter on camera is working on (the leader's on the whole field), never its hint
+   * or answer. Empty until the hunt starts, so asked again each minute till then.
+   */
+  const [riddles, setRiddles] = useState<Record<number, { title: string; paragraphs: string[] }>>({});
+  useEffect(() => {
+    let gone = false;
+    let have = false;
+    const pull = () => {
+      if (have) return;
+      fetch(`/api/broadcast/riddles?hunt=${huntId}`)
+        .then((r) => r.json())
+        .then((d: { riddles?: Record<number, { title: string; paragraphs: string[] }> }) => {
+          if (gone || !d?.riddles || !Object.keys(d.riddles).length) return;
+          have = true;
+          setRiddles(d.riddles);
+        })
+        .catch(() => undefined);
+    };
+    pull();
+    const t = window.setInterval(pull, 60_000);
+    return () => {
+      gone = true;
+      window.clearInterval(t);
+    };
+  }, [huntId]);
+  /** A hunter on camera who has just opened a new chapter: their riddle card stands out for 20 s once it's on screen. */
+  const riddleSeen = useRef(new Map<string, number>());
+  const [riddleFresh, setRiddleFresh] = useState<{ id: string; n: number } | null>(null);
   /** A scene the followed hunter is in: what it is, and what was last said (a TV caption). */
   /**
    * The question or game in the scene the followed hunter is in (owner, 9 Nov 2026: "lets see the puzzle, or question
@@ -338,6 +368,16 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+  useEffect(() => {
+    if (!state) return;
+    const on = riddleSubject(state, view);
+    for (const h of state.hunters) {
+      const before = riddleSeen.current.get(h.id);
+      riddleSeen.current.set(h.id, h.keysHeld);
+      // A key just found by the hunter on camera: their new chapter stands out
+      if (before != null && h.keysHeld > before && on?.id === h.id) setRiddleFresh({ id: h.id, n: h.keysHeld + 1 });
+    }
+  }, [state, view]);
   // The narrator (owner, 6 Dec 2026): on unless switched off on this computer (🔊, or N). The browser may hold the sound
   // back until the page is tapped; OBS plays it as it is.
   const narratorRef = useRef<Narrator | null>(null);
@@ -2426,6 +2466,17 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
     };
   }, [huntId]);
 
+  // The riddle on air: not over a key's place, a puzzle or the cut to another hunter
+  const riddleOf = riddleSubject(state, view);
+  const riddle = riddleOf && riddleOf.place == null && state && riddleOf.keysHeld < state.hunt.keys ? riddles[riddleOf.keysHeld + 1] : undefined;
+  const riddleShown = riddle && riddleOf && !keyWorld && !sceneCard && !cover ? { who: riddleOf.name, n: riddleOf.keysHeld + 1, ...riddle } : null;
+  const riddleNew = !!riddleShown && riddleFresh?.id === riddleOf?.id && riddleFresh?.n === riddleShown.n;
+  useEffect(() => {
+    if (!riddleNew) return;
+    const t = window.setTimeout(() => setRiddleFresh(null), 20_000);
+    return () => window.clearTimeout(t);
+  }, [riddleNew]);
+
   if (failed) {
     return <div className="flex h-dvh items-center justify-center bg-ink p-6 text-center">Couldn&apos;t start the broadcast. Check you&apos;re signed in as the owner.</div>;
   }
@@ -2468,7 +2519,12 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           </div>
         </>
       )}
-      {state?.drop && <BroadcastDropCard drop={state.drop} skew={srvSkew} />}
+      {(riddleShown || state?.drop) && (
+        <div className="pointer-events-none absolute left-4 top-44 z-20 flex flex-col items-start gap-2">
+          {riddleShown && hunt && <RiddleCard who={riddleShown.who} n={riddleShown.n} of={hunt.keys} title={riddleShown.title} paragraphs={riddleShown.paragraphs} fresh={riddleNew} />}
+          {state?.drop && <BroadcastDropCard drop={state.drop} skew={srvSkew} />}
+        </div>
+      )}
       {/* The followed hunter fainted: the ambulance, the ride, the ward (owner, 9 Nov 2026) */}
       {/* A showdown (owner, 14 Nov 2026): the followed hunter's, or any going on when watching the whole field */}
       {(() => {
@@ -2818,6 +2874,33 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
   );
 }
 
+/** Whose riddle is on air: the hunter followed, or on the whole field the leader (most keys, still hunting). */
+function riddleSubject(s: State | null, v: View): Hunter | null {
+  if (!s) return null;
+  if (v.kind === "follow") return s.hunters.find((h) => h.id === v.id) ?? null;
+  return s.hunters.filter((h) => h.place == null).reduce<Hunter | null>((best, h) => (!best || h.keysHeld > best.keysHeld ? h : best), null);
+}
+
+/** The chapter riddle the hunter on camera is solving (owner, 20 Dec 2026): the riddle only, never its hint or answer. */
+function RiddleCard({ who, n, of, title, paragraphs, fresh }: { who: string; n: number; of: number; title: string; paragraphs: string[]; fresh: boolean }) {
+  return (
+    <div className={`w-80 rounded-2xl bg-ink/92 px-4 py-3 text-paper shadow-2xl ${fresh ? "ring-4 ring-gold" : "ring-2 ring-paper/25"}`} role="status" aria-label="Chapter riddle" data-riddle={n} data-riddle-new={fresh ? "" : undefined}>
+      <p className="flex items-center justify-between gap-2 text-xs font-extrabold uppercase tracking-widest text-gold">
+        <span className="truncate">📜 {title}</span>
+        <span className="shrink-0 text-paper/70">🗝 Key {n} of {of}</span>
+      </p>
+      {fresh && <p className="mt-1 inline-block rounded bg-gold px-1.5 py-0.5 text-[11px] font-extrabold uppercase tracking-widest text-ink">New chapter opened</p>}
+      <p className="mt-1 text-sm font-bold">🔎 {who} is solving this riddle</p>
+      <div className="mt-1.5 flex flex-col gap-1.5 text-[15px] leading-snug text-paper/95">
+        {paragraphs.map((p, i) => (
+          <p key={i}>{p}</p>
+        ))}
+      </div>
+      <p className="mt-2 text-xs font-bold text-gold">Can you solve it from home? Play the next hunt: playloota.com</p>
+    </div>
+  );
+}
+
 /** The supply drop as the viewers see it (owner, 20 Dec 2026): what it holds, where, its clock, who's cracking it. */
 function BroadcastDropCard({ drop, skew }: { drop: BroadcastDrop; skew: number }) {
   const [now, setNow] = useState(() => Date.now() + skew);
@@ -2834,7 +2917,7 @@ function BroadcastDropCard({ drop, skew }: { drop: BroadcastDrop; skew: number }
   };
   if (!drop.claimedBy && now > ends) return null;
   return (
-    <div className="pointer-events-none absolute left-4 top-44 z-20 w-72 rounded-2xl bg-ink/92 px-4 py-3 text-paper shadow-2xl ring-2 ring-gold" role="status" aria-label="Supply drop" data-drop-shown={drop.id}>
+    <div className="w-72 rounded-2xl bg-ink/92 px-4 py-3 text-paper shadow-2xl ring-2 ring-gold" role="status" aria-label="Supply drop" data-drop-shown={drop.id}>
       <p className="flex items-center justify-between text-sm font-extrabold uppercase tracking-widest text-gold">
         <span>📦 Supply drop</span>
         <span className="tabular-nums text-paper/80">{drop.claimedBy ? "" : now < lands ? `lands ${clock(lands - now)}` : `${clock(ends - now)} left`}</span>

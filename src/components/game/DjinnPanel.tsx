@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { wonderOf } from "@/game/wonders";
+import { djinnTreasure, type DjinnPrize } from "@/game/wonders";
 import type { SceneMoment } from "./EventScene";
 
 /** A seal on the Djinn's map: its verse, and whether favour burned it as a lie. */
@@ -18,7 +18,8 @@ export type DjinnGate = {
 export type DjinnStage = "summoned" | "gate" | "turned_away" | "seals" | "chosen" | "fooled" | "won" | "over";
 /** The Djinn's Wager as the player sees it (djinn_state). Times are on this device's clock (ms). */
 export type DjinnState = {
-  wager: { id: string; wonder: string; extraWonder: string | null; startsAt: number; endsAt: number; claimedBy: string | null } | null;
+  /** wonder is "djinn_chest" since 20 Dec 2026, with prize saying what's inside. */
+  wager: { id: string; wonder: string; extraWonder: string | null; prize: DjinnPrize | null; startsAt: number; endsAt: number; claimedBy: string | null } | null;
   stage: DjinnStage;
   gate: DjinnGate | null;
   retryAt: number | null;
@@ -38,6 +39,7 @@ export type ChamberResult = {
   rooms: RoomMarks;
   wonder: string;
   extraWonder: string | null;
+  prize: DjinnPrize | null;
   dropAt: { name: string; lng: number; lat: number } | null;
 };
 
@@ -354,7 +356,8 @@ export function DjinnPanel({
     return () => window.clearInterval(timer);
   }, []);
 
-  const wonder = state?.wager ? wonderOf(state.wager.wonder) : null;
+  const wonder = state?.wager ? djinnTreasure(state.wager.wonder, state.wager.prize) : null;
+  const won = ending ? djinnTreasure(ending.wonder, ending.prize ?? state?.wager?.prize) : null;
   const stage = state?.stage;
   const button = "h-11 rounded-xl px-4 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-40";
 
@@ -410,7 +413,9 @@ export function DjinnPanel({
   const line = (() => {
     if (ending) {
       if (ending.outcome === "won")
-        return `Impossible… The chamber is mastered. Take it, then: ${wonderOf(ending.wonder).name} is yours. Use it well, little king, and tell no one.`;
+        return won?.chest
+          ? `Impossible… The chamber is mastered. Take it, then: my chest is yours. Its gold and its relics, every one. Spend them well, little king.`
+          : `Impossible… The chamber is mastered. Take it, then: ${won?.name} is yours. Use it well, little king, and tell no one.`;
       if (ending.outcome === "empty") return "Hahaha! An empty vault! You trusted the wrong seal, little traveller. My treasure lies elsewhere, and you will never touch it now.";
       if (ending.outcome === "too_late") return "Too slow! Another hand has already taken my treasure. The vault is bare.";
       if (ending.outcome === "coin")
@@ -440,7 +445,7 @@ export function DjinnPanel({
       case "fooled":
         return "You trusted the wrong seal. The vault was empty. Sleep now; I will wake you again.";
       case "won":
-        return `You hold ${wonder.name}. Use it well, little king, and tell no one.`;
+        return wonder.chest ? "My chest is yours, little king. Spend its gold well." : `You hold ${wonder.name}. Use it well, little king, and tell no one.`;
       default:
         return state.wager.claimedBy
           ? `${state.wager.claimedBy} has taken ${wonder.name}. Sleep, little traveller; I will wake you again.`
@@ -539,8 +544,9 @@ export function DjinnPanel({
               </ul>
               {ending.outcome === "won" && (
                 <p className="rounded-2xl bg-[#F5ECD8] p-4 text-center font-display text-xl font-extrabold text-[#3A2410]">
-                  {wonderOf(ending.wonder).icon} {wonderOf(ending.wonder).name.replace(/^the /, "The ")}
-                  {ending.extraWonder ? ` and ${wonderOf(ending.extraWonder).name}` : ""} {ending.extraWonder ? "are" : "is"} yours
+                  {won?.icon} {won?.name.replace(/^the /, "The ")}
+                  {!won?.chest && ending.extraWonder ? ` and ${djinnTreasure(ending.extraWonder, null).name}` : ""} {!won?.chest && ending.extraWonder ? "are" : "is"} yours
+                  {won?.chest && <span className="mt-1 block text-sm font-bold">{won.effect.replace(/ Relics that help only you, no one else\.$/, "")}</span>}
                 </p>
               )}
               {ending.outcome !== "whirlwind" && (
@@ -565,7 +571,7 @@ export function DjinnPanel({
           <RoomsPuzzle rooms={gate} deadline={gate.deadline} seconds={gate.seconds} now={now} working={working} speak="Speak to the Djinn" onSpeak={(c, p, w) => void speak(c, p, w)} />
         ) : stage === "won" && wonder ? (
           <p className="mt-4 rounded-2xl bg-[#F5ECD8] p-4 text-center font-display text-lg font-extrabold text-[#3A2410]">
-            {wonder.icon} {wonder.name.replace(/^the /, "The ")} is in your bag. Only you know.
+            {wonder.icon} {wonder.name.replace(/^the /, "The ")} {wonder.chest ? "is yours: its coins are in your purse, its relics in your bag." : "is in your bag. Only you know."}
           </p>
         ) : stage === "turned_away" ? (
           <p className="mt-4 text-sm text-paper/80">The gate opens again in {state.retryAt && now ? countdown(state.retryAt - now) : "a while"}.</p>

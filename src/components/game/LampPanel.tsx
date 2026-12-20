@@ -199,7 +199,7 @@ export function LampPanel({
                   : djinn.stage === "seals"
                     ? "Break a seal on his map"
                     : djinn.stage === "won"
-                      ? "You hold the Wonder"
+                      ? djinn.wonder === "djinn_chest" ? "The chest is yours" : "You hold the Wonder"
                       : djinn.stage === "fooled"
                         ? "The vault was empty"
                         : djinn.stage === "turned_away"

@@ -108,7 +108,7 @@ const OUTCOME_SAID: Record<string, string> = {
   decoy: "a fake chest. Nothing more here.",
   trap: "a trap, sprung. Nothing more here.",
   dust: "only sand. Nothing more here.",
-  wonder: "the Djinn's Wonder, yours.",
+  wonder: "the Djinn's Chest, yours.",
   empty: "the vault is empty.",
   too_late: "emptied by another before you.",
 };
@@ -1345,13 +1345,13 @@ export function QuarterScene({
         // to look for the next puzzle to another house, then they get the key")
         setSay(`🔓 Lock ${r.lock ?? (rp.n === 1 ? 1 : 2)} of 3 opens! Inside, a note: "The next lock is in a small house of this town." Its house is lit with a gold light: follow it.`);
       } else if (r.outcome === "wonder") {
-        setSay(`🧞 The last lock turns and the vault opens: the Djinn bows. This was the true place! The Wonder is yours.`);
+        setSay(`🧞 The last lock turns and the vault opens: the Djinn bows. This was the true place! The Djinn's Chest is yours.`);
         window.setTimeout(() => djinn?.onVault({ outcome: "wonder", place: r.place, wonder: r.wonder, extraWonder: r.extraWonder }), 2200);
       } else if (r.outcome === "empty" || r.outcome === "too_late") {
         setSay(
           r.outcome === "empty"
-            ? `🧞 The last lock turns… and the vault is empty. The Djinn laughs: this was a false place. The Wonder was never here.`
-            : `🧞 The vault is open… and empty: another hunter took the Wonder first.`,
+            ? `🧞 The last lock turns… and the vault is empty. The Djinn laughs: this was a false place. The treasure was never here.`
+            : `🧞 The vault is open… and empty: another hunter took the treasure first.`,
         );
         window.setTimeout(() => djinn?.onVault({ outcome: r.outcome!, place: r.place }), 2600);
       } else if (r.outcome === "dust") {

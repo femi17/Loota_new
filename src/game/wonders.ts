@@ -1,7 +1,10 @@
+import { RELICS, RELIC_ICON, type RelicId } from "./items";
+
 /**
  * The Djinn's Wonders (design doc 7.7): relics so strong every player wishes
  * they held one. One of each in the world; held in secret; usable any time in
- * a live hunt (the Carpet any time). Must match the list in djinn_open_wager() and use_wonder() in the database.
+ * a live hunt (the Carpet any time). Must match the list in drop_make() and use_wonder() in the database: since 20 Dec 2026
+ * they only fall from supply drops in a hunt (the Seer's Seal, a Djinn's Wager helper, no longer falls anywhere).
  */
 export type WonderId =
   | "cataclysm_orb"
@@ -106,4 +109,46 @@ export const WONDERS: Record<WonderId, { name: string; icon: string; effect: str
   },
 };
 
-export const wonderOf = (id: string) => WONDERS[id as WonderId] ?? { name: "a Wonder", icon: "✨", effect: "", boast: "a Wonder beyond price" };
+type WonderInfo = { name: string; icon: string; effect: string; boast: string };
+
+/** The Lockdown Orb is a relic, but since 20 Dec 2026 it falls from supply drops like the Wonders. */
+const LOCKDOWN_ORB: WonderInfo = {
+  name: "the Lockdown Orb",
+  icon: RELIC_ICON.lockdown_orb,
+  effect: RELICS.lockdown_orb.effect,
+  boast: "an orb that shuts every rival out of your key area",
+};
+
+/** The Djinn's Wager treasure since 20 Dec 2026 (owner: "just minor in the free roam"): coins and relics that help only you. */
+export const DJINN_CHEST: WonderInfo = { name: "the Djinn's Chest", icon: "🧰", effect: "Coins and relics that help only you.", boast: "a chest of gold and relics" };
+
+export const wonderOf = (id: string): WonderInfo =>
+  WONDERS[id as WonderId] ??
+  (id === "lockdown_orb" ? LOCKDOWN_ORB : id === "djinn_chest" ? DJINN_CHEST : { name: "a Wonder", icon: "✨", effect: "", boast: "a Wonder beyond price" });
+
+/** What a Djinn's Chest holds (djinn_chest() in the database). */
+export type DjinnPrize = { coins: number; relics: string[] };
+
+/** "300 coins, 2 Fast Passes and a Shield" style list of a chest's contents. */
+export function chestContents(p: DjinnPrize): string {
+  const counts = new Map<string, number>();
+  for (const r of p.relics) counts.set(r, (counts.get(r) ?? 0) + 1);
+  const parts = [`${p.coins} coins`, ...[...counts].map(([r, n]) => {
+    const relic = RELICS[r as RelicId];
+    const name = relic ? `${RELIC_ICON[r as RelicId]} ${relic.name}` : r;
+    return n > 1 ? `${n} × ${name}` : name;
+  })];
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+}
+
+/** The Djinn's treasure for a Wager: a chest (with what's inside) or, for a Wager made before chests, its Wonder. */
+export function djinnTreasure(id: string, prize: DjinnPrize | null | undefined): WonderInfo & { chest: boolean } {
+  if (id !== "djinn_chest") return { ...wonderOf(id), chest: false };
+  if (!prize) return { ...DJINN_CHEST, chest: true };
+  return {
+    ...DJINN_CHEST,
+    chest: true,
+    effect: `Inside: ${chestContents(prize)}. Relics that help only you, no one else.`,
+    boast: `a chest of ${prize.coins} coins and ${prize.relics.length} relics`,
+  };
+}

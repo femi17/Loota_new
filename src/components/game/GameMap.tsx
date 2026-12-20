@@ -47,7 +47,7 @@ import { PlaceSearch } from "./PlaceSearch";
 import { BackIcon, BagIcon, BusIcon, CloseIcon, DirectionsIcon, LampIcon, RadioIcon, TrophyIcon, VehicleIcon } from "./HudIcons";
 import { JourneyPanel, legText } from "./JourneyPanel";
 import type { ChamberResult, DjinnActions, DjinnChamber, DjinnStage, DjinnState, GateVerdict } from "./DjinnPanel";
-import { wonderOf } from "@/game/wonders";
+import { wonderOf, type DjinnPrize } from "@/game/wonders";
 import { LOCAL_M, coachPossible, flyingMakesSense, goLeg, inNigeria, journeyOf, rideLeg, type Journey } from "@/game/journey";
 import { NewsToasts } from "./NewsToasts";
 import { local, peopleOf, setCountry, words, type Role } from "@/game/locale";
@@ -7933,7 +7933,7 @@ export function GameMap({
         const { data } = await supabase.rpc("djinn_state");
         type Raw = {
           now: string;
-          wager: { id: string; wonder: string; extraWonder: string | null; startsAt: string; endsAt: string; claimedBy: string | null } | null;
+          wager: { id: string; wonder: string; extraWonder: string | null; prize?: DjinnPrize | null; startsAt: string; endsAt: string; claimedBy: string | null } | null;
           stage?: DjinnStage;
           gate?: (Omit<NonNullable<DjinnState["gate"]>, "deadline"> & { deadline: string }) | null;
           retryAt?: string | null;
@@ -7951,7 +7951,7 @@ export function GameMap({
         const before = djinn?.wager?.id ?? null;
         const takenBefore = djinn?.wager?.claimedBy ?? null;
         djinn = {
-          wager: raw.wager ? { ...raw.wager, extraWonder: raw.wager.extraWonder ?? null, startsAt: at(raw.wager.startsAt), endsAt: at(raw.wager.endsAt) } : null,
+          wager: raw.wager ? { ...raw.wager, extraWonder: raw.wager.extraWonder ?? null, prize: raw.wager.prize ?? null, startsAt: at(raw.wager.startsAt), endsAt: at(raw.wager.endsAt) } : null,
           stage: raw.stage ?? "over",
           gate: raw.gate ? { ...raw.gate, deadline: at(raw.gate.deadline) } : null,
           retryAt: raw.retryAt ? at(raw.retryAt) : null,
@@ -8135,12 +8135,17 @@ export function GameMap({
               say(`🌪 The whirlwind spits you out at ${drop.name}, ${far} from ${place?.name ?? "the place"}. Come back and face the chamber again.`, true);
             }, 2500);
           } else if (r.outcome === "won") {
-            say(`🧞 ${wonderOf(r.wonder).name.replace(/^the /, "The ")} is yours! It's in your bag, and only you know.`, true);
+            say(
+              r.wonder === "djinn_chest"
+                ? "🧞 The Djinn's Chest is yours! Its coins are in your purse, its relics in your bag."
+                : `🧞 ${wonderOf(r.wonder).name.replace(/^the /, "The ")} is yours! It's in your bag, and only you know.`,
+              true,
+            );
           } else if (r.outcome === "coin") {
             say("🪙 Your Djinn's Coin glowed and crumbled to dust: the whirlwind died at your feet. Face the chamber again.", true);
           }
           void refreshDjinn();
-          return { outcome: r.outcome, rooms: r.rooms, wonder: r.wonder, extraWonder: r.extraWonder, dropAt: r.dropAt };
+          return { outcome: r.outcome, rooms: r.rooms, wonder: r.wonder, extraWonder: r.extraWonder, prize: r.prize ?? null, dropAt: r.dropAt };
         },
       });
       void refreshDjinn();
@@ -10974,10 +10979,10 @@ export function GameMap({
                     void djinnActions?.state();
                     huntActions.current?.say(
                       r.outcome === "wonder"
-                        ? `🧞 The Djinn bows: ${r.place ?? "this"} was the true place. The Wonder is yours: find it in your bag.`
+                        ? `🧞 The Djinn bows: ${r.place ?? "this"} was the true place. The Djinn's Chest is yours: its coins are in your purse, its relics in your bag.`
                         : r.outcome === "empty"
                           ? `🧞 ${r.place ?? "This place"} was a false place: the vault was empty and the Djinn laughs. Your part in this Wager is over.`
-                          : "🧞 The vault was already emptied: another hunter took the Wonder first.",
+                          : "🧞 The vault was already emptied: another hunter took the treasure first.",
                       true,
                     );
                   },

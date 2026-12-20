@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
-import { leaveFullscreen, playFullscreen } from "@/lib/fullscreen";
+import { fullscreenChosen, leaveFullscreen, playFullscreen } from "@/lib/fullscreen";
 
 /**
  * The lobby's ways onto the map, which on a phone also go full screen and sideways (owner, 8 Nov 2026: "when a user
@@ -17,10 +17,10 @@ export function PlayLink({ href, className, children }: { href: string; classNam
 }
 
 /** Back in the lobby: out of full screen and no longer held sideways (owner, 8 Nov 2026: "how do I go out of fullscreen
- * mode, I went to the lobby, and it was still on landscape"). */
+ * mode, I went to the lobby, and it was still on landscape"), unless the player switched full screen on themselves. */
 export function LeaveFullscreen() {
   useEffect(() => {
-    void leaveFullscreen();
+    if (!fullscreenChosen()) void leaveFullscreen();
   }, []);
   return null;
 }

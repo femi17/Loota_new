@@ -23,9 +23,45 @@ export const canFullscreen = () => typeof document !== "undefined" && !!document
 
 export const isFullscreen = () => typeof document !== "undefined" && !!document.fullscreenElement;
 
-/** From a tap: full screen, then turned sideways. True when it went full screen. */
+/**
+ * Full screen as the player's own choice (owner, 20 Dec 2026, from a test player: "return the full screen mode, but
+ * make it like a toggle, so users have a choice to toggle on or off"): a switch on the map, remembered on this device.
+ * Upright, never turned sideways for them (sideways cut the puzzle cards off); they can turn the phone themselves.
+ */
+const CHOICE_KEY = "loota:fullscreen";
+/** Whether the player switched full screen on (this device). */
+export const fullscreenChosen = () => {
+  try {
+    return localStorage.getItem(CHOICE_KEY) === "on";
+  } catch {
+    return false;
+  }
+};
+/** The switch, from a tap: on (full screen now, and again each time they go onto the map) or off. */
+export async function setFullscreenChoice(on: boolean): Promise<boolean> {
+  try {
+    localStorage.setItem(CHOICE_KEY, on ? "on" : "off");
+  } catch {}
+  if (!on) {
+    await leaveFullscreen();
+    return false;
+  }
+  if (!canFullscreen()) return false;
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * From a tap onto the map (the lobby's buttons): full screen when the player switched it on. With the old automatic
+ * full screen (FULLSCREEN_ON), sideways too. True when it went full screen.
+ */
 export async function playFullscreen(): Promise<boolean> {
-  if (!FULLSCREEN_ON || !isTouchPhone() || !canFullscreen()) return false;
+  if (!FULLSCREEN_ON) return fullscreenChosen() ? setFullscreenChoice(true) : false;
+  if (!isTouchPhone() || !canFullscreen()) return false;
   try {
     if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: "hide" });
   } catch {
@@ -60,6 +96,8 @@ const onFullscreenChange = (fn: () => void) => {
 };
 /** Whether the page is full screen now, kept up to date. */
 export const useFullscreen = () => useSyncExternalStore(onFullscreenChange, isFullscreen, () => false);
-/** Whether this is a phone that can go full screen (an Android phone; not an iPhone), for showing the switch. */
-export const useCanFullscreen = () => useSyncExternalStore(noChange, () => FULLSCREEN_ON && isTouchPhone() && canFullscreen(), () => false);
+/** Whether this browser can go full screen (Android, a computer; not an iPhone), for showing the switch. */
+export const useCanFullscreen = () => useSyncExternalStore(noChange, canFullscreen, () => false);
+/** Whether the player has full screen switched on (the switch's state), kept up to date. */
+export const useFullscreenChosen = () => useSyncExternalStore(onFullscreenChange, fullscreenChosen, () => false);
 const noChange = () => () => {};

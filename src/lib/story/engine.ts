@@ -327,7 +327,7 @@ export function verdict(work: Work) {
     codes: (work.codes ?? []).every((c) => c.ok),
     answersOnMap: Object.values(work.map).every((m) => !!m.found),
     noLeaks: Object.values(work.chapters).every((c) => c.leaks.length === 0),
-    // The AI attack needs the paid API: null when it wasn't run (a story written in Claude Code and imported).
+    // The AI attack (an optional blind test): null when it wasn't run (a story written in Claude Code and imported; Claude can run it there by hand).
     aiFailsWithout: work.without ? work.without.every((a) => !a.solved) : null,
     aiSolvesWith: work.withLive ? work.withLive.every((a) => a.solved) : null,
   };

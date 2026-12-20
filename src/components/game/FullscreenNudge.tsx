@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { canFullscreen, isFullscreen, isTouchPhone, playFullscreen } from "@/lib/fullscreen";
+import { FULLSCREEN_ON, canFullscreen, isFullscreen, isTouchPhone, playFullscreen } from "@/lib/fullscreen";
 
 const ASKED_KEY = "loota:fullscreen-asked"; // this visit (sessionStorage)
 const TURN_KEY = "loota:turn-asked"; // the day the iPhone hint was last shown (localStorage)
@@ -15,7 +15,7 @@ export function FullscreenNudge() {
   const [offer, setOffer] = useState<"fullscreen" | "turn" | null>(null);
 
   useEffect(() => {
-    if (!isTouchPhone()) return;
+    if (!FULLSCREEN_ON || !isTouchPhone()) return; // off for now (lib/fullscreen.ts)
     const decide = () => {
       if (canFullscreen()) {
         let asked = false;

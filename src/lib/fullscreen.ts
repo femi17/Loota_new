@@ -7,6 +7,13 @@
  */
 import { useSyncExternalStore } from "react";
 
+/**
+ * Switched off (owner, 20 Dec 2026): sideways full screen left too little height for a riddle's question and how to
+ * solve it (the box puzzle card was cut off), and a "scroll for more" would slow players down. Upright in the browser
+ * fits every card. Set true to bring back the lobby's full screen, the map's offer and its switch.
+ */
+export const FULLSCREEN_ON = false;
+
 /** A phone (a touch screen whose short side is a phone's). */
 export const isTouchPhone = () =>
   typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches && Math.min(window.screen.width, window.screen.height) <= 600;
@@ -18,7 +25,7 @@ export const isFullscreen = () => typeof document !== "undefined" && !!document.
 
 /** From a tap: full screen, then turned sideways. True when it went full screen. */
 export async function playFullscreen(): Promise<boolean> {
-  if (!isTouchPhone() || !canFullscreen()) return false;
+  if (!FULLSCREEN_ON || !isTouchPhone() || !canFullscreen()) return false;
   try {
     if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: "hide" });
   } catch {
@@ -54,5 +61,5 @@ const onFullscreenChange = (fn: () => void) => {
 /** Whether the page is full screen now, kept up to date. */
 export const useFullscreen = () => useSyncExternalStore(onFullscreenChange, isFullscreen, () => false);
 /** Whether this is a phone that can go full screen (an Android phone; not an iPhone), for showing the switch. */
-export const useCanFullscreen = () => useSyncExternalStore(noChange, () => isTouchPhone() && canFullscreen(), () => false);
+export const useCanFullscreen = () => useSyncExternalStore(noChange, () => FULLSCREEN_ON && isTouchPhone() && canFullscreen(), () => false);
 const noChange = () => () => {};

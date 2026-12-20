@@ -76,7 +76,7 @@ export function reminderMail(r: Due, site: string, now = new Date()): Mail {
     `${r.title} ${when}${r.kind === "eve" ? ` (Lagos time), ${lagosDay(start)}` : ""}.`,
     ask,
     race,
-    "It's free to play: no entry fee, nothing to pay to win. You play on your phone or computer; you never go anywhere in person.",
+    "100% free: no entry fee",
   ];
   const text = [`Hi ${r.username},`, ...lines, `${button}: ${lobby}`, `How to play: ${guide}`, `Stop hunt reminders: ${stop}`].join("\n\n");
   const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1b1206">
@@ -87,7 +87,7 @@ ${r.kind === "eve" ? `<p><b>${esc(lagosDay(start))}, ${esc(time)}</b> (Lagos tim
 <p>${r.joined ? "<b>You're in.</b> " + esc(ask.replace("You're in. ", "")) : esc(ask).replace("&quot;Join the hunt, free&quot;", "<b>Join the hunt, free</b>")}</p>
 <p>${esc(race)}</p>
 <p><a href="${lobby}" style="display:inline-block;background:#f4b41a;color:#1b1206;font-weight:bold;text-decoration:none;padding:14px 28px;border-radius:14px;font-size:17px">${button}</a></p>
-<p style="color:#1e7a4a"><b>100% free:</b> no entry fee, nothing to pay to win. You play on your phone or computer; you never go anywhere in person.</p>
+<p style="color:#1e7a4a"><b>100% free:</b> no entry fee</p>
 <p><a href="${guide}" style="color:#b8860b">How to play, in six pictures</a></p>
 <p style="color:#8a7a5e;font-size:12px;margin-top:28px">You're getting this because you have a Loota account. <a href="${stop}" style="color:#8a7a5e">Stop hunt reminders</a></p>
 </div>`;

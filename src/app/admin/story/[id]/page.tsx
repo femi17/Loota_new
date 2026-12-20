@@ -57,9 +57,10 @@ async function Story({ params }: { params: PageProps<"/admin/story/[id]">["param
           <p>{tick(v.codes)} Codes decode exactly</p>
           <p>{tick(v.answersOnMap)} Every answer is on the map</p>
           <p>{tick(v.noLeaks)} No key place named in the story</p>
-          <p>{maybe(v.aiFailsWithout)} An AI with the story alone can&apos;t find the places{v.aiFailsWithout === null ? " (optional blind test, not run yet: Claude can run it here, no paid API needed)" : ""}</p>
-          <p>{maybe(v.aiSolvesWith)} An AI with the story and the live pieces can (it&apos;s fair){v.aiSolvesWith === null ? " (optional, not run yet)" : ""}</p>
-          <p className="mt-2 text-xs text-muted">Cost: {costOf(work).join("; ") || "nothing: written in Claude Code, no paid API"}</p>
+          {/* The AI attack and its cost: only for an older story the paid writer made (stories are written in Claude Code now) */}
+          {v.aiFailsWithout !== null && <p>{maybe(v.aiFailsWithout)} An AI with the story alone can&apos;t find the places</p>}
+          {v.aiSolvesWith !== null && <p>{maybe(v.aiSolvesWith)} An AI with the story and the live pieces can (it&apos;s fair)</p>}
+          {costOf(work).length > 0 && <p className="mt-2 text-xs text-muted">Cost: {costOf(work).join("; ")}</p>}
         </section>
       )}
 

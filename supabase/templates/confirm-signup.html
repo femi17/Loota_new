@@ -1,0 +1,16 @@
+<!-- Supabase Auth → Emails → Templates → "Confirm sign up". Subject: Confirm your email to start hunting -->
+<div style="background:#f6efe1;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;color:#1b1206">
+  <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:20px;padding:28px 24px;border:1px solid #ecdcb8">
+    <img src="https://www.playloota.com/brand/loota-dark.png" width="88" height="80" alt="Loota" style="display:block;margin:0 0 12px" />
+    <h1 style="margin:0 0 12px;font-size:26px;line-height:1.2;color:#b8860b">One tap and you're in</h1>
+    <p style="margin:0 0 16px;font-size:16px;line-height:1.5">Confirm your email to finish signing up for Loota, the treasure hunt on a real map.</p>
+    <p style="margin:0 0 24px">
+      <a href="https://www.playloota.com/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/onboarding" style="display:inline-block;background:#f4b41a;color:#1b1206;font-weight:bold;font-size:17px;text-decoration:none;padding:15px 30px;border-radius:14px">Confirm my email</a>
+    </p>
+    <p style="margin:0 0 8px;font-size:15px;line-height:1.5">Next: pick your hunter, choose where you start, and join the hunt.</p>
+    <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#1e7a4a"><b>100% free:</b> no entry fee, nothing to pay to win. You play on your phone or computer; you never go anywhere in person.</p>
+    <p style="margin:0 0 4px;font-size:13px;color:#8a7a5e">Button not working? Copy this link into your browser:</p>
+    <p style="margin:0 0 20px;font-size:12px;word-break:break-all"><a href="https://www.playloota.com/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/onboarding" style="color:#b8860b">https://www.playloota.com/auth/confirm?token_hash={{ .TokenHash }}&amp;type=email&amp;next=/onboarding</a></p>
+    <p style="margin:0;font-size:12px;color:#8a7a5e;border-top:1px solid #f0e4c8;padding-top:14px">Didn't sign up for Loota? You can ignore this email; no account is made without this step.</p>
+  </div>
+</div>

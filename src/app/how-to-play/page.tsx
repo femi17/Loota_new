@@ -110,7 +110,7 @@ export default function HowToPlayPage() {
         <section>
           <h2>Supply drops</h2>
           <ul>
-            <li>At random times during a live hunt, a <b>supply drop</b> falls somewhere in the hunt&apos;s area, far from everyone. Everyone sees where it lands and which orb is inside: a column of light on the map. Every major orb (the Wonders and the Lockdown Orb) comes only from drops, so everyone has the same chance at them.</li>
+            <li>During a live hunt, a <b>supply drop</b> falls somewhere in the hunt&apos;s area, far from everyone: each time the leader opens a new chapter, and at random times in between. Everyone sees where it lands and which orb is inside: a column of light on the map. Every major orb (the Wonders, the Lockdown Orb, the Rain Charm and the Tracker) comes only from drops, so everyone has the same chance at them.</li>
             <li>Get within 55 m and open it: <b>3 puzzles in a row</b>. The first hunter to solve all 3 takes the orb, theirs to use until the hunt ends. Run out of time and you&apos;re thrown about 2 km away (the puzzles you solved still count).</li>
             <li>Others racing for it? Challenge one to a <b>duel</b> at the drop. The loser&apos;s drop puzzles are wiped and they&apos;re thrown 2 km away.</li>
           </ul>

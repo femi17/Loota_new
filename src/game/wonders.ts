@@ -119,12 +119,16 @@ const LOCKDOWN_ORB: WonderInfo = {
   boast: "an orb that shuts every rival out of your key area",
 };
 
+/** Since 20 Dec 2026 these relics also fall only from supply drops (owner: "part of the major orb"). */
+const RAIN_CHARM: WonderInfo = { name: "the Rain Charm", icon: RELIC_ICON.rain_charm, effect: `${RELICS.rain_charm.effect} Two uses.`, boast: "a charm that drowns the roads around you" };
+const TRACKER: WonderInfo = { name: "the Tracker", icon: RELIC_ICON.tracker, effect: RELICS.tracker.effect, boast: "a tracker that finds every key holder" };
+
 /** The Djinn's Wager treasure since 20 Dec 2026 (owner: "just minor in the free roam"): coins and relics that help only you. */
 export const DJINN_CHEST: WonderInfo = { name: "the Djinn's Chest", icon: "🧰", effect: "Coins and relics that help only you.", boast: "a chest of gold and relics" };
 
 export const wonderOf = (id: string): WonderInfo =>
   WONDERS[id as WonderId] ??
-  (id === "lockdown_orb" ? LOCKDOWN_ORB : id === "djinn_chest" ? DJINN_CHEST : { name: "a Wonder", icon: "✨", effect: "", boast: "a Wonder beyond price" });
+  (id === "lockdown_orb" ? LOCKDOWN_ORB : id === "rain_charm" ? RAIN_CHARM : id === "tracker" ? TRACKER : id === "djinn_chest" ? DJINN_CHEST : { name: "a Wonder", icon: "✨", effect: "", boast: "a Wonder beyond price" });
 
 /** What a Djinn's Chest holds (djinn_chest() in the database). */
 export type DjinnPrize = { coins: number; relics: string[] };

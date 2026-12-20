@@ -144,7 +144,7 @@ export type AnswerResult =
   /** A puzzle answered wrong, with lives left. */
   | { ok: true; result: "wrong"; lives: number; rightOf?: { right: number; of: number } | null }
   | { ok: true; result: "key"; keysHeld: number; keys: number; riddle: string; bonuses?: Bonus[] }
-  | { ok: true; result: "finished"; keysHeld: number; keys: number; place: number; winner: boolean; bonuses?: Bonus[] }
+  | { ok: true; result: "finished"; keysHeld: number; keys: number; place: number | null; winner: boolean; eligible?: boolean; bonuses?: Bonus[] }
   | { ok: false; reason: "no_trial" };
 
 /** A bonus for a key: first to it (+100), in golden minutes (+50), a showdown won (+50, against `rival`). */

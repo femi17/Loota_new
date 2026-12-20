@@ -327,6 +327,7 @@ export function QuarterScene({
   const [digLeft, setDigLeft] = useState(0);
   const [heard, setHeard] = useState(0); // bumped to ask the detector again (one just bought)
   const openRoomRef = useRef<(n: number) => Promise<void>>(async () => {});
+  const thrownOutRef = useRef<(r: { lng?: number; lat?: number; saved?: boolean }) => void>(() => {});
   // The action button: what's at hand now (a box, a thing, a locked door), done by a tap or Enter / E / Space
   type Action = { kind: "box"; n: number; label: string } | { kind: "thing"; id: string; label: string } | { kind: "door"; i: number; label: string };
   const [action, setAction] = useState<Action | null>(null);
@@ -1224,6 +1225,29 @@ export function QuarterScene({
     };
   });
 
+  /**
+   * Out of time at a box (owner, 20 Dec 2026: "throw them away 2km, no waiting"): the server throws the hunter about
+   * 2 km from the key; the place closes and the penalty card says so. Spared by a Djinn's Coin, they stay.
+   */
+  function thrownOut(r: { lng?: number; lat?: number; saved?: boolean }) {
+    setRoomPuzzle(null);
+    if (r.saved) return setSay("🪙 Your Djinn's Coin glowed: out of time, but you stand your ground. Open the box again for a new puzzle.");
+    if (typeof r.lng !== "number" || typeof r.lat !== "number") return setSay("⏳ Too slow: the lock held.");
+    onPenalty({
+      code: "thrown",
+      tier: "deep",
+      title: "Too slow!",
+      body: "The lock held, and the street threw you out. You land about 2 km from the key. Travel back: a new puzzle waits at the box.",
+      scene: "thrown",
+      effect: "thrown",
+      amount: 0,
+      until: null,
+      balance: null,
+      energy: null,
+      moveTo: { lng: r.lng, lat: r.lat },
+    });
+  }
+
   /** A room of the treasure building, its door walked up to: its puzzle opens (or, opened already, what it held). */
   const opening = useRef(false);
   async function openRoom(n: number) {
@@ -1238,7 +1262,8 @@ export function QuarterScene({
     setSay(`🔓 Opening ${boxName(n).replace(/^The /, "the ")}…`); // at once, so a slow answer doesn't look like nothing
     try {
       const res = await fetch(djinn ? "/api/djinn/room" : "/api/house/room", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(djinn ? { room: n } : { hunt: huntId, room: n }) });
-      const r = (await res.json().catch(() => null)) as { ok?: boolean; reason?: string; kind?: string; puzzle?: unknown; open?: boolean; seconds?: number; secondsLeft?: number } | null;
+      const r = (await res.json().catch(() => null)) as { ok?: boolean; reason?: string; kind?: string; puzzle?: unknown; open?: boolean; seconds?: number; secondsLeft?: number; lng?: number; lat?: number; saved?: boolean } | null;
+      if (r?.reason === "thrown") return thrownOut(r);
       if (r?.reason === "jammed") return setSay(`⏳ ${boxName(n)}'s lock is jammed: try again in ${Math.max(1, Math.ceil(r.seconds ?? 30))} s.`);
       if (r?.reason === "not_inside") return setSay("Go back into the place with the vault first.");
       if (!r?.ok || !r.kind) return setSay(REFUSED[r?.reason ?? ""] ?? "The door won't budge right now.");
@@ -1266,6 +1291,7 @@ export function QuarterScene({
   });
 
   useEffect(() => {
+    thrownOutRef.current = thrownOut;
     openRoomRef.current = openRoom;
     // For the browser tests (development only): answer the open room's puzzle as its board would.
     if (process.env.NODE_ENV !== "production") (window as unknown as { __lootaRoomSolve?: (a: unknown) => void }).__lootaRoomSolve = (ans) => void solveRoom(ans);
@@ -1282,6 +1308,10 @@ export function QuarterScene({
     try {
       const res = await fetch(djinn ? "/api/djinn/room/solve" : "/api/house/room/solve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(djinn ? { room: rp.n, answer } : { hunt: huntId, room: rp.n, answer }) });
       const r = (await res.json().catch(() => null)) as Opened | null;
+      if (r?.reason === "thrown") {
+        tellShow("result", { n: rp.n, late: true });
+        return thrownOut(r as { lng?: number; lat?: number; saved?: boolean });
+      }
       if (r?.reason === "late") {
         tellShow("result", { n: rp.n, late: true });
         setRoomPuzzle(null);
@@ -1340,7 +1370,8 @@ export function QuarterScene({
     }
   }
 
-  // A room's time (its own, by kind and level: owner, 8 Nov 2026): out of time, the lock jams for 30 s.
+  // A room's time (its own, by kind and level: owner, 8 Nov 2026). Out of time in a hunt: thrown about 2 km away (asked of
+  // the server once its 3 s of grace for the network have passed); in the Djinn's world the lock jams for 30 s.
   useEffect(() => {
     if (!roomPuzzle) return;
     const n = roomPuzzle.n;
@@ -1351,10 +1382,18 @@ export function QuarterScene({
       window.clearInterval(t);
       tellShow("result", { n, late: true });
       setRoomPuzzle((p) => (p?.n === n ? null : p));
-      setSay(`⏳ Too slow: ${boxNameOf(n, isDjinn)}'s lock jams for 30 s. Then it has a new puzzle.`);
+      if (isDjinn) return setSay(`⏳ Too slow: ${boxNameOf(n, isDjinn)}'s lock jams for 30 s. Then it has a new puzzle.`);
+      setSay("⏳ Time's up! The lock holds…");
+      const ask = async (again: boolean) => {
+        const res = await fetch("/api/house/room", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hunt: huntId, room: n }) }).catch(() => null);
+        const r = (await res?.json().catch(() => null)) as { ok?: boolean; reason?: string; lng?: number; lat?: number; saved?: boolean } | null;
+        if (r?.reason === "thrown") return thrownOutRef.current(r);
+        if (again) window.setTimeout(() => void ask(false), 3000); // the server still counted it in time: once more
+      };
+      window.setTimeout(() => void ask(true), 4000);
     }, 250);
     return () => window.clearInterval(t);
-  }, [roomPuzzle, isDjinn]);
+  }, [roomPuzzle, isDjinn, huntId]);
 
   // The detector: once at each place, how hot it is (only with one; the server never says which is right). It reads
   // the place stood in, or from the street the one whose way in is close.

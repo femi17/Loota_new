@@ -5,7 +5,7 @@ import { checkPuzzle, rightCount, type AnyPuzzle, type PuzzleKind } from "@/game
 /**
  * POST /api/house/room/solve { hunt, room, answer }: the hunter's answer to a room's puzzle, checked here by the
  * puzzle's rules. Right: the room opens and what's in it happens (house_room_open: coins, the next chapter, the key,
- * a decoy or a trap). Wrong: try again.
+ * a decoy or a trap). Wrong: try again while the clock runs. Too late: thrown about 2 km away.
  */
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -20,7 +20,11 @@ export async function POST(request: Request) {
   const { data: got } = await admin.rpc("house_room_get", { p_user: uid, p_hunt: body.hunt, p_room: room });
   const p = got as { ok: boolean; reason?: string; kind?: string; puzzle?: unknown; solution?: unknown; open?: boolean; late?: boolean } | null;
   if (!p?.ok) return Response.json({ ok: false, reason: p?.reason ?? "no_puzzle" });
-  if (p.late) return Response.json({ ok: false, reason: "late" }); // past its time: the lock has jammed
+  if (p.late) {
+    // Past its time: thrown about 2 km away (owner, 20 Dec 2026), once for this try (house_room_try records it)
+    const { data: thrown } = await admin.rpc("house_room_try", { p_user: uid, p_hunt: body.hunt, p_room: room });
+    return Response.json({ ...((thrown as object | null) ?? { ok: false }), late: true });
+  }
   if (!p.open && !(body.answer != null && checkPuzzle(p.kind as PuzzleKind, p.puzzle as AnyPuzzle, body.answer, p.solution))) {
     // How many are right, for a puzzle of questions ("3 of 4 are right")
     return Response.json({ ok: true, right: false, rightOf: rightCount(p.kind as PuzzleKind, body.answer, p.solution) });

@@ -66,6 +66,8 @@ function clockNow(c: (RiddleClock & { skew: number; at: number }) | null, now: n
 }
 
 const FEED_MS = 6000;
+/** A finish with no place: staff, their families and test accounts play but aren't in the prize race (the rules). */
+const NOT_IN_RACE = "Your account isn't in the prize race, so you finish without a place.";
 const far = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`);
 
 /** A line of hunt news. */
@@ -156,7 +158,7 @@ export function HuntPanel({
   }, [finishedHere, huntId]);
   const prizeLine =
     mailed?.status === "sent"
-      ? `We've emailed your prize code to ${mailed.to}. Reply to that email to claim your prize.`
+      ? `We've emailed your prize code to ${mailed.to}. To claim: share your hunt card on your socials, then reply to that email with the link to your post. Once we've checked it, your win is confirmed.`
       : "The Loota team will email you about your prize.";
   // The story (owner, 24 Oct 2026: the Masquerade): a beat at the start, after each key, at a relay, at the finish.
   const [story, setStory] = useState<{ lines: StoryLine[]; mood: "sly" | "cross" | "beaten" } | null>(null);
@@ -529,10 +531,10 @@ export function HuntPanel({
       setTip(null);
       window.dispatchEvent(new Event("loota:key-earned"));
     } else {
-      const won = { kind: "finished" as const, place: r.place, winner: r.winner, bonuses: r.bonuses ?? [] };
+      const won = { kind: "finished" as const, place: r.place ?? 0, winner: r.winner, bonuses: r.bonuses ?? [] };
       const finish = () => {
         setEnding(won);
-        setAllKeys({ title: r.winner ? "You won! All the keys!" : "All the keys!", line: `You finished ${ordinal(r.place)}` });
+        setAllKeys({ title: r.winner ? "You won! All the keys!" : "All the keys!", line: r.place ? `You finished ${ordinal(r.place)}` : NOT_IN_RACE });
       };
       if (scene) window.setTimeout(finish, 1700);
       else finish();
@@ -613,7 +615,7 @@ export function HuntPanel({
                   : state.phase === "ended" && !done
                   ? `${state.title} · ended`
                   : done
-                    ? `Finished ${ordinal(state.place ?? 0)}`
+                    ? (state.place ? `Finished ${ordinal(state.place)}` : "All keys found")
                     : `Key ${next} of ${state.keys}${state.trail ? " · the trail" : ""}`}
             </span>
             <span className="ml-auto text-muted" aria-hidden="true">{open ? "▴" : "▾"}</span>
@@ -799,7 +801,7 @@ export function HuntPanel({
             )}
             {done && (
               <p>
-                You collected every key and finished {ordinal(state.place ?? 0)}.
+                You collected every key{state.place ? ` and finished ${ordinal(state.place)}` : ""}.{state.place ? "" : ` ${NOT_IN_RACE}`}
                 {state.place != null && state.place <= state.winners ? ` You're a winner! ${prizeLine}` : ""}
               </p>
             )}
@@ -920,7 +922,13 @@ export function HuntPanel({
                   {ending.winner ? "You won!" : "Hunt complete!"}
                 </h2>
                 <p>
-                  You collected every key and finished <b>{ordinal(ending.place)}</b>.
+                  {ending.place ? (
+                    <>
+                      You collected every key and finished <b>{ordinal(ending.place)}</b>.
+                    </>
+                  ) : (
+                    `You collected every key. ${NOT_IN_RACE}`
+                  )}
                 </p>
                 {ending.winner && <p className="text-muted" data-prize-line>{prizeLine}</p>}
                 {storyHunt && (

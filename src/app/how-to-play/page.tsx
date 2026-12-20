@@ -27,7 +27,7 @@ export default function HowToPlayPage() {
     <LegalPage
       path="/how-to-play"
       title="How to play"
-      updated="19 December 2026"
+      updated="20 December 2026"
       intro={<p>Six steps. You play on your phone or computer: you never go anywhere in person.</p>}
     >
       <HowToPlaySteps />
@@ -93,7 +93,7 @@ export default function HowToPlayPage() {
           <h2>5. Open the chest</h2>
           <ul>
             <li>Each lock is a quick puzzle against the clock: a word ladder, flags, logos, a grammar fix, countries by a letter, and more.</li>
-            <li>Run out of time and the lock jams for 30 seconds, then gives you a new puzzle.</li>
+            <li>A wrong answer lets you try again while the clock runs. <b>Run out of time and you are thrown about 2 km away</b>: travel back, and a new puzzle waits.</li>
             <li>Open it and the key is yours. On to the next page of the scroll.</li>
           </ul>
         </section>
@@ -103,7 +103,7 @@ export default function HowToPlayPage() {
           <ul>
             <li>The first hunters to collect <b>every</b> key win, in the order our server records them. The hunt&apos;s card shows the prize and how many winners there are.</li>
             <li>Hunts run in set hours, Lagos time. Outside them the hunt rests and your progress waits for you.</li>
-            <li>Winners get an email with a prize code to claim with. The <Link href="/rules" className="text-gold">hunt rules</Link> explain who can win, fair play and how prizes are paid.</li>
+            <li>Winners get an email with a prize code. To claim, share your hunt card on your socials and reply with the link. The <Link href="/rules" className="text-gold">hunt rules</Link> explain who can win, fair play and how prizes are paid.</li>
           </ul>
         </section>
 

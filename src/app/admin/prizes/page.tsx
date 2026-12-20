@@ -149,6 +149,12 @@ async function Prizes({ searchParams }: { searchParams: Search }) {
                 Finished {lagos(w.finishedAt)} · {w.emailedAt ? `code emailed to ${maskEmail(w.emailTo ?? "")} ${lagos(w.emailedAt)}` : "no email sent yet"} ·{" "}
                 {w.paidAt ? `paid ${lagos(w.paidAt)}${w.paidNote ? ` (${w.paidNote})` : ""}` : "not paid"}
               </p>
+              {!w.paidAt && (
+                <p className="text-xs text-muted">
+                  Before paying: their reply has the code, and a link or screenshot of their{" "}
+                  <a className="underline" href={`/card/${w.hunt}/${encodeURIComponent(w.name)}`} target="_blank" rel="noreferrer">hunt card</a> shared publicly.
+                </p>
+              )}
               <FairPlay fair={fair.get(`${w.hunt}:${w.user}`)} />
             </div>
             {!w.paidAt && (

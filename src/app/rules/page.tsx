@@ -13,6 +13,7 @@ const AT_A_GLANCE = [
   { icon: "🚫", text: "No bots, cheats or bug abuse" },
   { icon: "🪪", text: "13+ to play, 18+ to claim a prize" },
   { icon: "📧", text: "Winners get a prize code by email" },
+  { icon: "📣", text: "Share your hunt card to claim" },
   { icon: "⏳", text: "Claim within 7 days" },
   { icon: "🏦", text: "Paid to your own bank account" },
   { icon: "🔒", text: "We never ask for a fee or your password" },
@@ -23,7 +24,7 @@ export default function RulesPage() {
     <LegalPage
       path="/rules"
       title="Hunt rules"
-      updated="19 December 2026"
+      updated="20 December 2026"
       intro={
         <p>
           One set of rules for <b>every</b> Loota hunt with a prize: each hunt&apos;s own details (prize, winners, keys, area and
@@ -51,7 +52,7 @@ export default function RulesPage() {
         <ul>
           <li>Anyone 13 or over can play. You must be 18 or over to claim a prize.</li>
           <li>One account per person. Prizes go to the real person who owns the winning account, and to nobody else.</li>
-          <li>People who run Loota, and their close families, can play but can&apos;t win prizes.</li>
+          <li>People who run Loota, and their close families, can play but can&apos;t win prizes. Their finishes don&apos;t take a place, so the next real hunter moves up.</li>
         </ul>
       </section>
 
@@ -89,8 +90,8 @@ export default function RulesPage() {
         <h2>6. Claiming a prize</h2>
         <ul>
           <li>When you collect every key, we email the address on your account. A winner&apos;s email holds a one-time prize code.</li>
-          <li>To claim, reply to that email within 7 days with your code, your full name, and a bank account in your own name. Keep the code private: anyone who has it could try to claim your prize.</li>
-          <li>We check your code against our records and may ask for a photo ID showing the same name as the bank account.</li>
+          <li>To claim, first share your hunt card (the link is in the email) publicly on your socials: Facebook, Instagram, X, TikTok or your WhatsApp status. Then reply to that email within 7 days with your code, your full name, a bank account in your own name, and the link to your post or a screenshot of it. Keep the code private: anyone who has it could try to claim your prize.</li>
+          <li>We check your code against our records and look at your post. Your win is confirmed only once both are checked. We may also ask for a photo ID showing the same name as the bank account.</li>
           <li>Cash prizes are paid by bank transfer in naira, normally within 3 working days of your claim being checked. Winners outside Nigeria are paid by a method we agree with them.</li>
           <li>Prizes can&apos;t be swapped or passed to someone else. Any tax on a prize is the winner&apos;s responsibility.</li>
           <li>Loota will never ask for your password, your card details or a fee to release a prize. Any message that does isn&apos;t from us.</li>

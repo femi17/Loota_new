@@ -9,7 +9,7 @@ export type Penalty = {
   title: string;
   body: string;
   scene: string;
-  effect: "wait" | "coins" | "energy" | "back";
+  effect: "wait" | "coins" | "energy" | "back" | "thrown";
   amount: number;
   until: string | null;
 };
@@ -18,6 +18,7 @@ function cost(p: Penalty) {
   if (p.effect === "wait") return p.tier === "deep" ? `⏳ No new answer for ${Math.round(p.amount / 60)} min` : `⏳ ${p.amount} s before you can go back in`;
   if (p.effect === "coins") return p.amount > 0 ? `🪙 −${p.amount} coins` : "🪙 Your pockets were empty: nothing to lose";
   if (p.effect === "energy") return `⚡ −${p.amount} energy`;
+  if (p.effect === "thrown") return "📍 Thrown about 2 km from the key";
   return "↩️ Back where you set off for this key";
 }
 
@@ -37,9 +38,9 @@ export function PenaltyCard({ penalty, onClose }: { penalty: Penalty; onClose: (
     >
       <div className="loota-shake flex w-full max-w-sm flex-col items-center gap-4 rounded-3xl bg-ink/90 p-6 text-center ring-1 ring-danger/60">
         <p className="text-6xl" aria-hidden="true">
-          {SCENE[penalty.scene] ?? "💀"}
+          {penalty.effect === "thrown" ? "🌪️" : (SCENE[penalty.scene] ?? "💀")}
         </p>
-        <p className={`text-xs font-extrabold uppercase tracking-[0.25em] ${deep ? "text-danger-text" : "text-gold"}`}>{deep ? "Wrong place" : "Wrong spot"}</p>
+        <p className={`text-xs font-extrabold uppercase tracking-[0.25em] ${deep ? "text-danger-text" : "text-gold"}`}>{penalty.effect === "thrown" ? "Out of time" : deep ? "Wrong place" : "Wrong spot"}</p>
         <h2 className="font-display text-2xl font-extrabold">{penalty.title}</h2>
         <p className="text-sm leading-relaxed text-paper/90">{penalty.body}</p>
         <p className="rounded-xl bg-danger/15 px-3 py-2 text-sm font-bold text-danger-text ring-1 ring-danger/50">{cost(penalty)}</p>

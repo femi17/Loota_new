@@ -262,7 +262,7 @@ const STEPS: { title: string; line: string; scene: ReactNode; alt: string }[] = 
   { title: "Read the riddle", line: "Each riddle hides one real place.", scene: <RiddleScene />, alt: "A scroll with a riddle pointing to one place on the map" },
   { title: "Travel there", line: "Walk, ride, take a bus or fly, on the real map.", scene: <TravelScene />, alt: "A hunter on a map with a route to a red pin; walk, bike, okada, taxi, bus and plane; energy and coins" },
   { title: "Find the spot", line: "Search the right house or dig. Dodge the traps.", scene: <SpotScene />, alt: "A small street: a trap house, an empty house, the right house glowing, and a dig spot where the detector beeps" },
-  { title: "Open the chest", line: "Beat the puzzle before the clock runs out.", scene: <ChestScene />, alt: "A glowing chest beside a puzzle grid and a timer" },
+  { title: "Open the chest", line: "Beat the puzzle in time, or be thrown 2 km away.", scene: <ChestScene />, alt: "A glowing chest beside a puzzle grid and a timer" },
   { title: "Get every key, win", line: "The first to collect every key wins the prize.", scene: <WinScene />, alt: "A trophy above a row of collected keys, the winner cheering" },
 ];
 

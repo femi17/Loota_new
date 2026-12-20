@@ -7,8 +7,8 @@ import { rememberPuzzle, seenInBoxes } from "@/lib/seen-puzzles";
 /**
  * POST /api/house/room { hunt, room }: the signed-in hunter's puzzle for a room of the treasure building (they must be
  * at the key's place, inside the building they found). Made the first time and kept with its answer in the database;
- * the answer is never sent. 60 seconds to solve it (owner, 3 Nov 2026); out of time, the lock jams for 30 s, then a
- * new puzzle. A room already opened says what it held.
+ * the answer is never sent. Its own time to solve it (owner, 8 Nov 2026); out of time, the hunter is thrown about 2 km
+ * away (owner, 20 Dec 2026) and a new puzzle waits when they come back. A room already opened says what it held.
  */
 export async function POST(request: Request) {
   const supabase = await createClient();

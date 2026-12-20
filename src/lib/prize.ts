@@ -47,15 +47,19 @@ async function sendEmail(to: string, subject: string, html: string, text: string
   return Boolean(res?.ok);
 }
 
-function finishEmail(o: { name: string; hunt: string; prize: string; place: number; winners: number; code: string | null; site: string }) {
+function finishEmail(o: { name: string; hunt: string; huntId: string; prize: string; place: number; winners: number; code: string | null; site: string }) {
   const rules = `${o.site}/rules`;
+  const card = `${o.site}/card/${o.huntId}/${encodeURIComponent(o.name)}`;
   if (o.code) {
     const subject = `You won! Your Loota prize code for ${o.hunt}`;
     const text = [
       `Well done, ${o.name}!`,
       `You collected every key in ${o.hunt} and finished ${ordinal(o.place)}. You've won: ${o.prize}.`,
       `Your prize code: ${o.code}`,
-      `To claim it, reply to this email with the code, your full name and a bank account in your own name. We check the code against our records before paying. Keep it private: anyone with it could try to claim your prize.`,
+      `To claim it:`,
+      `1. Share your hunt card publicly on your socials (Facebook, Instagram, X, TikTok or WhatsApp status): ${card}`,
+      `2. Reply to this email with the code, your full name, a bank account in your own name, and the link to your post (or a screenshot of it).`,
+      `Once we've checked your code and seen your post, your win is confirmed and we pay. Keep the code private: anyone with it could try to claim your prize.`,
       `The prize rules: ${rules}`,
     ].join("\n\n");
     const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1b1206">
@@ -63,7 +67,12 @@ function finishEmail(o: { name: string; hunt: string; prize: string; place: numb
 <p>You collected every key in <b>${esc(o.hunt)}</b> and finished <b>${ordinal(o.place)}</b>. You've won: <b>${esc(o.prize)}</b>.</p>
 <p>Your prize code:</p>
 <p style="font-size:28px;font-weight:bold;letter-spacing:3px;background:#fff4d6;border:2px solid #f4b41a;border-radius:12px;padding:14px;text-align:center">${o.code}</p>
-<p>To claim it, <b>reply to this email</b> with the code, your full name and a bank account in your own name. We check the code against our records before paying.</p>
+<p><b>To claim it:</b></p>
+<ol style="padding-left:20px">
+<li><b>Share your hunt card</b> publicly on your socials (Facebook, Instagram, X, TikTok or WhatsApp status): <a href="${card}">${esc(card)}</a></li>
+<li><b>Reply to this email</b> with the code, your full name, a bank account in your own name, and the link to your post (or a screenshot of it).</li>
+</ol>
+<p>Once we've checked your code and seen your post, your win is confirmed and we pay.</p>
 <p style="color:#6b5a3e">Keep it private: anyone with it could try to claim your prize. <a href="${rules}">The prize rules</a></p>
 </div>`;
     return { subject, text, html };
@@ -120,7 +129,7 @@ export async function sendFinishEmail(huntId: string, userId: string, site: stri
     return { status: "failed", winner };
   }
   const code = winner ? newPrizeCode() : null;
-  const mail = finishEmail({ name: profile?.username ?? "hunter", hunt: hunt.title, prize: hunt.prize, place: me.place, winners: hunt.winners, code, site });
+  const mail = finishEmail({ name: profile?.username ?? "hunter", hunt: hunt.title, huntId, prize: hunt.prize, place: me.place, winners: hunt.winners, code, site });
   const ok = await sendEmail(email, mail.subject, mail.html, mail.text);
   await db
     .from("prize_claims")

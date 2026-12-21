@@ -10418,7 +10418,7 @@ export function GameMap({
   const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-map">
+    <div className="loota-shell bg-map">
       {/* MapLibre sets its container to position: relative, so it gets its own full-size box. */}
       <div className="absolute inset-0">
         <div ref={container} className="h-full w-full" />
@@ -11451,7 +11451,10 @@ export function GameMap({
           phoneRow
             ? "bottom-[120px] left-3 right-3 sm:bottom-[100px]" // in the street's place (the bottom row is full)
             : `bottom-9 left-3 ${hud.ride || hud.care || !hud.drive.has ? "right-3" : canSprint(hud.mode) ? "right-[176px]" : "right-[96px]"}` // clear of STOP (and SPRINT)
-        } rounded-2xl bg-ink px-4 py-3 text-sm max-sm:px-3 max-sm:py-2 max-sm:text-xs [@media(max-height:500px)]:text-xs sm:left-1/2 sm:right-auto sm:w-[min(520px,calc(100%-24px))] sm:-translate-x-1/2 sm:text-center [@media(max-height:500px)]:bottom-3! [@media(max-height:500px)]:w-[min(460px,calc(100%-380px))]! [@media(max-height:500px)]:py-2! ${
+        } rounded-2xl bg-ink px-4 py-3 text-sm max-sm:px-3 max-sm:py-2 max-sm:text-xs [@media(max-height:500px)]:text-xs sm:left-1/2 sm:right-auto sm:w-[min(520px,calc(100%-24px))] sm:-translate-x-1/2 sm:text-center [@media(max-height:500px)]:bottom-3! [@media(max-height:500px)]:left-[72px]! [@media(max-height:500px)]:w-auto! [@media(max-height:500px)]:translate-x-0! ${
+          // sideways on a phone: between the compass and STOP / SPRINT, never over them (owner, 21 Dec 2026: "the stop button is partially cut off")
+          hud.ride || hud.care || !hud.drive.has ? "[@media(max-height:500px)]:right-[72px]!" : canSprint(hud.mode) ? "[@media(max-height:500px)]:right-[240px]!" : "[@media(max-height:500px)]:right-[156px]!"
+        } [@media(max-height:500px)]:py-2! ${
           hud.alert ? "ring-2 ring-gold" : ""
         } ${hinting && !inside ? "" : "invisible"}`}
         style={{ marginBottom: "env(safe-area-inset-bottom)" }}

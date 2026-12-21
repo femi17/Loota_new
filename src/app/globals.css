@@ -374,3 +374,12 @@ body {
 .loota-drawer { animation: loota-drawer-in 0.2s ease-out; }
 @keyframes loota-drawer-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 @media (prefers-reduced-motion: reduce) { .loota-drawer { animation: none; } }
+
+/* The game is the screen, exactly (owner, 21 Dec 2026: "The screen now scrolls vertically on fullscreen… the stop button
+   is partially cut off, everything should be in view on fullscreen landscape"). Pinned to the screen's edges, not sized
+   by 100dvh (which Android can leave at the upright height after turning sideways in full screen), clipped so nothing
+   (a focused answer box, the keyboard) can scroll it, and the page under it can't scroll at all. */
+.loota-shell { position: fixed; inset: 0; overflow: hidden; }
+@supports (overflow: clip) { .loota-shell { overflow: clip; } }
+html:has(.loota-shell),
+html:has(.loota-shell) body { height: 100%; overflow: hidden; overscroll-behavior: none; }

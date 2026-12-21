@@ -67,7 +67,7 @@ try {
   let text = (await card()) ?? "";
   check("the riddle with \"Where is it?\" and the clock", /A square named after the first Prime Minister/.test(text) && /Where is it\? Name the place/.test(text) && /⏱ \d+s/.test(text), text);
   check("…none of the old lines (No typing, Key Trial:, Prize:)", !/No typing|Key Trial:|Prize:/.test(text));
-  check("…🏆 at the top", await page.evaluate(() => !!document.querySelector('section[aria-label="Hunt"] button[aria-label="Leaderboard"]')));
+  check("…no 🏆 on the card (it's the side icon, with your place)", await page.evaluate(() => !document.querySelector('section[aria-label="Hunt"] button[aria-label="Leaderboard"]') && !!document.querySelector('[data-tool="leaderboard"]')));
   check("no landmarks button", !(await page.evaluate(() => !!document.querySelector('[data-tool="landmarks"]'))));
   const top = await page.evaluate(() => ({
     clock: document.querySelector('[role="timer"]')?.getAttribute("aria-label") ?? null,
@@ -124,7 +124,7 @@ try {
   text = (await card()) ?? "";
   // Only the hunters and their keys (owner, 25 Oct 2026).
   const rows = await page.evaluate(() => [...document.querySelectorAll('[aria-label="The leaderboard"] li')].map((li) => li.innerText.split("\n").join(" | ")));
-  check("🏆 on the right opens the leaderboard: hunters and their keys only", rows.length === 1 && /^Clock\d+ \| 🗝 0$/.test(rows[0] ?? "") && !/Prize|Next Key Trial/.test(text), JSON.stringify(rows));
+  check("🏆 on the right opens the leaderboard: hunters and their keys only", rows.length === 1 && /^(1 \| )?Clock\d+ \| 🗝 0$/.test(rows[0] ?? "") && !/Prize|Next Key Trial/.test(text), JSON.stringify(rows));
   await page.screenshot({ path: `${OUT}/clock-4-board.png` });
   // The clock ticks (owner, 25 Oct 2026: "It has to show a clock counting down"), even with days to go.
   await admin.from("hunts").update({ ends_at: new Date(Date.now() + (2 * 86400 + 3 * 3600) * 1000).toISOString() }).eq("id", huntId);
@@ -136,7 +136,7 @@ try {
   check("the top clock: days on the label, the time ticking", /2 DAYS LEFT/i.test(t1 ?? "") && /0?3:0\d:\d\d|02:59:\d\d/.test(t1 ?? "") && t1 !== t2, `${t1} → ${t2}`);
   const fits = await page.evaluate(() => {
     const r = document.querySelector('[role="timer"]')?.getBoundingClientRect();
-    const coins = document.querySelector('button[aria-label$="coins: buy more"]')?.getBoundingClientRect();
+    const coins = document.querySelector('button[aria-label*=" coins: "]')?.getBoundingClientRect();
     const ring = document.querySelector('[role="meter"]')?.getBoundingClientRect();
     // Its box holds its words, and it doesn't touch the energy ring or the coins.
     const inner = [...(document.querySelector('[role="timer"]')?.children ?? [])].every((c) => c.getBoundingClientRect().width <= (r?.width ?? 0));

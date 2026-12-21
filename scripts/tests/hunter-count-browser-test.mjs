@@ -69,15 +69,15 @@ try {
   const n1 = await count();
   let shown = null;
   for (let i = 0; i < 20 && shown === null; i++) {
-    shown = await page.evaluate(() => document.querySelector("[data-hunters]")?.getAttribute("data-hunters") ?? null);
+    shown = await page.evaluate(() => document.querySelector("[data-hud-hunters]")?.getAttribute("data-hud-hunters") ?? null);
     if (shown === null) await wait(500);
   }
-  check(`the hunt card: 👥 ${n1}, everyone who joined`, Number(shown) === n1, `${shown} shown, ${n1} joined`);
+  check(`the header: ${n1} hunters, everyone who joined`, Number(shown) === n1, `${shown} shown, ${n1} joined`);
   await page.screenshot({ path: `${OUT}/hunter-count-2-card.png` });
-  await page.evaluate(() => document.querySelector('button[aria-label="Leaderboard"]')?.click());
-  await wait(1500);
-  const heading = await page.evaluate(() => [...document.querySelectorAll("p")].map((p) => p.textContent ?? "").find((t) => /^Leaderboard/.test(t.trim())) ?? "");
-  check(`the leaderboard: "Leaderboard · ${n1} hunters"`, heading.includes(`${n1} hunter${n1 === 1 ? "" : "s"}`), heading.trim());
+  await page.evaluate(() => document.querySelector('[data-tool="leaderboard"]')?.click());
+  await wait(2500);
+  const rows = await page.evaluate(() => document.querySelectorAll('[data-drawer="leaderboard"] [data-board] li').length);
+  check(`the leaderboard drawer lists the hunters`, rows > 0, `${rows} rows`);
   await page.screenshot({ path: `${OUT}/hunter-count-3-board.png` });
   check("no page errors", problems.length === 0, problems.join(" / "));
 } catch (e) {

@@ -91,7 +91,7 @@ function drum(c: Ctx, at: number, pitch = 200, gain = 0.35) {
 
 export type Cue =
   | "tap" | "heartbeat" | "chest" | "tick" | "wrong" | "right" | "solved" | "key" | "relay" | "failed"
-  | "coin" | "countdown" | "go" | "thunder" | "news" | "rival" | "stop" | "trap" | "beep" | "siren";
+  | "coin" | "countdown" | "go" | "thunder" | "news" | "rival" | "stop" | "trap" | "beep" | "siren" | "ding";
 
 const BUZZ: Partial<Record<Cue, number | number[]>> = {
   heartbeat: [18, 90, 28],
@@ -202,6 +202,18 @@ export function cue(name: Cue, level = 1) {
       // A police siren: a wail up and down.
       tone(c, 640, 0.42, { type: "triangle", to: 980, gain: 0.07 });
       tone(c, 980, 0.42, { type: "triangle", to: 640, gain: 0.07, at: 0.42 });
+      break;
+    case "ding":
+      // A bell's ding-dong (owner, 21 Dec 2026: an iPhone can't buzz, so "a ding sound … just to create alertness"):
+      // each strike a clear note with a bell's faint overtones, ringing on.
+      [
+        [1568, 0],
+        [1175, 0.32],
+      ].forEach(([f, at]) => {
+        tone(c, f, 1.3, { type: "sine", at, gain: 0.22 });
+        tone(c, f * 2.76, 0.5, { type: "sine", at, gain: 0.05 });
+        tone(c, f * 5.4, 0.25, { type: "sine", at, gain: 0.02 });
+      });
       break;
     case "beep":
       // The metal detector: a short electronic beep, higher as the key gets closer.

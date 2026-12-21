@@ -43,7 +43,7 @@ import { HuntPanel, type HuntActions } from "./HuntPanel";
 import { HuntClock } from "./HuntClock";
 import { StoryScene } from "./StoryScene";
 import { trapBeat, type StoryLine } from "@/game/story";
-import type { SearchResult } from "@/game/hunt";
+import { ordinal, type SearchResult } from "@/game/hunt";
 import type { Place } from "@/game/places";
 import { ROAD_CELL_DEG, ROAD_DATA_VERSION, decodeRoadCell, roadCellKey, type RoadCellData, type RoadCellFile } from "@/game/roadData";
 import { PlaceSearch } from "./PlaceSearch";
@@ -623,6 +623,16 @@ export function GameMap({
     const lit = () => setBoardLit(true);
     window.addEventListener("loota:key-news", lit);
     return () => window.removeEventListener("loota:key-news", lit);
+  }, []);
+  /**
+   * The hunt's numbers, from the hunt card (owner, 21 Dec 2026): your keys left of the clock, the hunters in the hunt
+   * right of it, and your place on the 🏆 icon.
+   */
+  const [huntHud, setHuntHud] = useState<{ keys: string | null; hunters: number | null; rank: number | null } | null>(null);
+  useEffect(() => {
+    const told = (e: Event) => setHuntHud((e as CustomEvent<{ keys: string | null; hunters: number | null; rank: number | null } | null>).detail);
+    window.addEventListener("loota:hunt-hud", told);
+    return () => window.removeEventListener("loota:hunt-hud", told);
   }, []);
   /** 🏆 on the right: the leaderboard, in the side drawer (owner, 21 Dec 2026: a left slide modal for every icon). */
   const [boardOpen, setBoardOpen] = useState(false);
@@ -8737,12 +8747,18 @@ export function GameMap({
           const far = m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`;
           banners.push({ icon: "📦", text: `Supply drop! ${wonderOf(d.wonder).name.replace(/^the /, "The ")} is falling near ${d.place ?? "a road"}, ${far} from you. What it does: ${wonderOf(d.wonder).effect} First to solve its 3 puzzles takes it!`, hit: false, flash: false });
           if (!bannerTimer) nextBanner();
-          cue("siren");
-          // A new drop: the phone buzzes (Android; an iPhone has no vibration for web pages) and its icon starts flashing
-          try {
-            navigator.vibrate?.([400, 150, 400, 150, 400]);
-          } catch {
-            /* not allowed yet */
+          // A new drop: the phone buzzes (Android) and its icon starts flashing. An iPhone can't buzz for a web page, so
+          // a bell dings first (owner, 21 Dec 2026), then the siren.
+          if (typeof navigator.vibrate === "function") {
+            cue("siren");
+            try {
+              navigator.vibrate([400, 150, 400, 150, 400]);
+            } catch {
+              /* not allowed yet */
+            }
+          } else {
+            cue("ding");
+            window.setTimeout(() => cue("siren"), 1100);
           }
           setDropOpen(false);
         } else if (d && prev?.id === d.id && !prev.claimedBy && d.claimedBy && !d.mine) {
@@ -10391,9 +10407,35 @@ export function GameMap({
               <span className="text-[11px] font-extrabold">{hud.energy}</span>
             </span>
           </div>
-          {/* The hunt's clock, in the middle */}
-          <div className="flex min-w-0 flex-1 justify-center">
+          {/* The hunt's clock, in the middle, with your keys on its left and the hunters in the hunt on its right */}
+          <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5">
+            {huntId && huntHud?.keys && (
+              <div className="pointer-events-auto hidden h-11 shrink-0 flex-col items-center justify-center rounded-xl bg-ink px-2 leading-none min-[560px]:flex" aria-label={`Keys: ${huntHud.keys.replace("/", " of ")}`} title="Your keys" data-hud-keys={huntHud.keys}>
+                <span className="text-[9px] font-extrabold uppercase tracking-wide text-muted">Keys</span>
+                <span className="mt-0.5 flex items-center gap-1 font-display text-[15px] font-extrabold tabular-nums text-gold">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="#F4B41A" stroke="#F4B41A" strokeWidth="2" aria-hidden="true">
+                    <circle cx="8" cy="8" r="5" />
+                    <path d="M11.5 11.5L20 20M16 16l2.5-2.5M18 18l2-2" />
+                  </svg>
+                  {huntHud.keys}
+                </span>
+              </div>
+            )}
             {huntClock && <HuntClock startsAt={huntClock.startsAt} endsAt={huntClock.endsAt} allDay={huntClock.allDay} goldenUntil={goldenUntil} />}
+            {huntId && huntHud?.hunters != null && (
+              <div className="pointer-events-auto hidden h-11 shrink-0 flex-col items-center justify-center rounded-xl bg-ink px-2 leading-none min-[560px]:flex" aria-label={`${huntHud.hunters} hunter${huntHud.hunters === 1 ? "" : "s"} in this hunt`} title="Hunters in this hunt" data-hud-hunters={huntHud.hunters}>
+                <span className="text-[9px] font-extrabold uppercase tracking-wide text-muted">Hunters</span>
+                <span className="mt-0.5 flex items-center gap-1 font-display text-[15px] font-extrabold tabular-nums text-paper">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <circle cx="9" cy="8" r="3.5" />
+                    <path d="M2.5 19c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5z" />
+                    <circle cx="17" cy="9" r="2.8" opacity="0.7" />
+                    <path d="M15.5 13.7c3 .1 5.4 1.9 6 5.3h-4.4c-.3-2-1-3.8-1.6-5.3z" opacity="0.7" />
+                  </svg>
+                  {huntHud.hunters}
+                </span>
+              </div>
+            )}
           </div>
           <button
             type="button"
@@ -10424,6 +10466,23 @@ export function GameMap({
             {hud.relics > 0 && <span className={`${badge} bg-paper text-ink`}>{hud.relics}</span>}
           </button>
         </div>
+        {/* A phone held upright has no room beside the clock: the keys and the hunters in a strip under it */}
+        {huntId && (huntHud?.keys || huntHud?.hunters != null) && (
+          <div className="-mt-1 flex justify-center min-[560px]:hidden">
+            <div className="pointer-events-auto flex h-7 items-center gap-3 rounded-full bg-ink px-3 text-xs font-extrabold tabular-nums" data-hud-strip>
+              {huntHud.keys && (
+                <span className="text-gold" aria-label={`Keys: ${huntHud.keys.replace("/", " of ")}`}>
+                  🗝 {huntHud.keys}
+                </span>
+              )}
+              {huntHud.hunters != null && (
+                <span className="text-paper" aria-label={`${huntHud.hunters} hunter${huntHud.hunters === 1 ? "" : "s"} in this hunt`}>
+                  👥 {huntHud.hunters}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="flex items-start gap-2">
           {/* Left: what's going on (small chips), then the cards (narrow and compact on a phone held sideways: loota-side) */}
@@ -11263,7 +11322,7 @@ export function GameMap({
               <button
                 type="button"
                 data-tool="leaderboard"
-                aria-label={`Leaderboard${boardLit ? ": a key was just taken" : ""}`}
+                aria-label={`Leaderboard${huntHud?.rank != null ? `: you're ${ordinal(huntHud.rank)}` : ""}${boardLit ? ": a key was just taken" : ""}`}
                 title="Leaderboard"
                 aria-expanded={boardOpen}
                 onClick={() => pickTool(boardOpen, openBoard)}
@@ -11271,6 +11330,12 @@ export function GameMap({
               >
                 <TrophyIcon />
                 {boardLit && <span className="absolute -right-1 -top-1 size-3 rounded-full bg-ink ring-2 ring-ink" aria-hidden="true" />}
+                {/* Your place in the race (owner, 21 Dec 2026: "a badge of the position on the leaderboard icon") */}
+                {huntHud?.rank != null && (
+                  <span className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-1.5 text-[10px] font-extrabold leading-4 ring-2 ring-ink ${boardLit ? "bg-paper text-ink" : "bg-gold text-ink"}`} aria-hidden="true" data-rank={huntHud.rank}>
+                    {ordinal(huntHud.rank)}
+                  </span>
+                )}
               </button>
             )}
           </nav>

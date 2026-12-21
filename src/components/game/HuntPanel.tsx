@@ -288,6 +288,16 @@ export function HuntPanel({
 
   // The race: news, rivals, rank, every few seconds while the hunt is on.
   const racing = state?.phase === "live" && state.joined && !state.finishedAt;
+  // The keys, the hunters and your place go up to the map's header and the 🏆 icon (owner, 21 Dec 2026: "show the key
+  // count … in the header, also, the number of players in the hunt … on both sides of the countdown timer"; "a badge
+  // of the position on the leaderboard icon"), not on this card.
+  const hudKeys = state?.joined ? `${state.keysHeld}/${state.keys}` : null;
+  const hudHunters = feed?.hunters ?? null;
+  const hudRank = racing ? (feed?.rank ?? null) : null;
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("loota:hunt-hud", { detail: { keys: hudKeys, hunters: hudHunters, rank: hudRank } }));
+  }, [hudKeys, hudHunters, hudRank]);
+  useEffect(() => () => void window.dispatchEvent(new CustomEvent("loota:hunt-hud", { detail: null })), []);
   useEffect(() => {
     if (!racing) return;
     let stopped = false;
@@ -592,10 +602,38 @@ export function HuntPanel({
   if (!state) return null;
   const next = state.keysHeld + 1;
   const done = !!state.finishedAt;
+  const canSearch = state.phase === "live" && !done && inArea && (!clock || clock.phase === "locked" || clock.phase === "ready");
+  /**
+   * In the race the card holds only what needs doing now (owner, 21 Dec 2026: the keys, the riddle summary and the
+   * players count on it are "not necessary"; they are in the header, the story and the 🏆 icon): Search here, the answer
+   * box, the trap's wait, the warm or cold answer, rivals closing in, a tip. With none of those it's off the map.
+   */
+  const slim = racing;
+  const slimShows =
+    canSearch ||
+    (!storyHunt && !!state.riddle) ||
+    tick?.phase === "answer" ||
+    tick?.phase === "wait" ||
+    clock?.phase === "locked" ||
+    !!state.clue ||
+    (!!feed && (feed.inMyArea > 0 || feed.rivals.length > 0)) ||
+    (!!tip && tip.key === state.keysHeld + 1) ||
+    (!!feedback && (inArea || !feedback.hot));
+  const searchButton = canSearch && (
+    <button
+      type="button"
+      disabled={searching}
+      onClick={() => void search()}
+      className={`h-10 shrink-0 rounded-xl bg-gold px-3 text-sm font-extrabold text-ink disabled:opacity-60 ${slim ? "w-full" : ""}`}
+    >
+      {searching ? "Searching…" : "Search here"}
+    </button>
+  );
 
   return (
     <>
-      <section className={`pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-2xl bg-ink p-3 ${scene ? "hidden" : ""}`} aria-label="Hunt">
+      <section className={`pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-2xl bg-ink p-3 ${scene || (slim && !slimShows) ? "hidden" : ""}`} aria-label="Hunt">
+        {slim ? searchButton : (
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setOpen((o) => !o)} className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-expanded={open}>
             <span className="flex shrink-0 gap-0.5" aria-label={`${state.keysHeld} of ${state.keys} keys`}>
@@ -620,16 +658,7 @@ export function HuntPanel({
             </span>
             <span className="ml-auto text-muted" aria-hidden="true">{open ? "▴" : "▾"}</span>
           </button>
-          {state.phase === "live" && !done && inArea && (!clock || clock.phase === "locked" || clock.phase === "ready") && (
-            <button
-              type="button"
-              disabled={searching}
-              onClick={() => void search()}
-              className="h-10 shrink-0 rounded-xl bg-gold px-3 text-sm font-extrabold text-ink disabled:opacity-60"
-            >
-              {searching ? "Searching…" : "Search here"}
-            </button>
-          )}
+          {searchButton}
           {/* Everyone in the hunt (owner, 3 Nov 2026: "we should see a count of all the hunters who joined the hunt") */}
           {feed && (
             <span
@@ -664,9 +693,10 @@ export function HuntPanel({
             </svg>
           </button>
         </div>
+        )}
 
         {/* 🏆: only the leaderboard (owner, 25 Oct 2026: "Clicking on the leaderboard. I am still getting the quiz question and all") */}
-        {open && board && (
+        {!slim && open && board && (
           <div className="flex flex-col gap-1 text-sm">
             <p className="px-2 text-xs font-extrabold uppercase tracking-wider text-gold">
               Leaderboard{feed ? ` · ${feed.hunters} hunter${feed.hunters === 1 ? "" : "s"}` : ""}
@@ -687,8 +717,8 @@ export function HuntPanel({
             </button>
           </div>
         )}
-        {open && !board && (
-          <div className="flex flex-col gap-2 text-sm">
+        {(slim || (open && !board)) && (
+          <div className="flex flex-col gap-2 text-sm empty:hidden">
             {state.phase === "paused" && !done && (() => {
               const s = Math.max(0, Math.round((huntResumesAt(now) - now) / 1000));
               const two = (n: number) => String(n).padStart(2, "0");
@@ -717,10 +747,14 @@ export function HuntPanel({
             )}
             {state.phase === "live" && !done && state.riddle && (
               <>
+                {!(slim && storyHunt) && (
+                <>
                 {state.trail && (
                   <p className="text-xs font-bold text-[#7FD1FF]">🗺️ The last chest held a clue, not the key. Follow it:</p>
                 )}
                 <p className="font-display text-base leading-snug">&ldquo;{state.riddle}&rdquo;</p>
+                </>
+                )}
                 {tick?.phase === "answer" && (
                   <div className="flex flex-col gap-2 rounded-xl bg-ink-2 p-2.5 ring-1 ring-gold" aria-label="Name the place">
                     <div className="flex items-center justify-between text-xs font-extrabold">
@@ -743,7 +777,7 @@ export function HuntPanel({
                   </div>
                 )}
                 {/* A story hunt: no box to name the place (owner, 1 Nov 2026: "We have a search icon, user can use that"). */}
-                {tick?.phase === "open" && (
+                {tick?.phase === "open" && !slim && (
                   <p className="text-xs text-muted">The story (📜) says where. Find the place with Directions and go: the wrong place springs a trap.</p>
                 )}
                 {tick?.phase === "wait" && (

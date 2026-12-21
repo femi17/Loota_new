@@ -80,11 +80,11 @@ try {
   // ---- 🏆: only the leaderboard (no riddle under it)
   await page.evaluate(() => document.querySelector('[data-tool="leaderboard"]')?.click());
   await wait(2000);
-  const boardCard = await text('section[aria-label="Hunt"]');
-  check("🏆: the card shows only the leaderboard", /Leaderboard/i.test(boardCard ?? "") && /🗝 0/.test(boardCard ?? "") && !/yellow buses wait/.test(boardCard ?? ""), boardCard);
-  await page.evaluate(() => [...document.querySelectorAll('section[aria-label="Hunt"] button')].find((b) => b.textContent?.trim() === "Back to the riddle")?.click());
+  const boardCard = await text('[data-drawer="leaderboard"]');
+  check("🏆: the leaderboard in its drawer", /Leaderboard/i.test(boardCard ?? "") && /🗝 0/.test(boardCard ?? ""), boardCard);
+  await page.evaluate(() => document.querySelector('[data-tool="leaderboard"]')?.click());
   await wait(800);
-  check("…and back to the riddle", /yellow buses wait/.test((await text('section[aria-label="Hunt"]')) ?? ""));
+  check("…closed again: the riddle still on the card", /yellow buses wait/.test((await text('section[aria-label="Hunt"]')) ?? ""));
 
   // ---- The metal detector, bought in the inventory (300 coins)
   await page.evaluate(() => document.querySelector('button[aria-label^="Inventory"]')?.click());
@@ -115,10 +115,7 @@ try {
   check("…heard: the detector beeping near the key, the drum roll as the chest rose (no heartbeat: not tired)", cues1.includes("beep") && cues1.includes("chest") && !cues1.includes("heartbeat"), [...new Set(cues1)].join(", "));
   await shot("2-chest");
 
-  // ---- Open it with the hunt card put away (owner, 20 Oct 2026: nothing happened): the card comes back, the Key Trial starts
-  await page.evaluate(() => document.querySelector('button[aria-label^="Hide the hunt"]')?.click());
-  await wait(800);
-  check("the hunt card put away", await page.evaluate(() => !document.querySelector('section[aria-label="Hunt"]')));
+  // ---- Open it: the Key Trial starts (in the race the card has no ✕ to put it away: owner, 21 Dec 2026)
   await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Open the key's chest")?.click());
   await wait(3000);
   const trial = await text('[aria-label="Key Trial"]');

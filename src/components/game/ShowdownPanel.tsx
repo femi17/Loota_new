@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PUZZLE_NAMES, type PuzzleKind } from "@/game/puzzles/names";
 import { PuzzleBoard, preloadWords } from "./puzzles/lazy";
+import { GameKeys } from "./puzzles/GameKeys";
 import { cue } from "@/game/sound";
 
 /**
@@ -279,12 +280,14 @@ export function ShowdownPanel({ view, skew, api }: { view: ShowdownView; skew: n
               <span className={`tabular-nums ${left <= 10 ? "text-danger-text" : "text-gold"}`}>{left}s</span>
             </p>
             {note && <p className="text-xs font-bold text-gold">{note}</p>}
-            <div className="w-full" data-showdown-board={view.kind ?? ""}>
+            <div className="w-full" data-showdown-board={view.kind ?? ""} data-keys-scope="">
               {board ? (
                 <PuzzleBoard kind={board.kind} puzzle={board.puzzle} warn={false} disabled={busy || view.myTries >= 2} onDone={(a) => void done(a)} onProgress={api.progress} />
               ) : (
                 <p className="text-sm text-paper/70">…</p>
               )}
+              {/* Loota's own keyboard (touch screens), so the phone's doesn't cover the duel (owner, 22 Dec 2026) */}
+              <GameKeys className="-mx-2 mt-2 rounded-xl" />
             </div>
             <p className="text-[11px] text-paper/60">{2 - view.myTries} {2 - view.myTries === 1 ? "try" : "tries"} left</p>
           </>

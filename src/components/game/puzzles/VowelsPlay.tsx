@@ -1,5 +1,6 @@
 "use client";
 
+import { useGameKeys } from "./GameKeys";
 import { useAnswer } from "./mirror";
 
 type Props = { p: { theme: string; words: { shown: string; clue: string; letters: number }[] }; disabled: boolean; onDone: (a: unknown) => void; onProgress: (share: number) => void };
@@ -7,6 +8,7 @@ type Props = { p: { theme: string; words: { shown: string; clue: string; letters
 /** Lost Vowels (owner, 1 Nov 2026): type each word whole; "Check" sends them once every word has its letters. */
 export function VowelsPlay({ p, disabled, onDone, onProgress }: Props) {
   const [words, setWords] = useAnswer<string[]>("words", () => p.words.map(() => ""));
+  const keys = useGameKeys();
   const letters = (s: string) => s.toUpperCase().replace(/[^A-Z]/g, "");
   const ready = p.words.map((w, i) => letters(words[i]).length === w.letters);
   const all = ready.every(Boolean);
@@ -29,6 +31,8 @@ export function VowelsPlay({ p, disabled, onDone, onProgress }: Props) {
             value={words[i]}
             disabled={disabled}
             autoCapitalize="characters"
+            inputMode={keys ? "none" : "text"}
+            data-keys="vowels"
             autoComplete="off"
             spellCheck={false}
             aria-label={`Word ${i + 1}`}

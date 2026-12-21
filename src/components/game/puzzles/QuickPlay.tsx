@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { countryFor } from "@/game/puzzles/countries";
+import { useGameKeys } from "./GameKeys";
 import { useAnswer } from "./mirror";
 
 type Done = { disabled: boolean; onDone: (a: unknown) => void; onProgress: (share: number) => void };
@@ -75,6 +76,7 @@ export function ChoicePlay({ items, disabled, onDone, onProgress }: Done & { ite
  */
 export function NamePlay({ kind, items, disabled, onDone, onProgress }: Done & { kind: "flags" | "brands"; items: { image: string; hint?: string }[] }) {
   const [names, setNames] = useAnswer<string[]>("names", () => items.map(() => ""));
+  const keys = useGameKeys();
   const done = names.filter((n) => n.trim()).length;
   useEffect(() => onProgress(done / items.length), [done, items.length, onProgress]);
   return (
@@ -91,6 +93,8 @@ export function NamePlay({ kind, items, disabled, onDone, onProgress }: Done & {
               autoComplete="off"
               spellCheck={false}
               autoCapitalize="words"
+              inputMode={keys ? "none" : "text"}
+              data-keys="name"
               aria-label={`${kind === "flags" ? "Country" : "Brand"} ${i + 1}`}
               placeholder={kind === "flags" ? "Country…" : "Brand…"}
               onChange={(e) => setNames((v) => v.map((x, k) => (k === i ? e.target.value.slice(0, 40) : x)))}
@@ -114,6 +118,7 @@ export function NamePlay({ kind, items, disabled, onDone, onProgress }: Done & {
 /** Algebra (owner, 4 Nov 2026: "simple algebra"): type x for each equation; "Check" sends them. */
 export function AlgebraPlay({ items, disabled, onDone, onProgress }: Done & { items: { equation: string }[] }) {
   const [xs, setXs] = useAnswer<string[]>("xs", () => items.map(() => ""));
+  const keys = useGameKeys();
   const done = xs.filter((x) => /^-?\d+$/.test(x.trim())).length;
   useEffect(() => onProgress(done / items.length), [done, items.length, onProgress]);
   return (
@@ -125,7 +130,8 @@ export function AlgebraPlay({ items, disabled, onDone, onProgress }: Done & { it
           <input
             value={xs[i]}
             disabled={disabled}
-            inputMode="numeric"
+            inputMode={keys ? "none" : "numeric"}
+            data-keys="digits"
             autoComplete="off"
             aria-label={`x in ${item.equation}`}
             onChange={(e) => setXs((v) => v.map((x, k) => (k === i ? e.target.value.replace(/[^\d-]/g, "").slice(0, 4) : x)))}
@@ -148,6 +154,7 @@ export function AlgebraPlay({ items, disabled, onDone, onProgress }: Done & { it
 /** Name the countries (owner, 4 Nov 2026: "type 5 coutries starting with L"): each one ticks as it's recognised. */
 export function CountriesPlay({ p, disabled, onDone, onProgress }: Done & { p: { letter: string; count: number } }) {
   const [names, setNames] = useAnswer<string[]>("names", () => Array.from({ length: p.count }, () => ""));
+  const keys = useGameKeys();
   const found = names.map((n) => {
     const c = n.trim() ? countryFor(n, p.letter) : null;
     return c ? c.code : null;
@@ -156,8 +163,9 @@ export function CountriesPlay({ p, disabled, onDone, onProgress }: Done & { p: {
   const good = found.filter((c, i) => c !== null && !twice(i)).length;
   useEffect(() => onProgress(good / p.count), [good, p.count, onProgress]);
   return (
-    <div className="flex flex-col gap-2 short:grid short:grid-cols-2">
-      <p className="rounded-xl bg-[#F5ECD8] px-3 py-2 text-center font-display text-lg font-extrabold text-[#3A2410]">
+    // Sideways with the game's keyboard under it: 4 across, so the boxes and the keys share the screen
+    <div className={`flex flex-col gap-2 short:grid ${keys ? "short:grid-cols-4" : "short:grid-cols-2"}`} data-countries="">
+      <p className="rounded-xl bg-[#F5ECD8] px-3 py-2 text-center font-display text-lg font-extrabold text-[#3A2410] short:flex short:items-center short:justify-center short:py-1 short:text-sm">
         {p.count} countries starting with {p.letter}
       </p>
       {names.map((n, i) => (
@@ -167,6 +175,8 @@ export function CountriesPlay({ p, disabled, onDone, onProgress }: Done & { p: {
           disabled={disabled}
           autoComplete="off"
           spellCheck={false}
+          inputMode={keys ? "none" : "text"}
+          data-keys="name"
           aria-label={`Country ${i + 1}`}
           placeholder={`${p.letter}…`}
           onChange={(e) => setNames((v) => v.map((x, k) => (k === i ? e.target.value : x)))}

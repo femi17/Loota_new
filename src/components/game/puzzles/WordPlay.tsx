@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { chainFault, ladderFault, tidyWord, type WordGamePuzzle } from "@/game/puzzles/words";
+import { useGameKeys } from "./GameKeys";
 import { useAnswer } from "./mirror";
 
 type Done = { disabled: boolean; onDone: (a: unknown) => void; onProgress: (share: number) => void };
@@ -77,6 +78,7 @@ export function ChainPlay({ p, disabled, onDone, onProgress }: Done & { p: WordG
   const [typed, setTyped] = useState("");
   const [fault, setFault] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const keys = useGameKeys();
   useSendWhenFull(words, p.count, disabled, onDone, onProgress);
   const last = words.at(-1) ?? p.start;
   const need = last.at(-1)!;
@@ -123,6 +125,8 @@ export function ChainPlay({ p, disabled, onDone, onProgress }: Done & { p: WordG
           autoCorrect="off"
           spellCheck={false}
           enterKeyHint="go"
+          inputMode={keys ? "none" : "text"}
+          data-keys="letters"
           aria-label="The rest of the word"
           placeholder={dict ? "…the rest of the word" : "Loading words…"}
           onChange={(e) => {

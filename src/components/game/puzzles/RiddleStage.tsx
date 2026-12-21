@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { createPortal } from "react-dom";
 import { PUZZLE_NAMES, puzzleCount, puzzleLives, puzzleTask, type PuzzleKind } from "@/game/puzzles/names";
 import { cue } from "@/game/sound";
+import { GameKeys, useGameKeys } from "./GameKeys";
 import { useAnswer } from "./mirror";
 
 /**
@@ -117,7 +118,7 @@ export function RiddleStage({
         </div>
       </div>
     ) : (
-      <div className="flex min-h-full flex-col" data-riddle-play="">
+      <div className="flex min-h-full flex-col" data-riddle-play="" data-keys-scope="">
         <div className="sticky top-0 z-10 flex items-center gap-3 bg-ink/95 px-4 pb-2 pt-3 backdrop-blur-sm [--top:0.75rem] short:pb-1 short:[--top:0.375rem]" style={{ paddingTop: "max(var(--top), env(safe-area-inset-top))" }}>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[11px] font-extrabold uppercase tracking-[0.2em] text-gold">{label}</p>
@@ -136,14 +137,16 @@ export function RiddleStage({
             style={{ width: `${left === null ? 100 : Math.max(0, Math.min(1, left / seconds)) * 100}%` }}
           />
         </div>
-        {banner && <div className="px-4 pt-2">{banner}</div>}
-        <div className="flex flex-1 flex-col items-center px-4 pb-4 pt-4 short:pb-2 short:pt-2">{children}</div>
+        {banner && <div className="loota-keys-hide-tiny px-4 pt-2">{banner}</div>}
+        <div className="flex flex-1 flex-col items-center px-4 pb-4 pt-4 short:pb-2 short:pt-2 [@media(max-height:340px)]:py-1">{children}</div>
         {note && (
           <p role="status" className="mx-4 mb-2 rounded-lg bg-danger/20 px-2 py-1.5 text-center text-sm font-bold text-paper">
             {note}
           </p>
         )}
-        {footer && <div className="px-4 pb-3">{footer}</div>}
+        {footer && <div className="loota-keys-hide-short px-4 pb-3">{footer}</div>}
+        {/* Loota's own keyboard, under the answer (touch screens; owner, 22 Dec 2026) */}
+        <GameKeys />
       </div>
     );
 
@@ -230,6 +233,7 @@ export function StepPlay({
   const [wrong, setWrong] = useState<string | null>(null); // what was given, when it was wrong
   const [finished, setFinished] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const keys = useGameKeys(); // a touch screen: the game's keyboard types, the phone's stays shut
   const watching = !check;
   const i = Math.min(step, Math.max(0, total - 1));
 
@@ -312,20 +316,34 @@ export function StepPlay({
     </div>
   );
 
-  // Sideways (short:), the question on the left and the answers on the right, all above where the keyboard comes up
+  /** Sideways, in the answer row: 2 of 5, and a dot for each (no line of its own: the keyboard needs the room). */
+  const tight = (
+    <div className="hidden shrink-0 flex-col items-start gap-1 short:flex" data-step-tight="">
+      <p className={`whitespace-nowrap text-xs font-extrabold ${fits ? "text-gold" : "text-danger-text"}`}>{fits ? `Question ${i + 1} of ${total}` : "Only add vowels"}</p>
+      <div className="flex gap-1" aria-hidden="true">
+        {Array.from({ length: total }, (_, k) => (
+          <span key={k} className={`h-1.5 w-3.5 rounded-full ${given[k] !== null ? "bg-[#3DD68C]" : k === i ? "bg-gold" : "bg-line"}`} />
+        ))}
+      </div>
+    </div>
+  );
+
+  // Sideways (short:): a puzzle you tap has the question on the left and the answers on the right; a typed one has the
+  // answer box under the question, full width, with the game's keyboard under that (owner, 22 Dec 2026: "why not be under
+  // the question to give it more room to breathe")
   return (
     <div className="flex w-full max-w-xl flex-1 flex-col gap-4 short:max-w-4xl short:gap-2" data-step={i} data-steps={total}>
       {counter(false)}
       {vowels && p.theme && <p className="rounded-xl bg-[#F5ECD8] px-3 py-2 text-center font-display text-lg font-extrabold text-[#3A2410] short:hidden">{p.theme}</p>}
 
-      <div key={i} className={`flex flex-col gap-4 short:grid short:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] short:items-start short:gap-3 ${shake ? (shake % 2 ? "loota-shake" : "loota-shake-again") : ""}`}>
+      <div key={i} className={`flex flex-col gap-4 short:gap-2 ${choice ? "short:grid short:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] short:items-start short:gap-3" : ""} ${shake ? (shake % 2 ? "loota-shake" : "loota-shake-again") : ""}`}>
         {/* The question, big */}
         {(choice || named) && item && (
-          <div className="flex flex-col items-center gap-3 rounded-2xl bg-ink-2 p-4 ring-1 ring-line short:gap-2 short:p-3">
+          <div className={`flex flex-col items-center gap-3 rounded-2xl bg-ink-2 p-4 ring-1 ring-line short:gap-2 short:p-3 ${named ? "short:flex-row short:justify-center short:gap-4 short:py-2" : ""}`}>
             {item.image && (
               // A flag or a logo, drawn from its own file (its name doesn't say whose it is)
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={item.image} alt={`Picture ${i + 1}`} className="h-32 w-auto max-w-full rounded-md shadow ring-1 ring-black/20 short:h-24" draggable={false} />
+              <img src={item.image} alt={`Picture ${i + 1}`} className={`h-32 w-auto max-w-full rounded-md shadow ring-1 ring-black/20 ${named ? "short:h-16 [@media(max-height:340px)]:h-12" : "short:h-24"}`} draggable={false} />
             )}
             {item.sentence && (
               <p className="text-center text-2xl font-bold leading-snug">
@@ -347,14 +365,14 @@ export function StepPlay({
           </div>
         )}
         {sum && (
-          <div className="rounded-2xl bg-ink-2 px-4 py-6 text-center ring-1 ring-line short:px-3 short:py-2.5">
-            <p className={wordy ? "text-2xl font-bold leading-snug short:text-base short:leading-snug" : "font-mono text-4xl font-extrabold leading-tight text-gold short:text-3xl"} data-question="">
+          <div className={`rounded-2xl bg-ink-2 px-4 text-center ring-1 ring-line short:px-3 short:py-2.5 ${keys ? "py-4" : "py-6"}`}>
+            <p className={wordy ? "text-xl font-bold leading-snug short:text-base short:leading-snug" : "font-mono text-4xl font-extrabold leading-tight text-gold short:text-3xl"} data-question="">
               {item.equation}
             </p>
           </div>
         )}
         {vowels && word && (
-          <div className="flex flex-col items-center gap-2 rounded-2xl bg-ink-2 px-4 py-6 text-center ring-1 ring-line short:gap-1 short:py-2.5">
+          <div className={`flex flex-col items-center gap-2 rounded-2xl bg-ink-2 px-4 text-center ring-1 ring-line short:gap-1 short:py-2.5 ${keys ? "py-4" : "py-6"}`}>
             <p className="font-mono text-4xl font-extrabold tracking-[0.3em] text-gold short:text-3xl" aria-label={`Word ${i + 1}: ${word.shown.replace(/_/g, " blank ")}`}>
               {word.shown}
             </p>
@@ -367,7 +385,7 @@ export function StepPlay({
 
         {/* The answer: tap one (a choice is sent as it's tapped), or type it and send */}
         <div className="flex flex-col gap-4 short:gap-2">
-        {counter(true)}
+        {choice && counter(true)}
         {choice && item && (
           <div className="grid grid-cols-2 gap-2.5">
             {item.options.map((o, j) => {
@@ -393,42 +411,51 @@ export function StepPlay({
         )}
         {!choice && (
           <form
-            className="flex flex-col gap-3 short:flex-row short:flex-wrap short:gap-2"
+            className={`flex gap-3 ${keys ? "flex-row flex-wrap items-center" : "flex-col short:flex-row short:flex-wrap short:items-center"}`}
             onSubmit={(e) => {
               e.preventDefault();
               if (ready) void submit(vowels ? letters(typed) : named ? typed.trim() : Number(typed.trim()));
             }}
           >
-            <label className="flex items-center gap-3 short:min-w-0 short:flex-1 short:gap-2">
-              <span className={`shrink-0 font-mono text-2xl font-extrabold short:text-base ${named ? "hidden" : ""}`}>{vowels ? "Word =" : named ? (kind === "flags" ? "Country =" : "Brand =") : ask}</span>
+            {tight}
+            <label className={`flex items-center gap-3 short:gap-2 ${keys ? "min-w-0 flex-1" : "short:min-w-0 short:flex-1"}`}>
+              <span className={`shrink-0 font-mono font-extrabold short:text-base ${keys ? "text-xl" : "text-2xl"} ${named ? "hidden" : wordy && keys ? "hidden short:inline" : ""}`}>{vowels ? "Word =" : named ? (kind === "flags" ? "Country =" : "Brand =") : ask}</span>
               <input
                 ref={input}
                 value={typed}
                 disabled={disabled || watching || finished}
-                inputMode={vowels || named ? "text" : "numeric"}
+                inputMode={keys ? "none" : vowels || named ? "text" : "numeric"}
+                data-keys={vowels ? "vowels" : named ? "name" : "digits"}
                 autoCapitalize={vowels ? "characters" : named ? "words" : "off"}
                 autoComplete="off"
                 spellCheck={false}
                 enterKeyHint="send"
-                placeholder={named ? (kind === "flags" ? "Country…" : "Brand…") : undefined}
+                placeholder={wrong ? `✗ ${wrong} is not right` : named ? (kind === "flags" ? "Country…" : "Brand…") : undefined}
                 aria-label={vowels ? `Word ${i + 1}` : named ? `Name for picture ${i + 1}` : `Answer to question ${i + 1}`}
                 data-answer=""
                 onChange={(e) => {
                   setTyped(vowels ? e.target.value.toUpperCase().slice(0, 24) : named ? e.target.value.slice(0, 40) : e.target.value.replace(/[^\d-]/g, "").slice(0, 5));
                 }}
-                className={`h-16 min-w-0 flex-1 rounded-xl border-2 short:h-14 bg-ink-2 px-3 text-center font-extrabold text-paper outline-none ${named ? "font-display text-2xl short:text-xl" : "font-mono text-3xl short:text-2xl"} ${
+                className={`h-16 min-w-0 flex-1 rounded-xl border-2 short:h-12 [@media(max-height:340px)]:h-10 bg-ink-2 ${wrong ? "placeholder:font-sans placeholder:text-base placeholder:font-bold placeholder:tracking-normal placeholder:text-danger-text" : ""} px-3 text-center font-extrabold text-paper outline-none ${named ? "font-display text-2xl short:text-xl" : "font-mono text-3xl short:text-2xl"} ${
                   wrong !== null || !fits ? "border-danger" : "border-line focus:border-gold"
                 } ${vowels ? "uppercase tracking-widest" : ""}`}
               />
             </label>
-            {!fits && <p className="text-center text-sm text-danger-text short:order-last short:w-full">The consonants don&apos;t match: only add vowels.</p>}
-            <button type="submit" disabled={!ready || busy || disabled || watching || finished} data-submit="" className="h-14 rounded-xl bg-gold font-display text-xl font-extrabold text-ink disabled:opacity-35 short:px-4 short:text-lg">
-              {busy ? "Checking…" : "Submit ✓"}
+            {!fits && <p className="text-center text-sm text-danger-text short:hidden">The consonants don&apos;t match: only add vowels.</p>}
+            <button type="submit" disabled={!ready || busy || disabled || watching || finished} data-submit="" className={`h-14 rounded-xl bg-gold font-display text-xl font-extrabold text-ink disabled:opacity-35 short:h-12 short:w-auto short:px-5 short:text-lg [@media(max-height:340px)]:h-10 ${keys ? "h-16 w-16 text-3xl" : ""}`}
+              aria-label="Submit">
+              {keys ? (
+                // Upright with the game's keyboard: a square ✓ (the answer box gets the width); sideways, the word too
+                <>
+                  <span className="short:hidden">{busy ? "…" : "✓"}</span>
+                  <span className="hidden short:inline">{busy ? "Checking…" : "Submit ✓"}</span>
+                </>
+              ) : busy ? "Checking…" : "Submit ✓"}
             </button>
           </form>
         )}
         {wrong !== null && !out && (
-          <p role="status" className="rounded-xl bg-danger/20 px-3 py-2 text-center text-lg font-extrabold text-paper short:py-1.5 short:text-sm" data-step-wrong="">
+          <p role="status" className={`rounded-xl bg-danger/20 px-3 py-2 text-center text-lg font-extrabold text-paper short:py-1.5 short:text-sm ${choice ? "" : "short:sr-only"}`} data-step-wrong="">
             ✗ {wrong ? `“${wrong}” is not right.` : "Not right."}{" "}
             {lives ? (lives - misses === 1 ? "One heart left: one more miss and you fail!" : `${lives - misses} hearts left. Try again!`) : "Try again: the clock is running!"}
           </p>
@@ -439,7 +466,7 @@ export function StepPlay({
           </p>
         )}
         {finished && (
-          <p role="status" className="rounded-xl bg-[#1E9E62]/25 px-3 py-2 text-center text-lg font-extrabold text-paper short:py-1.5 short:text-sm">
+          <p role="status" className={`rounded-xl bg-[#1E9E62]/25 px-3 py-2 text-center text-lg font-extrabold text-paper short:py-1.5 short:text-sm ${choice ? "" : "short:sr-only"}`}>
             ✓ All {total} right!
           </p>
         )}

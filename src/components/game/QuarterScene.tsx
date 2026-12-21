@@ -12,7 +12,8 @@ import { cue } from "@/game/sound";
 import { RELIC_ICON, RELICS, type RelicId } from "@/game/items";
 import { AnswerMirror } from "@/components/game/puzzles/mirror";
 import { PuzzleBoard } from "./puzzles/lazy";
-import { PUZZLE_NAMES } from "@/game/puzzles/names";
+import { STEPPED_KINDS, type PuzzleKind } from "@/game/puzzles/names";
+import { RiddleStage, type StepVerdict } from "./puzzles/RiddleStage";
 import type { Penalty } from "./PenaltyCard";
 import { Joystick, useHandheld } from "./Joystick";
 
@@ -42,7 +43,9 @@ type QuarterView = {
   at: { lng: number; lat: number };
 };
 /** A room of the treasure building being opened: its puzzle (from /api/house/room), and when its time ends. */
-type RoomPuzzle = { n: number; kind: string; puzzle: unknown; ends: number };
+type RoomPuzzle = { n: number; kind: string; puzzle: unknown; ends: number; seconds?: number; level?: number };
+/** A box's start card, before its clock starts (owner, 21 Dec 2026: "the category, and the time, with a push start button"). */
+type RoomStart = { n: number; kind: string; level: number; seconds: number; count: number | null; task: string | null };
 const NEAR_M = 6; // the detector reads a place from the street this close to its way in (swept round, it reaches)
 const BEEP_M = 20; // it beeps within this of the key's place, faster the closer
 /** The detector reads a place only from this close to it (owner, 8 Nov 2026: "The room should not be an obvious find,
@@ -248,6 +251,11 @@ export function QuarterScene({
   useEffect(() => {
     roomPuzzleRef.current = roomPuzzle;
   }, [roomPuzzle]);
+  const [roomStart, setRoomStart] = useState<RoomStart | null>(null);
+  const roomStartRef = useRef<RoomStart | null>(null);
+  useEffect(() => {
+    roomStartRef.current = roomStart;
+  }, [roomStart]);
   const [roomNote, setRoomNote] = useState<string | null>(null);
   const [roomShake, setRoomShake] = useState(0);
   const [roomLeft, setRoomLeft] = useState(0); // seconds left on the open room's puzzle
@@ -675,7 +683,7 @@ export function QuarterScene({
     const keys = new Set<string>();
     const onKey = (e: KeyboardEvent) => {
       // Enter, E or Space: the action button's action (pick up, open, try the lock)
-      if (e.type === "keydown" && !e.repeat && (e.code === "Enter" || e.code === "KeyE" || e.code === "Space") && (e.target as HTMLElement)?.tagName !== "INPUT" && actionRef.current && !roomPuzzleRef.current) {
+      if (e.type === "keydown" && !e.repeat && (e.code === "Enter" || e.code === "KeyE" || e.code === "Space") && (e.target as HTMLElement)?.tagName !== "INPUT" && actionRef.current && !roomPuzzleRef.current && !roomStartRef.current) {
         e.preventDefault();
         doActionRef.current();
         return;
@@ -815,7 +823,7 @@ export function QuarterScene({
       // Steering (the joystick or the keys): it takes over from a walk to a tapped spot.
       const stick = joy.current;
       const steering = keys.size > 0 || Math.hypot(stick.x, stick.y) > 0;
-      const frozen = busyRef.current || !!roomPuzzleRef.current || !!diggingRef.current; // digging: on the spot
+      const frozen = busyRef.current || !!roomPuzzleRef.current || !!roomStartRef.current || !!diggingRef.current; // digging: on the spot
       if (steering && path.length && !frozen) {
         path = [];
         const done = arrive;
@@ -824,7 +832,7 @@ export function QuarterScene({
       }
       const me = av.root.position;
       const next = path[0];
-      if (next && !roomPuzzleRef.current) {
+      if (next && !roomPuzzleRef.current && !roomStartRef.current) {
         const dx = next.x - me.x, dz = next.z - me.z;
         const d = Math.hypot(dx, dz);
         const step = SPEED * dt;
@@ -892,7 +900,7 @@ export function QuarterScene({
         const k = hotRef.current;
         const area = k >= 0 ? kw.places[k]?.area : null;
         const away = area ? Math.hypot(Math.max(area.x0 - me.x, 0, me.x - area.x1), Math.max(area.z0 - me.z, 0, me.z - area.z1)) : Infinity;
-        const puzzling = !!roomPuzzleRef.current || trialOnRef.current; // quiet while a puzzle is being done
+        const puzzling = !!roomPuzzleRef.current || !!roomStartRef.current || trialOnRef.current; // quiet while a puzzle is being done
         if (away < BEEP_M && !puzzling) {
           const close = 1 - away / BEEP_M;
           if (now - lastBeep > 180 + (1 - close) * 1220) {
@@ -1176,7 +1184,7 @@ export function QuarterScene({
       const { tap, id, x, z } = (e as CustomEvent<{ tap: string; id?: string; x?: number; z?: number }>).detail;
       const s = scene.current;
       const v = viewRef.current;
-      if (!s || !v || busyRef.current || dodge || roomPuzzleRef.current || diggingRef.current) return;
+      if (!s || !v || busyRef.current || dodge || roomPuzzleRef.current || roomStartRef.current || diggingRef.current) return;
       const kw = s.world;
       if (tap === "chest") return void openRoomRef.current(1);
       if (tap === "ground" || tap === "hall") {
@@ -1190,7 +1198,7 @@ export function QuarterScene({
         const spot = kw.boxSpots()[n];
         if (!spot) return;
         await s.walkTo(kw.route(s.at(), spot));
-        if (!roomPuzzleRef.current) await openRoomRef.current(n);
+        if (!roomPuzzleRef.current && !roomStartRef.current) await openRoomRef.current(n);
         return;
       }
       const roomId = tap === "room" ? id : v.objects.find((o) => o.id === id)?.room;
@@ -1250,8 +1258,9 @@ export function QuarterScene({
 
   /** A room of the treasure building, its door walked up to: its puzzle opens (or, opened already, what it held). */
   const opening = useRef(false);
-  async function openRoom(n: number) {
+  async function openRoom(n: number, go = false) {
     const v = viewRef.current;
+    if (!go && roomStartRef.current) return;
     if (opening.current && !roomPuzzleRef.current) return setSay("🔓 Still opening… the connection is slow. It opens as soon as the answer comes.");
     if (!v?.inner || busyRef.current || opening.current || roomPuzzleRef.current) return;
     const cell = v.inner[n - 1];
@@ -1261,8 +1270,30 @@ export function QuarterScene({
     setBusy(true);
     setSay(`🔓 Opening ${boxName(n).replace(/^The /, "the ")}…`); // at once, so a slow answer doesn't look like nothing
     try {
-      const res = await fetch(djinn ? "/api/djinn/room" : "/api/house/room", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(djinn ? { room: n } : { hunt: huntId, room: n }) });
-      const r = (await res.json().catch(() => null)) as { ok?: boolean; reason?: string; kind?: string; puzzle?: unknown; open?: boolean; seconds?: number; secondsLeft?: number; lng?: number; lat?: number; saved?: boolean } | null;
+      const res = await fetch(djinn ? "/api/djinn/room" : "/api/house/room", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(djinn ? { room: n, peek: !go } : { hunt: huntId, room: n, peek: !go }) });
+      const r = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        reason?: string;
+        kind?: string;
+        puzzle?: unknown;
+        open?: boolean;
+        seconds?: number;
+        secondsLeft?: number;
+        lng?: number;
+        lat?: number;
+        saved?: boolean;
+        peek?: boolean;
+        level?: number;
+        count?: number | null;
+        task?: string | null;
+      } | null;
+      const startLevel = roomStartRef.current?.n === n ? roomStartRef.current.level : undefined;
+      setRoomStart(null);
+      // A new puzzle: its start card first; the clock starts with PUSH TO START (owner, 21 Dec 2026)
+      if (r?.ok && r.peek && r.kind) {
+        setRoomStart({ n, kind: r.kind, level: r.level ?? 2, seconds: r.seconds ?? 60, count: r.count ?? null, task: r.task ?? null });
+        return setSay(`🔒 ${boxName(n)} is locked by a puzzle. Push start when you're ready.`);
+      }
       if (r?.reason === "thrown") return thrownOut(r);
       if (r?.reason === "jammed") return setSay(`⏳ ${boxName(n)}'s lock is jammed: try again in ${Math.max(1, Math.ceil(r.seconds ?? 30))} s.`);
       if (r?.reason === "not_inside") return setSay("Go back into the place with the vault first.");
@@ -1272,7 +1303,7 @@ export function QuarterScene({
       const total = r.seconds ?? 60;
       const left = Math.max(1, Math.min(total, r.secondsLeft ?? total));
       setRoomLeft(left);
-      setRoomPuzzle({ n, kind: r.kind, puzzle: r.puzzle, ends: Date.now() + left * 1000 });
+      setRoomPuzzle({ n, kind: r.kind, puzzle: r.puzzle, ends: Date.now() + left * 1000, seconds: total, level: r.level ?? startLevel });
       setSay(`🔒 ${boxName(n)} is locked by a puzzle: solve it in ${total} seconds to open it.`);
     } finally {
       opening.current = false;
@@ -1296,6 +1327,23 @@ export function QuarterScene({
     // For the browser tests (development only): answer the open room's puzzle as its board would.
     if (process.env.NODE_ENV !== "production") (window as unknown as { __lootaRoomSolve?: (a: unknown) => void }).__lootaRoomSolve = (ans) => void solveRoom(ans);
   });
+
+  /** One question of a box's puzzle of questions (owner, 21 Dec 2026: one at a time, staying on it till it's right). */
+  async function checkRoomOne(index: number, answer: unknown): Promise<StepVerdict> {
+    const rp = roomPuzzleRef.current;
+    if (!rp) return "stop";
+    const res = await fetch(djinn ? "/api/djinn/room/check" : "/api/house/room/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(djinn ? { room: rp.n, index, answer } : { hunt: huntId, room: rp.n, index, answer }),
+    }).catch(() => null);
+    const r = (await res?.json().catch(() => null)) as { ok?: boolean; right?: boolean; reason?: string } | null;
+    if (r?.ok) {
+      if (!r.right) tellShow("result", { n: rp.n, right: false });
+      return r.right ? "right" : "wrong";
+    }
+    return r?.reason === "late" ? "stop" : "wrong";
+  }
 
   /** A room's puzzle, played to the end: the server checks it; right, the door opens on what it held. */
   async function solveRoom(answer: unknown) {
@@ -1515,7 +1563,7 @@ export function QuarterScene({
   }, [dodge]);
 
   const on = view && standing >= 0 ? view.rooms[standing] : null;
-  const canDig = !!on?.outdoor && !busy && !dodge && !roomPuzzle && !digging && view?.dug !== on.id;
+  const canDig = !!on?.outdoor && !busy && !dodge && !roomPuzzle && !roomStart && !digging && view?.dug !== on.id;
   const read = view && near >= 0 ? view.rooms[near] : null;
   const reading = read ? HEAT[heat[read.id] ?? ""] : null;
   const wandHeat = read ? heat[read.id] ?? "" : "";
@@ -1537,7 +1585,7 @@ export function QuarterScene({
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold">{djinn ? "🧞 The Djinn's Wager" : `Key ${view?.key ?? ""}`}</p>
             <h2 className="truncate font-display text-xl font-extrabold">{view?.title ?? "The key's place"}</h2>
           </div>
-          {toLock && !roomPuzzle && (
+          {toLock && !roomPuzzle && !roomStart && (
             <span className="flex shrink-0 items-center gap-1 rounded-full bg-gold px-2.5 py-1 text-xs font-extrabold text-ink" aria-label={`To the next lock: ${toLock.metres} m`} data-to-lock={toLock.n}>
               <span aria-hidden="true" className="inline-block" style={{ transform: `rotate(${toLock.turn}deg)` }}>⬆</span>
               Lock {toLock.n === 6 ? 2 : 3} · {toLock.metres} m
@@ -1609,50 +1657,67 @@ export function QuarterScene({
             </div>
           </div>
         )}
+        {roomStart && !roomPuzzle && (
+          <RiddleStage
+            label={boxName(roomStart.n)}
+            kind={roomStart.kind}
+            level={roomStart.level}
+            seconds={roomStart.seconds}
+            count={roomStart.count}
+            task={roomStart.task}
+            phase="start"
+            left={null}
+            starting={busy}
+            onStart={() => void openRoom(roomStart.n, true)}
+            onLater={() => setRoomStart(null)}
+          />
+        )}
         {roomPuzzle && (
-          <div className="pointer-events-auto flex max-h-[70dvh] flex-col gap-2 overflow-y-auto rounded-2xl bg-ink/95 p-3 shadow-xl ring-2 ring-gold" role="dialog" aria-label={boxName(roomPuzzle.n)} data-room-puzzle={roomPuzzle.n}>
-            <div className="flex items-center gap-2">
-              <p className="min-w-0 flex-1 text-xs font-extrabold uppercase tracking-[0.2em] text-gold">
-                {boxName(roomPuzzle.n)} · {PUZZLE_NAMES[roomPuzzle.kind as keyof typeof PUZZLE_NAMES]?.name ?? "A puzzle"}
-              </p>
-              <span className={`rounded-full px-2 py-0.5 font-mono text-sm font-extrabold tabular-nums ${roomLeft <= 10 ? "bg-danger text-white" : "bg-ink-2 text-gold"}`} aria-label={`${roomLeft} seconds left`} data-room-left={roomLeft}>
-                ⏱ {roomLeft}s
-              </span>
-              <button type="button" onClick={() => setRoomPuzzle(null)} className="h-8 rounded-lg border border-line px-2 text-xs font-bold" aria-label="Close the puzzle">
-                Later
-              </button>
-            </div>
-            <p className="text-xs text-paper/80">{PUZZLE_NAMES[roomPuzzle.kind as keyof typeof PUZZLE_NAMES]?.rule}</p>
+          // Its own page (owner, 21 Dec 2026): the puzzle alone, the clock big on the right
+          <RiddleStage
+            label={boxName(roomPuzzle.n)}
+            kind={roomPuzzle.kind}
+            level={roomPuzzle.level ?? 2}
+            seconds={roomPuzzle.seconds ?? Math.max(roomLeft, 1)}
+            phase="play"
+            left={roomLeft}
+            onStart={() => {}}
+            onLater={() => setRoomPuzzle(null)}
+            note={roomNote}
+            footer={
+              !me?.torch ? (
+                <div className="flex items-center gap-2 rounded-lg bg-ink-2 px-2 py-1.5 text-xs">
+                  <span className="min-w-0 flex-1">🔦 It&apos;s dark in here. A torch lights the room.</span>
+                  <button type="button" disabled={!!buying} onClick={() => void buy("torch")} className="h-8 shrink-0 rounded-lg bg-gold px-2 font-bold text-ink disabled:opacity-60">
+                    Buy · 60
+                  </button>
+                </div>
+              ) : null
+            }
+          >
             {/* The rooms are dark: without a torch the board is dim (owner, 3 Nov 2026: a torch "lights dark rooms") */}
-            <div key={`${roomPuzzle.n}:${JSON.stringify(roomPuzzle.puzzle)}`} className={`mx-auto w-full max-w-[min(100%,24rem)] ${roomShake ? (roomShake % 2 ? "loota-shake" : "loota-shake-again") : ""} ${me?.torch ? "" : "brightness-[0.45] contrast-[0.8]"}`} data-dark={me?.torch ? "false" : "true"}>
+            <div
+              key={`${roomPuzzle.n}:${JSON.stringify(roomPuzzle.puzzle)}`}
+              className={`w-full ${STEPPED_KINDS.includes(roomPuzzle.kind as PuzzleKind) ? "flex flex-1 justify-center" : "max-w-[min(100%,30rem,62dvh)]"} ${roomShake ? (roomShake % 2 ? "loota-shake" : "loota-shake-again") : ""} ${me?.torch ? "" : "brightness-[0.45] contrast-[0.8]"}`}
+              data-room-puzzle={roomPuzzle.n}
+              data-dark={me?.torch ? "false" : "true"}
+            >
               <AnswerMirror.Provider value={answerMirror}>
-              <PuzzleBoard
-                kind={roomPuzzle.kind}
-                puzzle={roomPuzzle.puzzle}
-                disabled={busy}
-                onDone={(a) => void solveRoom(a)}
-                onProgress={(p) => {
-                  if (Math.abs(p - lastProgress.current) < 0.05 && p < 1) return;
-                  lastProgress.current = p;
-                  tellShow("progress", Math.round(p * 100) / 100);
-                }}
-              />
+                <PuzzleBoard
+                  kind={roomPuzzle.kind}
+                  puzzle={roomPuzzle.puzzle}
+                  disabled={busy}
+                  onDone={(a) => void solveRoom(a)}
+                  check={STEPPED_KINDS.includes(roomPuzzle.kind as PuzzleKind) ? checkRoomOne : undefined}
+                  onProgress={(p) => {
+                    if (Math.abs(p - lastProgress.current) < 0.05 && p < 1) return;
+                    lastProgress.current = p;
+                    tellShow("progress", Math.round(p * 100) / 100);
+                  }}
+                />
               </AnswerMirror.Provider>
             </div>
-            {!me?.torch && (
-              <div className="flex items-center gap-2 rounded-lg bg-ink-2 px-2 py-1.5 text-xs">
-                <span className="min-w-0 flex-1">🔦 It&apos;s dark in here. A torch lights the room.</span>
-                <button type="button" disabled={!!buying} onClick={() => void buy("torch")} className="h-8 shrink-0 rounded-lg bg-gold px-2 font-bold text-ink disabled:opacity-60">
-                  Buy · 60
-                </button>
-              </div>
-            )}
-            {roomNote && (
-              <p role="status" className="rounded-lg bg-danger/20 px-2 py-1 text-center text-sm font-bold">
-                {roomNote}
-              </p>
-            )}
-          </div>
+          </RiddleStage>
         )}
         {digging && (
           <div className="pointer-events-auto flex flex-col gap-2 rounded-2xl bg-ink/95 p-3 shadow-xl ring-2 ring-gold" role="status" aria-label="Digging" data-digging={digLeft}>
@@ -1733,7 +1798,7 @@ export function QuarterScene({
           </p>
         )}
       </div>
-      {handheld && view && !roomPuzzle && !bagOpen && (
+      {handheld && view && !roomPuzzle && !roomStart && !bagOpen && (
         <Joystick
           className="absolute right-4 z-10" // on the right, under the thumb, as on the map (owner, 7 Nov 2026)
           style={{ bottom: "calc(var(--house-foot, 5rem) + 0.75rem)" }}
@@ -1742,7 +1807,7 @@ export function QuarterScene({
         />
       )}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col" data-house-foot>
-        {action && !roomPuzzle && !dodge && !bagOpen && (
+        {action && !roomPuzzle && !roomStart && !dodge && !bagOpen && (
           <button
             type="button"
             disabled={busy}

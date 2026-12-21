@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import type { AnswerResult, PuzzleTrialView } from "@/game/hunt";
-import { PUZZLE_NAMES } from "@/game/puzzles/names";
+import { PUZZLE_NAMES, STEPPED_KINDS, type PuzzleKind } from "@/game/puzzles/names";
 import { SentriesBoard } from "./SentriesBoard";
 import { RouteBoard } from "./RouteBoard";
 import { AdireBoard } from "./AdireBoard";
@@ -19,6 +19,7 @@ import { ChainPlay, LadderPlay } from "./WordPlay";
 import { checkTornMap, type TornMapPuzzle } from "@/game/puzzles/tornmap";
 import { cue } from "@/game/sound";
 import { useAnswer } from "./mirror";
+import { RiddleStage, StepPlay, type StepVerdict } from "./RiddleStage";
 
 type SentriesP = { n: number; regions: number[] };
 type RouteP = { n: number; numbers: Record<number, number>; walls: [number, number][] };
@@ -34,7 +35,6 @@ export function PuzzleTrial({
   huntId,
   trial,
   rival,
-  world = false,
   keeper = "The Keeper",
   onResult,
 }: {
@@ -51,7 +51,9 @@ export function PuzzleTrial({
   const [sending, setSending] = useState(false);
   const [shake, setShake] = useState(0);
   const [note, setNote] = useState<string | null>(null);
-  const [showRule, setShowRule] = useState(true);
+  // PUSH TO START (owner, 21 Dec 2026): the puzzle, and its clock, only once they push; a reload of one under way goes
+  // straight back into it
+  const [started, setStarted] = useState(trial.puzzle != null || trial.secondsLeft !== null);
   const [solved, setSolved] = useState(false); // right: a moment to see the finished board before the result
 
   // The race (owner, 24 Oct 2026: "live race at the chest"): hunters in this key's trial see each other's progress.
@@ -106,7 +108,7 @@ export function PuzzleTrial({
 
   // The puzzle (and the clock) from the game's server.
   useEffect(() => {
-    if (view.puzzle) return;
+    if (view.puzzle || !started) return;
     let gone = false;
     void fetch("/api/trial/puzzle", { method: "POST" })
       .then((r) => (r.ok ? (r.json() as Promise<PuzzleTrialView>) : null))
@@ -122,8 +124,27 @@ export function PuzzleTrial({
     return () => {
       gone = true;
     };
-  }, [view.puzzle]);
+  }, [view.puzzle, started]);
 
+  /** One question of a puzzle of questions, checked by the server: out of time, the trial ends (send(null)). */
+  const checkOne = useCallback(
+    async (index: number, answer: unknown): Promise<StepVerdict> => {
+      const res = await fetch("/api/trial/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ attempt: view.attempt, index, answer }) }).catch(() => null);
+      const r = (res?.ok ? await res.json() : null) as { ok?: boolean; right?: boolean; reason?: string } | null;
+      if (r?.ok) return r.right ? "right" : "wrong";
+      if (r?.reason === "late" || r?.reason === "no_trial") {
+        void sendRef2.current(null);
+        return "stop";
+      }
+      return "wrong";
+    },
+    [view.attempt],
+  );
+
+  const sendRef2 = useRef<(a: unknown) => Promise<void>>(async () => {});
+  useEffect(() => {
+    sendRef2.current = send;
+  });
   async function send(answer: unknown) {
     if (done.current || sending) return;
     setSending(true);
@@ -136,10 +157,10 @@ export function PuzzleTrial({
     const r = (res?.ok ? await res.json() : null) as AnswerResult | null;
     setSending(false);
     if (r?.ok && r.result === "wrong") {
-      setView((v) => ({ ...v, lives: r.lives }));
       setShake((s) => s + 1);
+      // No life lost: they look again while the clock runs (owner, 21 Dec 2026)
       const some = r.rightOf && r.rightOf.right > 0 ? ` ${r.rightOf.right} of ${r.rightOf.of} are right.` : "";
-      setNote(`Not right!${some} ${r.lives === 1 ? "One life left." : `${r.lives} lives left.`} Look again.`);
+      setNote(`Not right!${some} Look again: the clock is running.`);
       cue("wrong");
       return;
     }
@@ -181,83 +202,75 @@ export function PuzzleTrial({
   }, [view.secondsLeft]);
 
   const warn = view.level <= 1;
-  const info = PUZZLE_NAMES[view.puzzleKind];
-  const clockShare = left === null ? 1 : left / view.seconds;
-  const urgent = left !== null && left <= 15;
+  const stepped = STEPPED_KINDS.includes(view.puzzleKind as PuzzleKind);
 
-  const wrap = world
-    ? "pointer-events-auto fixed inset-x-0 bottom-0 z-20 flex max-h-[86dvh] flex-col gap-2 overflow-y-auto rounded-t-3xl bg-ink/95 p-3 backdrop-blur-sm sm:inset-x-auto sm:left-1/2 sm:w-[30rem] sm:-translate-x-1/2"
-    : "pointer-events-auto fixed inset-0 z-20 flex flex-col items-center justify-center bg-ink/85 p-3";
-  const card = world ? "contents" : "flex max-h-full w-full max-w-md flex-col gap-2 overflow-y-auto rounded-3xl bg-ink-2 p-4";
-
-  return (
-    <div data-scene-strip={world ? "" : undefined} className={wrap} style={world ? { paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" } : undefined}>
-      <div role="dialog" aria-label="Key Trial" className={card}>
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="font-display text-sm font-extrabold text-gold">Key Trial · Key {view.key}</p>
-            <p className="font-display text-xl font-extrabold leading-tight">{info.name}</p>
-          </div>
-          <div className="flex items-center gap-1 text-lg" aria-label={`${view.lives} ${view.lives === 1 ? "life" : "lives"} left`}>
-            {[0, 1].map((i) => (
-              <span key={i} className={i < view.lives ? "" : "opacity-25 grayscale"} aria-hidden="true">
-                ❤️
-              </span>
-            ))}
-          </div>
-        </div>
-        {rival && (
-          <p className="loota-wonder-banner rounded-lg bg-danger/20 px-2 py-1 text-center text-xs font-extrabold text-paper ring-1 ring-danger" aria-label="Showdown">
-            ⚔️ Showdown! {rival} is in this trial too: finish first for +50
-          </p>
-        )}
-        <div className="h-2.5 overflow-hidden rounded-full bg-line" role="timer" aria-label={left === null ? "Starting" : `${Math.ceil(left)} seconds left`}>
-          <div className={`h-full rounded-full transition-[width] duration-200 ${urgent ? "loota-pulse bg-danger" : clockShare < 0.4 ? "bg-[#F28C28]" : "bg-gold"}`} style={{ width: `${clockShare * 100}%` }} />
-        </div>
-        {Object.keys(racers).length > 0 && (
-          <div className="flex flex-col gap-1 rounded-xl bg-danger/10 p-2 ring-1 ring-danger/40" aria-label="The race">
-            {[["me", { name: "You", p: myShare }] as const, ...Object.entries(racers)]
-              .sort((a, b) => b[1].p - a[1].p)
-              .map(([id, r]) => (
-                <div key={id} className="flex items-center gap-2 text-xs">
-                  <span className={`w-24 truncate font-bold ${id === "me" ? "text-gold" : "text-[#FF8A8A]"}`}>{id === "me" ? "🔑 You" : `⚔️ ${r.name}`}</span>
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
-                    <div className={`h-full rounded-full transition-[width] duration-300 ${id === "me" ? "bg-gold" : "bg-danger"}`} style={{ width: `${Math.round(r.p * 100)}%` }} />
-                  </div>
-                  <span className="w-11 text-right font-bold">{r.p >= 1 ? "Done!" : `${Math.round(r.p * 100)}%`}</span>
+  const banner = (
+    <>
+      {rival && (
+        <p className="loota-wonder-banner rounded-lg bg-danger/20 px-2 py-1 text-center text-xs font-extrabold text-paper ring-1 ring-danger" aria-label="Showdown">
+          ⚔️ Showdown! {rival} is in this trial too: finish first for +50
+        </p>
+      )}
+      {started && Object.keys(racers).length > 0 && (
+        <div className="mt-2 flex flex-col gap-1 rounded-xl bg-danger/10 p-2 ring-1 ring-danger/40" aria-label="The race">
+          {[["me", { name: "You", p: myShare }] as const, ...Object.entries(racers)]
+            .sort((a, b) => b[1].p - a[1].p)
+            .map(([id, r]) => (
+              <div key={id} className="flex items-center gap-2 text-xs">
+                <span className={`w-24 truncate font-bold ${id === "me" ? "text-gold" : "text-[#FF8A8A]"}`}>{id === "me" ? "🔑 You" : `⚔️ ${r.name}`}</span>
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
+                  <div className={`h-full rounded-full transition-[width] duration-300 ${id === "me" ? "bg-gold" : "bg-danger"}`} style={{ width: `${Math.round(r.p * 100)}%` }} />
                 </div>
-              ))}
-          </div>
-        )}
-        <button type="button" onClick={() => setShowRule((s) => !s)} className="text-left text-xs leading-snug text-paper/80">
-          <span className="mr-1 font-bold text-gold">{keeper}:</span>
-          {showRule ? info.rule : "Tap to see the rules."}
-          {!warn && showRule && <span className="text-muted"> No warnings at this key: a wrong answer costs a life.</span>}
-        </button>
-
-        <div key={JSON.stringify(view.puzzle)} className={`relative mx-auto w-full max-w-[min(100%,26rem)] ${shake ? (shake % 2 ? "loota-shake" : "loota-shake-again") : ""}`}>
-          {solved && (
-            <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex aspect-square items-center justify-center rounded-xl ring-4 ring-gold" aria-live="polite">
-              <span className="loota-wonder-banner rounded-2xl bg-ink px-5 py-2 font-display text-3xl font-extrabold text-gold shadow-lg ring-2 ring-gold">Solved!</span>
-            </div>
-          )}
-          {!view.puzzle ? (
-            <div className="flex aspect-square w-full items-center justify-center rounded-xl bg-ink-2 text-sm text-muted">The chest creaks open…</div>
-          ) : (
-            <PuzzleBoard kind={view.puzzleKind} puzzle={view.puzzle} warn={warn} disabled={sending || solved || left === 0} onDone={send} onProgress={share} />
-          )}
+                <span className="w-11 text-right font-bold">{r.p >= 1 ? "Done!" : `${Math.round(r.p * 100)}%`}</span>
+              </div>
+            ))}
         </div>
-        {note && (
-          <p role="status" className="rounded-lg bg-danger/20 px-2 py-1 text-center text-sm font-bold text-paper">
-            {note}
-          </p>
-        )}
-        <p className={`text-center text-[11px] ${urgent ? "font-bold text-danger" : "text-muted"}`}>
-          {left === null ? "Opening the chest…" : `${Math.ceil(left)} s left · time running out throws you 2 km away`}
+      )}
+    </>
+  );
+
+  // Its own page (owner, 21 Dec 2026): the start card, then the puzzle alone with the clock big on the right
+  return (
+    <RiddleStage
+      label={`Key Trial · Key ${view.key}`}
+      kind={view.puzzleKind}
+      level={view.level}
+      seconds={view.seconds}
+      phase={started && view.puzzle ? "play" : "start"}
+      starting={started && !view.puzzle}
+      left={left}
+      onStart={() => setStarted(true)}
+      banner={banner}
+      note={note}
+      footer={
+        <p className="text-center text-[11px] text-muted">
+          {keeper}: {stepped ? "answer each one to get the next." : PUZZLE_NAMES[view.puzzleKind]?.rule}
           {sending ? " · checking…" : ""}
         </p>
+      }
+    >
+      <div
+        key={JSON.stringify(view.puzzle)}
+        className={`relative w-full ${stepped ? "flex flex-1 justify-center" : "max-w-[min(100%,30rem,62dvh)]"} ${shake ? (shake % 2 ? "loota-shake" : "loota-shake-again") : ""}`}
+      >
+        {solved && (
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl ring-4 ring-gold" aria-live="polite">
+            <span className="loota-wonder-banner rounded-2xl bg-ink px-5 py-2 font-display text-3xl font-extrabold text-gold shadow-lg ring-2 ring-gold">Solved!</span>
+          </div>
+        )}
+        {view.puzzle != null && (
+          <PuzzleBoard
+            kind={view.puzzleKind}
+            puzzle={view.puzzle}
+            warn={warn}
+            disabled={sending || solved || left === 0}
+            onDone={send}
+            onProgress={share}
+            check={stepped ? checkOne : undefined}
+          />
+        )}
       </div>
-    </div>
+    </RiddleStage>
   );
 }
 
@@ -267,7 +280,23 @@ type PlayProps = { disabled: boolean; onDone: (a: unknown) => void; onProgress: 
  * A puzzle's board, of any kind (the Key Trial's, and a room's in the hunt city: owner, 3 Nov 2026): played to the
  * end, it hands over the answer (onDone); onProgress says how far along it is. `warn`: point out a mistake as it's made.
  */
-export function PuzzleBoard({ kind, puzzle, warn = true, disabled, onDone, onProgress = () => {} }: { kind: string; puzzle: unknown; warn?: boolean } & Omit<PlayProps, "onProgress"> & { onProgress?: PlayProps["onProgress"] }) {
+export function PuzzleBoard({
+  kind,
+  puzzle,
+  warn = true,
+  disabled,
+  onDone,
+  onProgress = () => {},
+  check,
+  stepped = false,
+}: { kind: string; puzzle: unknown; warn?: boolean } & Omit<PlayProps, "onProgress"> & {
+  onProgress?: PlayProps["onProgress"];
+  /** A puzzle of questions asked one at a time, each checked by the game's server (owner, 21 Dec 2026). */
+  check?: (index: number, answer: unknown) => Promise<StepVerdict>;
+  /** One at a time, watched (the broadcast). */
+  stepped?: boolean;
+}) {
+  if ((check || stepped) && STEPPED_KINDS.includes(kind as PuzzleKind)) return <StepPlay kind={kind} puzzle={puzzle} disabled={disabled} check={check} onDone={onDone} onProgress={onProgress} />;
   if (kind === "sentries") return <SentriesPlay p={puzzle as SentriesP} warn={warn} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "route") return <RoutePlay p={puzzle as RouteP} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "tornmap") return <TornMapPlay p={puzzle as TornMapPuzzle} disabled={disabled} onDone={onDone} onProgress={onProgress} />;

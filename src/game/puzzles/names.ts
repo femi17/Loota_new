@@ -34,9 +34,11 @@ export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = 
     name: "Grammar",
     rule: "Each sentence has a gap. Pick the word that fills it correctly.",
   },
+  // Maths, not only algebra (owner, 21 Dec 2026: "word math, not only factorization… what come after in a fibonnaci
+  // series… simply and yet trickish"): the kind keeps its old name, "algebra", in the database.
   algebra: {
-    name: "Algebra",
-    rule: "Find x in each equation (a whole number), and type it in.",
+    name: "Maths",
+    rule: "Equations, number patterns and word sums. Every answer is a whole number: type it in.",
   },
   countries: {
     name: "Name the countries",
@@ -67,3 +69,44 @@ export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = 
     rule: "Dye every square indigo or white. Each row and column has as many of each; never three alike side by side. = means the same, × means different.",
   },
 };
+
+/**
+ * How many questions a puzzle of questions has, by level (1–3): the same numbers makePuzzle uses (index.ts reads them
+ * from here), so the start card can say "solve 5 questions" before the puzzle is made.
+ */
+export const PUZZLE_COUNTS: Partial<Record<PuzzleKind, [number, number, number]>> = {
+  grammar: [4, 5, 6],
+  algebra: [5, 5, 5],
+  flags: [3, 4, 5],
+  brands: [3, 4, 5],
+  vowels: [3, 4, 5],
+};
+
+/**
+ * The puzzles asked one question at a time, full screen (owner, 21 Dec 2026: "instead of showing all the 5 questions at
+ * once… when they submit the answer, the next question comes… it stays on the same question till they get it").
+ */
+export const STEPPED_KINDS: PuzzleKind[] = ["grammar", "algebra", "flags", "brands", "vowels"];
+
+const lvl = (level: number) => Math.max(1, Math.min(3, Math.round(level || 1))) - 1;
+export const puzzleCount = (kind: PuzzleKind, level: number) => PUZZLE_COUNTS[kind]?.[lvl(level)] ?? null;
+
+/** The start card's line (owner, 21 Dec 2026: "Category - Sudoku, solve the missing cell, timer 70sec"). */
+export function puzzleTask(kind: PuzzleKind, level: number): string {
+  const n = puzzleCount(kind, level);
+  if (n) return `Solve ${n} questions to pass this round. All must be right.`;
+  const tasks: Partial<Record<PuzzleKind, string>> = {
+    sudoku: "Fill in the missing cells.",
+    route: "Draw one route through every square.",
+    threads: "Join every pair of matching beads.",
+    plots: "Divide the land into plots.",
+    patchwork: "Fill the outline with every patch.",
+    adire: "Dye every square indigo or white.",
+    sentries: "Post a sentry in every row and column.",
+    tornmap: "Put the torn map back together.",
+    countries: "Name 5 countries that start with the letter.",
+    chain: "Make the word chain before the time runs out.",
+    ladder: "Climb the word ladder before the time runs out.",
+  };
+  return tasks[kind] ?? "Solve the puzzle.";
+}

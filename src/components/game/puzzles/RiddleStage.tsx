@@ -1,0 +1,397 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { PUZZLE_NAMES, puzzleCount, puzzleTask, type PuzzleKind } from "@/game/puzzles/names";
+import { cue } from "@/game/sound";
+import { useAnswer } from "./mirror";
+
+/**
+ * The puzzle's own page (owner, 21 Dec 2026: "It shows the category, and the time, with a push start button. Then it
+ * goes full screen or full page, nothing else shows except the riddle question, with the time showing on the right side
+ * big and counting down… so nothing is cut off… at that point the user chose to answer, nothing else matters"). It
+ * covers the whole page (not the browser's full screen: iPhones can't, and that switch is the player's own), above the
+ * map and the 3D world. First the start card: the category, what it takes, the time, and PUSH TO START (the clock starts
+ * only then). Then the puzzle alone, with the clock big on the right.
+ */
+export function RiddleStage({
+  label,
+  kind,
+  level,
+  seconds,
+  count,
+  task,
+  phase,
+  left,
+  starting = false,
+  onStart,
+  onLater,
+  banner,
+  note,
+  children,
+  footer,
+}: {
+  /** Where it is: "Key Trial · Key 2", "Box 3". */
+  label: string;
+  kind: string;
+  level: number;
+  seconds: number;
+  /** How many questions (from the server, or worked out from the kind and level). */
+  count?: number | null;
+  task?: string | null;
+  phase: "start" | "play";
+  /** Seconds left while playing (null: still opening). */
+  left: number | null;
+  /** PUSH TO START pressed: waiting for the puzzle. */
+  starting?: boolean;
+  onStart: () => void;
+  /** Leave (the start card: nothing has started; playing: the clock keeps running). */
+  onLater?: () => void;
+  banner?: ReactNode;
+  note?: string | null;
+  children?: ReactNode;
+  footer?: ReactNode;
+}) {
+  // In the browser only (the page goes on document.body)
+  const here = useSyncExternalStore(noChange, () => true, () => false);
+  const info = PUZZLE_NAMES[kind as PuzzleKind];
+  const name = info?.name ?? "Puzzle";
+  const n = count ?? puzzleCount(kind as PuzzleKind, level);
+  const line = task ?? puzzleTask(kind as PuzzleKind, level);
+  if (!here) return null;
+
+  const page =
+    phase === "start" ? (
+      <div className="flex min-h-full flex-col items-center justify-center gap-5 px-5 py-8 text-center" data-riddle-start="">
+        <p className="text-xs font-extrabold uppercase tracking-[0.25em] text-gold">{label}</p>
+        <div className="flex flex-col gap-1">
+          <p className="text-sm font-bold uppercase tracking-widest text-muted">Category</p>
+          <p className="font-display text-5xl font-extrabold leading-none text-paper" data-riddle-category="">
+            {name}
+          </p>
+        </div>
+        <p className="max-w-sm text-lg font-bold leading-snug text-paper/90" data-riddle-task="">
+          {line}
+        </p>
+        <div className="flex items-center gap-6 rounded-2xl bg-ink-2 px-6 py-3 ring-1 ring-line">
+          {n ? (
+            <div className="flex flex-col items-center">
+              <span className="font-display text-3xl font-extrabold text-gold">{n}</span>
+              <span className="text-xs font-bold uppercase tracking-wider text-muted">questions</span>
+            </div>
+          ) : null}
+          <div className="flex flex-col items-center">
+            <span className="font-display text-3xl font-extrabold text-gold" data-riddle-seconds={seconds}>
+              {seconds}
+            </span>
+            <span className="text-xs font-bold uppercase tracking-wider text-muted">seconds</span>
+          </div>
+        </div>
+        {info?.rule && <p className="max-w-sm text-sm leading-snug text-paper/70">{info.rule}</p>}
+        {banner}
+        <button
+          type="button"
+          disabled={starting}
+          onClick={onStart}
+          data-riddle-go=""
+          className="loota-pulse mt-2 flex h-36 w-36 items-center justify-center rounded-full bg-gold font-display text-2xl font-extrabold leading-tight text-ink shadow-[0_0_0_8px_rgba(242,183,5,0.25)] active:scale-95 disabled:opacity-60"
+        >
+          {starting ? "Opening…" : (
+            <span>
+              PUSH
+              <br />
+              TO START
+            </span>
+          )}
+        </button>
+        <p className="text-xs text-muted">The clock starts when you push. Running out of time throws you about 2 km away.</p>
+        {onLater && !starting && (
+          <button type="button" onClick={onLater} className="h-10 rounded-xl px-4 text-sm font-bold text-paper/70 underline">
+            Not now
+          </button>
+        )}
+      </div>
+    ) : (
+      <div className="flex min-h-full flex-col" data-riddle-play="">
+        <div className="sticky top-0 z-10 flex items-center gap-3 bg-ink/95 px-4 pb-2 pt-3 backdrop-blur-sm" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[11px] font-extrabold uppercase tracking-[0.2em] text-gold">{label}</p>
+            <p className="truncate font-display text-2xl font-extrabold leading-tight">{name}</p>
+          </div>
+          {onLater && (
+            <button type="button" onClick={onLater} className="h-9 shrink-0 rounded-lg border border-line px-2 text-xs font-bold text-paper/80" aria-label="Leave the puzzle (the clock keeps running)">
+              Leave
+            </button>
+          )}
+          <BigClock left={left} seconds={seconds} />
+        </div>
+        <div className="h-2 w-full bg-line" aria-hidden="true">
+          <div
+            className={`h-full transition-[width] duration-200 ${left !== null && left <= 10 ? "bg-danger" : left !== null && left / seconds < 0.4 ? "bg-[#F28C28]" : "bg-gold"}`}
+            style={{ width: `${left === null ? 100 : Math.max(0, Math.min(1, left / seconds)) * 100}%` }}
+          />
+        </div>
+        {banner && <div className="px-4 pt-2">{banner}</div>}
+        <div className="flex flex-1 flex-col items-center px-4 pb-4 pt-4">{children}</div>
+        {note && (
+          <p role="status" className="mx-4 mb-2 rounded-lg bg-danger/20 px-2 py-1.5 text-center text-sm font-bold text-paper">
+            {note}
+          </p>
+        )}
+        {footer && <div className="px-4 pb-3">{footer}</div>}
+      </div>
+    );
+
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={`${label}: ${name}`} className="fixed inset-0 z-[65] overflow-y-auto overscroll-contain bg-ink text-paper" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} data-riddle-stage={phase}>
+      {page}
+    </div>,
+    document.body,
+  );
+}
+
+const noChange = () => () => {};
+
+/** The clock, big, on the right: red and beating in the last ten seconds. */
+export function BigClock({ left, seconds }: { left: number | null; seconds: number }) {
+  const s = left === null ? seconds : Math.max(0, Math.ceil(left));
+  const urgent = left !== null && s <= 10;
+  return (
+    <div
+      role="timer"
+      aria-label={`${s} seconds left`}
+      data-riddle-left={s}
+      className={`flex shrink-0 items-baseline gap-1 rounded-2xl px-3 py-1 font-mono font-extrabold tabular-nums ${urgent ? "animate-pulse bg-danger text-white" : "bg-ink-2 text-gold ring-1 ring-line"}`}
+    >
+      <span className="text-5xl leading-none">{s}</span>
+      <span className="text-sm">s</span>
+    </div>
+  );
+}
+
+type ChoiceItem = { sentence?: string; image?: string; clue?: string; options: string[]; struck?: number[] };
+type SumItem = { equation: string; ask?: string };
+type WordItem = { shown: string; clue: string; letters: number };
+/** What a check of one answer says: right (on to the next), wrong (stay), or stop (out of time, or gone). */
+export type StepVerdict = "right" | "wrong" | "stop";
+
+const letters = (s: string) => s.toUpperCase().replace(/[^A-Z]/g, "");
+
+/**
+ * A puzzle of questions, one at a time (owner, 21 Dec 2026: "Then question 1… when they submit the answer, the next
+ * question comes. If they miss, it stays on the same question till they get it, the timer does not stop… all must be
+ * correct for the next question comes along"). Each answer is checked by the game's server (`check`); the last one
+ * right hands them all over (`onDone`), as the whole puzzle's answer. On the broadcast (no `check`) it shows the
+ * question the hunter is on and what they've typed.
+ */
+export function StepPlay({
+  kind,
+  puzzle,
+  disabled,
+  check,
+  onDone,
+  onProgress = () => {},
+}: {
+  kind: string;
+  puzzle: unknown;
+  disabled: boolean;
+  check?: (index: number, answer: unknown) => Promise<StepVerdict>;
+  onDone: (answer: unknown) => void;
+  onProgress?: (share: number) => void;
+}) {
+  const p = puzzle as { items?: (ChoiceItem & SumItem)[]; theme?: string; words?: WordItem[] };
+  const choice = kind === "grammar" || kind === "flags" || kind === "brands";
+  const vowels = kind === "vowels";
+  const total = vowels ? (p.words?.length ?? 0) : (p.items?.length ?? 0);
+  const [step, setStep] = useAnswer<number>("step", 0);
+  const [given, setGiven] = useAnswer<(number | string | null)[]>("given", () => Array.from({ length: total }, () => null));
+  const [typed, setTyped] = useAnswer<string>("typed", "");
+  const [missed, setMissed] = useAnswer<number[]>("missed", []);
+  const [busy, setBusy] = useState(false);
+  const [shake, setShake] = useState(0);
+  const [wrong, setWrong] = useState<string | null>(null); // what was given, when it was wrong
+  const [finished, setFinished] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const watching = !check;
+  const i = Math.min(step, Math.max(0, total - 1));
+
+  useEffect(() => onProgress(given.filter((g) => g !== null).length / Math.max(1, total)), [given, total, onProgress]);
+  useEffect(() => {
+    if (!watching && !choice) input.current?.focus();
+  }, [i, watching, choice]);
+
+  async function submit(answer: number | string) {
+    if (!check || busy || disabled || finished) return;
+    setBusy(true);
+    setWrong(null);
+    const verdict = await check(i, answer).catch(() => "wrong" as StepVerdict);
+    setBusy(false);
+    if (verdict === "stop") return;
+    if (verdict === "wrong") {
+      cue("wrong");
+      setShake((k) => k + 1);
+      if (choice && typeof answer === "number") {
+        setMissed((m) => [...m, answer]);
+        setWrong(p.items?.[i]?.options[answer] ?? "");
+      } else {
+        // The box empties for the next try, and says what was wrong
+        setWrong(String(answer));
+        setTyped("");
+        input.current?.focus();
+      }
+      return;
+    }
+    cue("right");
+    const all = given.map((g, k) => (k === i ? answer : g));
+    setGiven(all);
+    setTyped("");
+    setMissed([]);
+    if (i + 1 >= total) {
+      setFinished(true);
+      onDone(choice || kind === "algebra" ? all.map((a) => Number(a)) : all.map((a) => letters(String(a ?? ""))));
+      return;
+    }
+    setStep(i + 1);
+  }
+
+  if (!total) return null;
+  const item = p.items?.[i];
+  const word = p.words?.[i];
+  const ask = item?.ask ?? "x =";
+  const sum = kind === "algebra" && item;
+  const wordy = sum && ask === "Answer =";
+  const fits = (() => {
+    if (!word) return true;
+    const t = letters(typed);
+    const shown = word.shown.replace(/ /g, "");
+    return [...t].every((ch, j) => shown[j] === undefined || shown[j] === "_" || shown[j] === ch);
+  })();
+  const ready = vowels ? !!word && letters(typed).length === word.letters && fits : /^-?\d+$/.test(typed.trim());
+
+  return (
+    <div className="flex w-full max-w-xl flex-1 flex-col gap-4" data-step={i} data-steps={total}>
+      {/* Where they are: question 2 of 5, each done one ticked */}
+      <div className="flex items-center gap-3">
+        <p className="font-display text-lg font-extrabold text-gold" data-step-label="">
+          Question {i + 1} of {total}
+        </p>
+        <div className="flex flex-1 justify-end gap-1.5" aria-hidden="true">
+          {Array.from({ length: total }, (_, k) => (
+            <span key={k} className={`h-2.5 w-6 rounded-full ${given[k] !== null ? "bg-[#3DD68C]" : k === i ? "bg-gold" : "bg-line"}`} />
+          ))}
+        </div>
+      </div>
+      {vowels && p.theme && <p className="rounded-xl bg-[#F5ECD8] px-3 py-2 text-center font-display text-lg font-extrabold text-[#3A2410]">{p.theme}</p>}
+
+      <div key={i} className={`flex flex-col gap-4 ${shake ? (shake % 2 ? "loota-shake" : "loota-shake-again") : ""}`}>
+        {/* The question, big */}
+        {choice && item && (
+          <div className="flex flex-col items-center gap-3 rounded-2xl bg-ink-2 p-4 ring-1 ring-line">
+            {item.image && (
+              // A flag or a logo, drawn from its own file (its name doesn't say whose it is)
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={item.image} alt={`Picture ${i + 1}`} className="h-32 w-auto max-w-full rounded-md shadow ring-1 ring-black/20" draggable={false} />
+            )}
+            {item.sentence && (
+              <p className="text-center text-2xl font-bold leading-snug">
+                {item.sentence.split("___").map((part, k, all) => (
+                  <span key={k}>
+                    {part}
+                    {k < all.length - 1 && <span className="mx-1 inline-block min-w-16 border-b-2 border-gold text-center text-gold">&nbsp;</span>}
+                  </span>
+                ))}
+              </p>
+            )}
+            {item.clue && <p className="text-center text-xl font-bold">{item.clue}</p>}
+          </div>
+        )}
+        {sum && (
+          <div className="rounded-2xl bg-ink-2 px-4 py-6 text-center ring-1 ring-line">
+            <p className={wordy ? "text-2xl font-bold leading-snug" : "font-mono text-4xl font-extrabold leading-tight text-gold"} data-question="">
+              {item.equation}
+            </p>
+          </div>
+        )}
+        {vowels && word && (
+          <div className="flex flex-col items-center gap-2 rounded-2xl bg-ink-2 px-4 py-6 text-center ring-1 ring-line">
+            <p className="font-mono text-4xl font-extrabold tracking-[0.3em] text-gold" aria-label={`Word ${i + 1}: ${word.shown.replace(/_/g, " blank ")}`}>
+              {word.shown}
+            </p>
+            <p className="text-lg text-paper/80">{word.clue}</p>
+          </div>
+        )}
+
+        {/* The answer: tap one (a choice is sent as it's tapped), or type it and send */}
+        {choice && item && (
+          <div className="grid grid-cols-2 gap-2.5">
+            {item.options.map((o, j) => {
+              const out = item.struck?.includes(j) || missed.includes(j);
+              return out ? (
+                <span key={j} data-struck="" className="flex min-h-14 items-center justify-center rounded-xl bg-ink px-2 text-center text-base font-bold text-paper/35 line-through ring-1 ring-line/50">
+                  {item.struck?.includes(j) ? `🦉 ${o}` : o}
+                </span>
+              ) : (
+                <button
+                  key={j}
+                  type="button"
+                  disabled={disabled || busy || watching || finished}
+                  onClick={() => void submit(j)}
+                  data-option={j}
+                  className={`min-h-14 rounded-xl px-2 text-base font-bold ring-1 active:bg-gold active:text-ink ${given[i] === j ? "bg-gold text-ink ring-gold" : "bg-ink-2 text-paper ring-line"} disabled:opacity-60`}
+                >
+                  {o}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {!choice && (
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (ready) void submit(vowels ? letters(typed) : Number(typed.trim()));
+            }}
+          >
+            <label className="flex items-center gap-3">
+              <span className="shrink-0 font-mono text-2xl font-extrabold">{vowels ? "Word =" : ask}</span>
+              <input
+                ref={input}
+                value={typed}
+                disabled={disabled || watching || finished}
+                inputMode={vowels ? "text" : "numeric"}
+                autoCapitalize={vowels ? "characters" : "off"}
+                autoComplete="off"
+                spellCheck={false}
+                enterKeyHint="send"
+                aria-label={vowels ? `Word ${i + 1}` : `Answer to question ${i + 1}`}
+                data-answer=""
+                onChange={(e) => {
+                  setTyped(vowels ? e.target.value.toUpperCase().slice(0, 24) : e.target.value.replace(/[^\d-]/g, "").slice(0, 5));
+                }}
+                className={`h-16 min-w-0 flex-1 rounded-xl border-2 bg-ink-2 px-3 text-center font-mono text-3xl font-extrabold text-paper outline-none ${
+                  wrong !== null || !fits ? "border-danger" : "border-line focus:border-gold"
+                } ${vowels ? "uppercase tracking-widest" : ""}`}
+              />
+            </label>
+            {!fits && <p className="text-center text-sm text-danger-text">The consonants don&apos;t match: only add vowels.</p>}
+            <button type="submit" disabled={!ready || busy || disabled || watching || finished} data-submit="" className="h-14 rounded-xl bg-gold font-display text-xl font-extrabold text-ink disabled:opacity-35">
+              {busy ? "Checking…" : "Submit ✓"}
+            </button>
+          </form>
+        )}
+      </div>
+
+      {wrong !== null && (
+        <p role="status" className="rounded-xl bg-danger/20 px-3 py-2 text-center text-lg font-extrabold text-paper" data-step-wrong="">
+          ✗ {wrong ? `“${wrong}” is not right.` : "Not right."} Try again: the clock is running!
+        </p>
+      )}
+      {finished && (
+        <p role="status" className="rounded-xl bg-[#1E9E62]/25 px-3 py-2 text-center text-lg font-extrabold text-paper">
+          ✓ All {total} right!
+        </p>
+      )}
+    </div>
+  );
+}

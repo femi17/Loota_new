@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { makeFreshPuzzle, puzzleSeconds } from "@/game/puzzles";
+import { makeFreshPuzzle, puzzleCount, puzzleSeconds, puzzleTask } from "@/game/puzzles";
 import { roomKind, roomLevel, roomSeed } from "@/lib/house-rooms";
 import { rememberPuzzle, seenInBoxes } from "@/lib/seen-puzzles";
 import { withAids } from "@/lib/aids";
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   const { data: auth } = await supabase.auth.getClaims();
   const uid = auth?.claims?.sub;
   if (!uid) return Response.json({ error: "Not signed in" }, { status: 401 });
-  const body = (await request.json().catch(() => null)) as { hunt?: string; room?: number } | null;
+  const body = (await request.json().catch(() => null)) as { hunt?: string; room?: number; peek?: boolean } | null;
   const room = Number(body?.room);
   if (!body?.hunt || !Number.isInteger(room) || room < 1 || room > 7) return Response.json({ ok: false, reason: "no_room" }, { status: 400 });
 
@@ -29,6 +29,9 @@ export async function POST(request: Request) {
   const key = hp?.house_key ?? (hp?.keys_held ?? 0) + 1;
   const kind = roomKind(uid, body.hunt, key, room);
   const level = roomLevel(key);
+  // `peek`: what the box holds, before its clock starts (owner, 21 Dec 2026: the category and the time, "with a push
+  // start button"). Only for a new puzzle: one already under way (a reload) opens straight back into it.
+  if (body.peek && step.fresh) return Response.json({ ok: true, peek: true, kind, level, seconds: puzzleSeconds(kind, level), count: puzzleCount(kind, level), task: puzzleTask(kind, level) });
   // Never what they had before, in any box or try (a new letter, flags, start word…), and where it can, not what the
   // other hunters at this hunt have now
   const seen = await seenInBoxes(admin, uid, kind, body.hunt);

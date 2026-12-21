@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { makeFreshPuzzle, puzzleSeconds } from "@/game/puzzles";
+import { makeFreshPuzzle, puzzleCount, puzzleSeconds, puzzleTask } from "@/game/puzzles";
 import { roomKind, roomLevel, roomSeed } from "@/lib/house-rooms";
 import { rememberPuzzle, seenInBoxes } from "@/lib/seen-puzzles";
 import { withAids } from "@/lib/aids";
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   const { data: auth } = await supabase.auth.getClaims();
   const uid = auth?.claims?.sub;
   if (!uid) return Response.json({ error: "Not signed in" }, { status: 401 });
-  const body = (await request.json().catch(() => null)) as { room?: number } | null;
+  const body = (await request.json().catch(() => null)) as { room?: number; peek?: boolean } | null;
   const room = Number(body?.room);
   if (!Number.isInteger(room) || room < 1 || room > 7) return Response.json({ ok: false, reason: "no_room" }, { status: 400 });
 
@@ -29,6 +29,9 @@ export async function POST(request: Request) {
   if (!step?.ok || step.open || !step.wager) return Response.json(step ?? { ok: false, reason: "error" });
   const kind = roomKind(uid, step.wager, DJINN_LEVEL_KEY, room);
   const level = roomLevel(DJINN_LEVEL_KEY);
+  // `peek`: what the lock holds, before its clock starts (owner, 21 Dec 2026: "push start button"); a puzzle already
+  // under way opens straight back into it.
+  if (body?.peek && step.fresh) return Response.json({ ok: true, peek: true, kind, level, seconds: puzzleSeconds(kind, level), count: puzzleCount(kind, level), task: puzzleTask(kind, level) });
   // Never what they had before, in any box or try (a new letter, flags, start word…), and where it can, not what other
   // players have had lately
   const seen = await seenInBoxes(admin, uid, kind);

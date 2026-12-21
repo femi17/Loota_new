@@ -19,9 +19,9 @@ import { checkFlags, makeFlags, type FlagsPuzzle } from "./flags.ts";
 import { checkBrands, makeBrands, type BrandsPuzzle } from "./brands.ts";
 import { checkChain, checkLadder, makeChain, makeLadder } from "./wordgames.ts";
 import { WORD_GAME_SECONDS, type WordGamePuzzle } from "./words.ts";
-import type { PuzzleKind } from "./names.ts";
+import { PUZZLE_COUNTS, type PuzzleKind } from "./names.ts";
 
-export { PUZZLE_NAMES, type PuzzleKind } from "./names.ts";
+export { PUZZLE_NAMES, PUZZLE_COUNTS, STEPPED_KINDS, puzzleCount, puzzleTask, type PuzzleKind } from "./names.ts";
 
 export type AnyPuzzle = SentriesPuzzle | RoutePuzzle | AdirePuzzle | TornMapPuzzle | SudokuPuzzle | ThreadsPuzzle | PlotsPuzzle | PatchworkPuzzle | VowelsPuzzle | GrammarPuzzle | AlgebraPuzzle | CountriesPuzzle | FlagsPuzzle | BrandsPuzzle | WordGamePuzzle;
 
@@ -68,15 +68,15 @@ export function makePuzzle(kind: PuzzleKind, level: number, seed: number, penalt
   if (kind === "threads") return makeThreads(seed, [5, 5, 6][l - 1], [4, 5, 5][l - 1]);
   if (kind === "plots") return makePlots(seed, [5, 5, 6][l - 1], [6, 7, 8][l - 1]);
   if (kind === "patchwork") return makePatchwork(seed, [4, 4, 5][l - 1]);
-  if (kind === "vowels") return makeVowels(seed, [3, 4, 5][l - 1], l);
+  if (kind === "vowels") return makeVowels(seed, PUZZLE_COUNTS.vowels![l - 1], l);
   // The quick ones (owner, 4 Nov 2026: "grammar, simple algebra, type 5 coutries starting with L, guess the flag, …
   // guess the brand")
   // More of them at the later keys (owner, 8 Nov 2026: "the questions are cheap not tasking").
-  if (kind === "grammar") return makeGrammar(seed, [4, 5, 6][l - 1], l, penalty);
-  if (kind === "algebra") return makeAlgebra(seed, l, [3, 4, 4][l - 1]);
+  if (kind === "grammar") return makeGrammar(seed, PUZZLE_COUNTS.grammar![l - 1], l, penalty);
+  if (kind === "algebra") return makeAlgebra(seed, l, PUZZLE_COUNTS.algebra![l - 1]);
   if (kind === "countries") return makeCountries(seed, 5, l); // six is more typing than its time allows (puzzle-sixty-check)
-  if (kind === "flags") return makeFlags(seed, [3, 4, 5][l - 1], penalty);
-  if (kind === "brands") return makeBrands(seed, [3, 4, 5][l - 1], penalty);
+  if (kind === "flags") return makeFlags(seed, PUZZLE_COUNTS.flags![l - 1], penalty);
+  if (kind === "brands") return makeBrands(seed, PUZZLE_COUNTS.brands![l - 1], penalty);
   // The word games (owner, 2 Dec 2026): a start word, and 12, 16 or 20 words to make from it (the ladder 10, 13 or 16)
   if (kind === "chain") return makeChain(seed, l);
   if (kind === "ladder") return makeLadder(seed, l);
@@ -138,6 +138,18 @@ export function rightCount(kind: PuzzleKind, answer: unknown, solution: unknown)
     kind === "vowels" ? checkVowels([s as string], [a as string]) : kind === "grammar" || kind === "algebra" || kind === "flags" || kind === "brands" ? Number(a) === s : null;
   if (one(answer[0], solution[0]) === null) return null;
   return { right: solution.filter((s, i) => one(answer[i], s)).length, of: solution.length };
+}
+
+/**
+ * Is one question of a puzzle of questions right (owner, 21 Dec 2026: one question at a time, "it stays on the same
+ * question till they get it")? Null when the kind isn't asked one at a time or the question isn't there.
+ */
+export function checkOne(kind: PuzzleKind, solution: unknown, index: number, answer: unknown): boolean | null {
+  if (!Array.isArray(solution) || !Number.isInteger(index) || index < 0 || index >= solution.length || answer == null) return null;
+  const s = solution[index];
+  if (kind === "vowels") return typeof answer === "string" && checkVowels([s as string], [answer]);
+  if (kind === "grammar" || kind === "algebra" || kind === "flags" || kind === "brands") return String(answer).trim() !== "" && Number(answer) === s;
+  return null;
 }
 
 /**

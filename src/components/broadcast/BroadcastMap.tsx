@@ -2655,7 +2655,8 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
                 <FitBox grow={2.6}>
                   <div className="w-[22rem]">
                     <AnswerMirror.Provider value={{ shown: sceneCard.answers }}>
-                      <PuzzleBoard key={sceneCard.n} kind={sceneCard.puzzleKind} puzzle={sceneCard.puzzle} disabled onDone={() => {}} />
+                      {/* One question at a time, as the hunter has it (owner, 21 Dec 2026) */}
+                      <PuzzleBoard key={sceneCard.n} kind={sceneCard.puzzleKind} puzzle={sceneCard.puzzle} disabled onDone={() => {}} stepped />
                     </AnswerMirror.Provider>
                   </div>
                 </FitBox>

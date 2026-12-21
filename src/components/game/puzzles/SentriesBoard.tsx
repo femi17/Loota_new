@@ -57,7 +57,7 @@ export function SentriesBoard({
 
   return (
     <div
-      className="grid aspect-square w-full touch-manipulation select-none overflow-hidden rounded-xl ring-2 ring-[#3A2410]"
+      className="grid aspect-square w-full short:w-[min(calc(100dvh-7rem),46vw)] short:shrink-0 touch-manipulation select-none overflow-hidden rounded-xl ring-2 ring-[#3A2410]"
       style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }}
       role="grid"
       aria-label="Sentries board"

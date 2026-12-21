@@ -8,11 +8,12 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Switched off (owner, 20 Dec 2026): sideways full screen left too little height for a riddle's question and how to
- * solve it (the box puzzle card was cut off), and a "scroll for more" would slow players down. Upright in the browser
- * fits every card. Set true to bring back the lobby's full screen, the map's offer and its switch.
+ * Switched off on 20 Dec 2026 (sideways cut the riddle cards off) and back on 21 Dec 2026 (owner, on Android: "I think we
+ * should auto-rotate like we have before, the icon should be removed. Now that we have the riddles in full screen mode, I
+ * think it should solve the issue of the riddle been cut off"): the riddles have their own page now, laid out for a phone
+ * held sideways too. Joining or playing goes full screen and sideways; the help panel's switch is the way out.
  */
-export const FULLSCREEN_ON = false;
+export const FULLSCREEN_ON = true;
 
 /** A phone (a touch screen whose short side is a phone's). */
 export const isTouchPhone = () =>
@@ -23,45 +24,9 @@ export const canFullscreen = () => typeof document !== "undefined" && !!document
 
 export const isFullscreen = () => typeof document !== "undefined" && !!document.fullscreenElement;
 
-/**
- * Full screen as the player's own choice (owner, 20 Dec 2026, from a test player: "return the full screen mode, but
- * make it like a toggle, so users have a choice to toggle on or off"): a switch on the map, remembered on this device.
- * Upright, never turned sideways for them (sideways cut the puzzle cards off); they can turn the phone themselves.
- * Phones only (owner, 20 Dec 2026: "only on mobile, not tablet or desktop").
- */
-const CHOICE_KEY = "loota:fullscreen";
-/** Whether the player switched full screen on (this device). */
-export const fullscreenChosen = () => {
-  try {
-    return localStorage.getItem(CHOICE_KEY) === "on";
-  } catch {
-    return false;
-  }
-};
-/** The switch, from a tap: on (full screen now, and again each time they go onto the map) or off. */
-export async function setFullscreenChoice(on: boolean): Promise<boolean> {
-  try {
-    localStorage.setItem(CHOICE_KEY, on ? "on" : "off");
-  } catch {}
-  if (!on) {
-    await leaveFullscreen();
-    return false;
-  }
-  if (!isTouchPhone() || !canFullscreen()) return false;
-  try {
-    if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: "hide" });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * From a tap onto the map (the lobby's buttons): full screen when the player switched it on. With the old automatic
- * full screen (FULLSCREEN_ON), sideways too. True when it went full screen.
- */
+/** From a tap onto the map (the lobby's buttons, the map's offer, the help panel's switch): full screen and sideways. True when it went full screen. */
 export async function playFullscreen(): Promise<boolean> {
-  if (!FULLSCREEN_ON) return fullscreenChosen() ? setFullscreenChoice(true) : false;
+  if (!FULLSCREEN_ON) return false;
   if (!isTouchPhone() || !canFullscreen()) return false;
   try {
     if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: "hide" });
@@ -99,6 +64,4 @@ const onFullscreenChange = (fn: () => void) => {
 export const useFullscreen = () => useSyncExternalStore(onFullscreenChange, isFullscreen, () => false);
 /** Whether this is a phone that can go full screen (an Android phone; not an iPhone, a tablet or a computer), for showing the switch. */
 export const useCanFullscreen = () => useSyncExternalStore(noChange, () => isTouchPhone() && canFullscreen(), () => false);
-/** Whether the player has full screen switched on (the switch's state), kept up to date. */
-export const useFullscreenChosen = () => useSyncExternalStore(onFullscreenChange, fullscreenChosen, () => false);
 const noChange = () => () => {};

@@ -101,7 +101,7 @@ export function TornMapBoard({
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   const size = 1 / n;
   return (
-    <div className="relative aspect-square w-full select-none overflow-hidden rounded-xl bg-[#3A2410] ring-2 ring-[#3A2410]" role="grid" aria-label="Torn map">
+    <div className="relative aspect-square w-full short:w-[min(calc(100dvh-7rem),46vw)] short:shrink-0 select-none overflow-hidden rounded-xl bg-[#3A2410] ring-2 ring-[#3A2410]" role="grid" aria-label="Torn map">
       <svg width="0" height="0" className="absolute" aria-hidden="true">
         <MapArt id={id} d={drawing} />
       </svg>

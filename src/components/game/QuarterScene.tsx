@@ -1698,7 +1698,7 @@ export function QuarterScene({
             {/* The rooms are dark: without a torch the board is dim (owner, 3 Nov 2026: a torch "lights dark rooms") */}
             <div
               key={`${roomPuzzle.n}:${JSON.stringify(roomPuzzle.puzzle)}`}
-              className={`w-full ${STEPPED_KINDS.includes(roomPuzzle.kind as PuzzleKind) ? "flex flex-1 justify-center" : "max-w-[min(100%,30rem,62dvh)]"} ${roomShake ? (roomShake % 2 ? "loota-shake" : "loota-shake-again") : ""} ${me?.torch ? "" : "brightness-[0.45] contrast-[0.8]"}`}
+              className={`w-full ${STEPPED_KINDS.includes(roomPuzzle.kind as PuzzleKind) ? "flex flex-1 justify-center" : "max-w-[min(100%,30rem,62dvh)] short:max-w-4xl"} ${roomShake ? (roomShake % 2 ? "loota-shake" : "loota-shake-again") : ""} ${me?.torch ? "" : "brightness-[0.45] contrast-[0.8]"}`}
               data-room-puzzle={roomPuzzle.n}
               data-dark={me?.torch ? "false" : "true"}
             >

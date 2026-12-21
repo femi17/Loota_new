@@ -66,8 +66,8 @@ export function PatchworkPlay({ p, disabled, onDone, onProgress }: Props) {
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="grid aspect-square w-full overflow-hidden rounded-xl bg-[#1B2230] ring-2 ring-[#3A2410]" style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }} role="grid" aria-label="Patchwork board">
+    <div className="flex flex-col gap-2 short:w-full short:flex-row short:items-start short:gap-3">
+      <div className="grid aspect-square w-full short:w-[min(calc(100dvh-7rem),46vw)] short:shrink-0 overflow-hidden rounded-xl bg-[#1B2230] ring-2 ring-[#3A2410]" style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }} role="grid" aria-label="Patchwork board">
         {[...Array(n * n).keys()].map((i) => {
           const k = owner.get(i);
           const inOutline = target.has(i);
@@ -85,7 +85,8 @@ export function PatchworkPlay({ p, disabled, onDone, onProgress }: Props) {
           );
         })}
       </div>
-      <div className="grid grid-cols-5 gap-1.5" role="listbox" aria-label="The patches">
+      <div className="flex flex-col gap-2 short:min-w-0 short:flex-1">
+      <div className="grid grid-cols-5 gap-1.5 short:grid-cols-4" role="listbox" aria-label="The patches">
         {pieces.map((_, k) =>
           placed[k] ? null : (
             <button
@@ -113,6 +114,7 @@ export function PatchworkPlay({ p, disabled, onDone, onProgress }: Props) {
             Clear
           </button>
         </span>
+      </div>
       </div>
     </div>
   );

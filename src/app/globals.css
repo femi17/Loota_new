@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* A phone held sideways (owner, 21 Dec 2026: full screen turns the phone sideways again): `short:` lays a riddle's page
+   out side by side, so the question, its answers and the clock fit without scrolling. */
+@custom-variant short (@media (max-height: 500px) and (orientation: landscape));
+
 /* Loota palette: dark game panels, gold for keys and main actions,
    blue for you, red for rivals and danger. */
 @theme {

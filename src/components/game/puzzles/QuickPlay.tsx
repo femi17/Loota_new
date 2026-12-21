@@ -114,7 +114,7 @@ export function CountriesPlay({ p, disabled, onDone, onProgress }: Done & { p: {
   const good = found.filter((c, i) => c !== null && !twice(i)).length;
   useEffect(() => onProgress(good / p.count), [good, p.count, onProgress]);
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2 short:grid short:grid-cols-2">
       <p className="rounded-xl bg-[#F5ECD8] px-3 py-2 text-center font-display text-lg font-extrabold text-[#3A2410]">
         {p.count} countries starting with {p.letter}
       </p>

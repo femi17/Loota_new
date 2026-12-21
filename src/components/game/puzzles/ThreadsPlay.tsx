@@ -83,10 +83,10 @@ export function ThreadsPlay({ p, disabled, onDone, onProgress }: Props) {
   const size = 100 / n;
   const centre = (i: number) => [((i % n) + 0.5) * size, (Math.floor(i / n) + 0.5) * size];
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2 short:w-full short:flex-row short:items-start short:gap-3">
       <div
         ref={board}
-        className="relative aspect-square w-full touch-none select-none overflow-hidden rounded-xl bg-[#1B2230] ring-2 ring-[#3A2410]"
+        className="relative aspect-square w-full short:w-[min(calc(100dvh-7rem),46vw)] short:shrink-0 touch-none select-none overflow-hidden rounded-xl bg-[#1B2230] ring-2 ring-[#3A2410]"
         role="grid"
         aria-label="Threads board"
         onPointerDown={(e) => {
@@ -120,7 +120,7 @@ export function ThreadsPlay({ p, disabled, onDone, onProgress }: Props) {
           )}
         </svg>
       </div>
-      <div className="flex items-center justify-between text-xs text-muted">
+      <div className="flex items-center justify-between text-xs text-muted short:flex-1 short:flex-col short:items-start short:gap-3 short:pt-2 short:text-sm">
         <span>
           {threads.filter((t, k) => joined(t, k)).length} of {ends.length} joined · {used} of {n * n} squares
         </span>

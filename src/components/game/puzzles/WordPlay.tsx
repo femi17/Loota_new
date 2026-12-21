@@ -202,7 +202,8 @@ export function LadderPlay({ p, disabled, onDone, onProgress }: Done & { p: Word
   }, []);
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-2.5 short:w-full short:flex-row short:items-start short:gap-3">
+      <div className="flex flex-col gap-2.5 short:min-w-0 short:flex-1">
       <Trail start={p.start} words={words} count={p.count} />
       <div className="flex justify-center gap-2">
         {[...now].map((c, i) => (
@@ -225,7 +226,8 @@ export function LadderPlay({ p, disabled, onDone, onProgress }: Done & { p: Word
       <p className={`min-h-5 text-center text-sm font-bold ${fault ? "text-danger" : "text-muted"}`} role="status">
         {fault ?? (!dict ? "Loading words…" : at === null ? "Tap the letter you want to change" : "")}
       </p>
-      <div className="grid grid-cols-7 gap-1">
+      </div>
+      <div className="grid grid-cols-7 gap-1 short:flex-1">
         {ABC.map((c) => (
           <button
             key={c}

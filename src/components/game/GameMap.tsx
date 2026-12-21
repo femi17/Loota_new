@@ -13,7 +13,7 @@ import { MODES, canSprint, type Mode } from "@/game/movement";
 import { PICKUP_RADIUS_M, RELIC_ICON, RELICS, type Lead, type RelicId, type WorldItem } from "@/game/items";
 import { ADDONS, CALL_OUT_PRICE, FLAT_FIX_PRICE, KEG_CAPACITY, KEG_PRICE, MEAL_ENERGY, MEAL_PRICE, NOT_PAPERS, STRAND_FAR_M, VEHICLES, WHEEL_FIX_PRICE, WHEEL_FIX_SECONDS, type AddonId, type VehicleKind } from "@/game/economy";
 import { cue, setSound, soundOn } from "@/game/sound";
-import { setFullscreenChoice, useCanFullscreen, useFullscreen, useFullscreenChosen } from "@/lib/fullscreen";
+import { leaveFullscreen, playFullscreen, useCanFullscreen, useFullscreen } from "@/lib/fullscreen";
 import { RepairScene, type RepairActions, type RepairJob } from "./RepairScene";
 import { RentalScene, type RentalActions, type RentalOffer } from "./RentalScene";
 import { FuelScene, type FuelActions, type FuelOffer } from "./FuelScene";
@@ -590,9 +590,8 @@ export function GameMap({
   // Full screen on an Android phone, and the way out of it (owner, 8 Nov 2026: "how do I go out of fullscreen mode").
   const fullscreen = useFullscreen();
   const canFullscreen = useCanFullscreen();
-  const fullscreenChosen = useFullscreenChosen();
-  /** The full screen switch (owner, 20 Dec 2026: "like a toggle, so users have a choice"): what it shows is the screen as it is. */
-  const toggleFullscreen = useCallback(() => void setFullscreenChoice(!fullscreen), [fullscreen]);
+  /** The help panel's switch: what it shows is the screen as it is (going full screen turns the phone sideways too). */
+  const toggleFullscreen = useCallback(() => void (fullscreen ? leaveFullscreen() : playFullscreen()), [fullscreen]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [huntShown, setHuntShown] = useState(!huntHidden);
   // Asked for from the lobby: it isn't hidden any more.
@@ -11087,26 +11086,6 @@ export function GameMap({
             >
               ?
             </button>
-            {canFullscreen && (
-              <button
-                type="button"
-                data-tool="fullscreen"
-                data-chosen={fullscreenChosen ? "on" : "off"}
-                aria-label={fullscreen ? "Full screen: on. Tap to turn off" : "Full screen: off. Tap to turn on"}
-                title={fullscreen ? "Full screen: on" : "Full screen: off"}
-                aria-pressed={fullscreen}
-                onClick={toggleFullscreen}
-                className={`${tool} ${fullscreen ? "bg-gold text-ink" : "bg-ink text-paper"}`}
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  {fullscreen ? (
-                    <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
-                  ) : (
-                    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-                  )}
-                </svg>
-              </button>
-            )}
             <button
               type="button"
               data-tool="directions"

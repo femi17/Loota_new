@@ -75,7 +75,7 @@ export function RouteBoard({
   return (
     <div
       ref={board}
-      className="relative aspect-square w-full touch-none select-none overflow-hidden rounded-xl bg-[#F5ECD8] ring-2 ring-[#3A2410]"
+      className="relative aspect-square w-full short:w-[min(calc(100dvh-7rem),46vw)] short:shrink-0 touch-none select-none overflow-hidden rounded-xl bg-[#F5ECD8] ring-2 ring-[#3A2410]"
       role="grid"
       aria-label="Route board"
       onPointerDown={(e) => {

@@ -251,7 +251,7 @@ export function PuzzleTrial({
     >
       <div
         key={JSON.stringify(view.puzzle)}
-        className={`relative w-full ${stepped ? "flex flex-1 justify-center" : "max-w-[min(100%,30rem,62dvh)]"} ${shake ? (shake % 2 ? "loota-shake" : "loota-shake-again") : ""}`}
+        className={`relative w-full ${stepped ? "flex flex-1 justify-center" : "max-w-[min(100%,30rem,62dvh)] short:max-w-4xl"} ${shake ? (shake % 2 ? "loota-shake" : "loota-shake-again") : ""}`}
       >
         {solved && (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl ring-4 ring-gold" aria-live="polite">
@@ -329,9 +329,9 @@ function SentriesPlay({ p, warn, disabled, onDone, onProgress }: PlayProps & { p
     }
   });
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2 short:w-full short:flex-row short:items-start short:gap-3">
       <SentriesBoard n={p.n} regions={p.regions} marks={marks} warn={warn} disabled={disabled} onTap={(i) => setMarks((m) => m.map((v, k) => (k === i ? (v + 1) % 3 : v)))} />
-      <div className="flex items-center justify-between text-xs text-muted">
+      <div className="flex items-center justify-between text-xs text-muted short:flex-1 short:flex-col short:items-start short:gap-3 short:pt-2 short:text-sm">
         <span>
           {placed.length} of {p.n} sentries posted
         </span>
@@ -358,9 +358,9 @@ function RoutePlay({ p, disabled, onDone, onProgress }: PlayProps & { p: RouteP 
     }
   });
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2 short:w-full short:flex-row short:items-start short:gap-3">
       <RouteBoard n={p.n} numbers={p.numbers} walls={p.walls ?? []} path={path} disabled={disabled} onPath={setPath} />
-      <div className="flex items-center justify-between text-xs text-muted">
+      <div className="flex items-center justify-between text-xs text-muted short:flex-1 short:flex-col short:items-start short:gap-3 short:pt-2 short:text-sm">
         <span>
           {path.length} of {p.n * p.n} squares
         </span>
@@ -403,9 +403,9 @@ function TornMapPlay({ p, disabled, onDone, onProgress }: PlayProps & { p: TornM
     }
   };
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2 short:w-full short:flex-row short:items-start short:gap-3">
       <TornMapBoard drawing={p} n={p.n} placed={placed} selected={whole ? null : selected} disabled={disabled} whole={whole} onTap={tap} />
-      <div className="flex items-center justify-between text-xs text-muted">
+      <div className="flex items-center justify-between text-xs text-muted short:flex-1 short:flex-col short:items-start short:gap-3 short:pt-2 short:text-sm">
         <span>{whole ? "The map is whole!" : p.rotate ? "Tap two pieces to swap; tap a chosen piece again to turn it" : "Tap two pieces to swap them"}</span>
         <button type="button" disabled={disabled || selected === null} onClick={() => setSelected(null)} className="font-bold text-gold disabled:opacity-40">
           Let go
@@ -427,7 +427,7 @@ function AdirePlay({ p, warn, disabled, onDone, onProgress }: PlayProps & { p: A
   useEffect(() => onProgress(Math.max(0, dyed) / Math.max(1, p.n * p.n - givenCount)), [dyed, givenCount, p.n, onProgress]);
   const complete = cloth.every((v) => v >= 0);
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2 short:w-full short:flex-row short:items-start short:gap-3">
       <AdireBoard
         n={p.n}
         given={p.given}
@@ -437,6 +437,7 @@ function AdirePlay({ p, warn, disabled, onDone, onProgress }: PlayProps & { p: A
         disabled={disabled}
         onTap={(i) => setCloth((c) => c.map((v, k) => (k === i ? (v === -1 ? 1 : v === 1 ? 0 : -1) : v)))}
       />
+      <div className="flex flex-col gap-2 short:min-w-0 short:flex-1">
       <div className="flex items-center justify-between text-xs text-muted">
         <span>
           {cloth.filter((v) => v >= 0).length} of {p.n * p.n} squares dyed
@@ -453,6 +454,7 @@ function AdirePlay({ p, warn, disabled, onDone, onProgress }: PlayProps & { p: A
       >
         {complete ? "Check the cloth ✓" : "Dye every square, then check"}
       </button>
+      </div>
     </div>
   );
 }

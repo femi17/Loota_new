@@ -70,7 +70,7 @@ export function AdireBoard({
 
   const size = 100 / n;
   return (
-    <div className="relative aspect-square w-full touch-manipulation select-none overflow-hidden rounded-xl bg-[#D9CBA8] ring-2 ring-[#3A2410]" role="grid" aria-label="Adire board">
+    <div className="relative aspect-square w-full short:w-[min(calc(100dvh-7rem),46vw)] short:shrink-0 touch-manipulation select-none overflow-hidden rounded-xl bg-[#D9CBA8] ring-2 ring-[#3A2410]" role="grid" aria-label="Adire board">
       <div className="absolute inset-0 grid gap-[2px] p-[2px]" style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }}>
         {cloth.map((v, i) => {
           const fixed = given[i] !== undefined;

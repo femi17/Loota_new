@@ -35,8 +35,8 @@ export function SudokuPlay({ p, disabled, onDone, onProgress }: Props) {
     setGrid((g) => g.map((v, i) => (i === at ? d : v)));
   };
   return (
-    <div className="flex flex-col gap-2">
-      <div className="grid aspect-square w-full grid-cols-9 overflow-hidden rounded-xl bg-[#F5ECD8] ring-2 ring-[#3A2410]" role="grid" aria-label="Sudoku board">
+    <div className="flex flex-col gap-2 short:w-full short:flex-row short:items-start short:gap-3">
+      <div className="grid aspect-square w-full short:w-[min(calc(100dvh-7rem),46vw)] short:shrink-0 grid-cols-9 overflow-hidden rounded-xl bg-[#F5ECD8] ring-2 ring-[#3A2410]" role="grid" aria-label="Sudoku board">
         {grid.map((d, i) => {
           const r = Math.floor(i / 9), c = i % 9;
           const given = !!p.given[i];
@@ -60,7 +60,8 @@ export function SudokuPlay({ p, disabled, onDone, onProgress }: Props) {
           );
         })}
       </div>
-      <div className="grid grid-cols-10 gap-1">
+      <div className="flex flex-col gap-2 short:min-w-0 short:flex-1">
+      <div className="grid grid-cols-10 gap-1 short:grid-cols-5">
         {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
           <button key={d} type="button" aria-label={`Number ${d}`} disabled={disabled || at === null || !!p.given[at ?? 0]} onClick={() => put(d)} className="h-11 rounded-lg bg-ink font-display text-lg font-extrabold text-paper disabled:opacity-40">
             {d}
@@ -73,6 +74,7 @@ export function SudokuPlay({ p, disabled, onDone, onProgress }: Props) {
       <p className="text-center text-xs text-muted">
         {filled === open && !right ? "Every square is filled, but something clashes: look for the red numbers." : `${filled} of ${open} squares filled`}
       </p>
+      </div>
     </div>
   );
 }

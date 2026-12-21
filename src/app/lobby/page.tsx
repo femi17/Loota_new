@@ -416,7 +416,7 @@ function HuntCard({ h, extra }: { h: HuntSummary; extra?: Extra }) {
           <h3 className="font-display text-lg font-extrabold leading-tight">{h.title}</h3>
           {h.test && (
             <p className="w-fit rounded-full bg-[#7C3AED]/25 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#C4B5FD] ring-1 ring-[#7C3AED]/60" data-test-hunt="">
-              🧪 Test hunt · only the team can see it
+              🧪 Test hunt · only admins can see it
             </p>
           )}
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-muted">

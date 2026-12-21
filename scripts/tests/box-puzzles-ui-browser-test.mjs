@@ -5,7 +5,10 @@
 // who walks into the right house, up to the chest, and answers its puzzle on the board, tapping and typing the right
 // answers (from the database), then "Check": it must open (the key). The algebra round first gets one answer wrong:
 // "Not quite", and the other answers stay (they used to be wiped); that one put right, it opens. Each hunt and player is
-// deleted.   [ONLY=algebra,grammar] node scripts/tests/box-puzzles-ui-browser-test.mjs
+// deleted. Since 21 Dec 2026 (owner: "push start button… one question at a time… it stays on the same question till they
+// get it"): the box shows its start card first (PUSH TO START), and a puzzle of questions is answered one at a time,
+// each checked by the server; a wrong one stays on its question. The hunts are test hunts, which only admins see, so the
+// temporary player is an admin (and can't win prizes); both are deleted at the end.   [ONLY=algebra,grammar] node scripts/tests/box-puzzles-ui-browser-test.mjs
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import puppeteer from "puppeteer-core";
@@ -30,7 +33,7 @@ const HOUSE = { title: "Kumiko's corner by the station", style: "manor", items: 
 ] };
 
 // As src/lib/house-rooms.ts deals them (kept the same)
-const ROOM_KINDS = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku"];
+const ROOM_KINDS = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku", "chain", "ladder"];
 function roomSeed(uid, hunt, key, room, attempt = 0) {
   let n = 2166136261;
   for (const ch of `${uid}:${hunt}:${key}:${room}${attempt ? `:${attempt}` : ""}`) n = Math.imul(n ^ ch.charCodeAt(0), 16777619) >>> 0;
@@ -65,7 +68,7 @@ async function round(kind, key) {
   let uid = null;
   let context = null;
   try {
-    const { error } = await admin.from("hunts").insert({ id: huntId, title: "Key chest puzzles UI test (automated)", prize: "none", winners: 1, starts_at: ago(3600), ends_at: new Date(Date.now() + 3600e3).toISOString(), published: true, all_day: true });
+    const { error } = await admin.from("hunts").insert({ id: huntId, title: "Key chest puzzles UI test (automated)", prize: "none", winners: 1, starts_at: ago(3600), ends_at: new Date(Date.now() + 3600e3).toISOString(), published: true, test_only: true, all_day: true });
     if (error) throw error;
     // The keys before this one far away; this one here, its house
     for (let n = 1; n <= key + 1; n++) {
@@ -76,7 +79,7 @@ async function round(kind, key) {
     const email = `chestui-${kind}-${Date.now()}@example.com`, password = `T3st-${Math.random().toString(36).slice(2)}!`;
     const { data } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
     uid = data.user.id;
-    await admin.from("profiles").update({ home_lng: 139.69, home_lat: 35.66, home_set_at: new Date().toISOString(), coins: 500, torch: true }).eq("id", uid);
+    await admin.from("profiles").update({ home_lng: 139.69, home_lat: 35.66, home_set_at: new Date().toISOString(), coins: 500, torch: true, prize_eligible: false, is_admin: true }).eq("id", uid);
     await admin.from("player_positions").upsert({ user_id: uid, lng: PLACE.lng, lat: PLACE.lat, mode: "walk", energy: 100, updated_at: ago(30) });
     await admin.from("hunt_players").insert({ hunt_id: huntId, user_id: uid, keys_held: key - 1, guess_n: key, guess_name: "The place", guess_lng: PLACE.lng, guess_lat: PLACE.lat, leg_lng: PLACE.lng, leg_lat: PLACE.lat });
     const jar = new Map();
@@ -111,6 +114,11 @@ async function round(kind, key) {
     await tap({ tap: "ground", x: chestAt.x, z: chestAt.z });
     await until(() => page.evaluate(() => !!document.querySelector('[data-action="box"]')), 20000);
     await page.keyboard.press("Enter");
+    // The start card: the category and the time, the clock not yet running
+    const card = await until(() => page.evaluate(() => document.querySelector("[data-riddle-start]") ? { category: document.querySelector("[data-riddle-category]")?.textContent, seconds: document.querySelector("[data-riddle-seconds]")?.textContent } : null), 20000);
+    const before = await admin.from("house_room_puzzles").select("room").eq("user_id", uid).eq("hunt_id", huntId).eq("room", 1).maybeSingle();
+    check(`${kind} at key ${key}: the box shows its start card first, and no clock has started`, !!card && !before.data, JSON.stringify(card));
+    await page.click("[data-riddle-go]");
     const B = '[data-room-puzzle="1"]';
     const open = await until(() => page.evaluate((s) => !!document.querySelector(s), B), 20000);
     const { data: row } = await admin.from("house_room_puzzles").select("kind, puzzle, solution").eq("user_id", uid).eq("hunt_id", huntId).eq("room", 1).maybeSingle();
@@ -118,6 +126,34 @@ async function round(kind, key) {
     if (!open || row?.kind !== kind) return check(`${label}: the key's chest's puzzle opens`, false, `opened ${!!open}, kind ${row?.kind}`);
     const sol = row.solution;
     await wait(600);
+    const stepped = ["grammar", "flags", "brands", "algebra", "vowels"].includes(kind);
+    const step = () => page.evaluate(() => Number(document.querySelector("[data-step]")?.getAttribute("data-step") ?? -1));
+    /** One question of a puzzle of questions: tap the option, or type and send. */
+    const answerOne = async (value) => {
+      const at = await step();
+      const hadWrong = await page.evaluate(() => !!document.querySelector("[data-step-wrong]"));
+      if (kind === "grammar" || kind === "flags" || kind === "brands") await page.click(`[data-option="${value}"]`);
+      else {
+        await page.type("[data-answer]", String(value));
+        await page.keyboard.press("Enter");
+      }
+      // Waits for the server's reply (the next question, "not right", or the chest), not a fixed time: a slow database
+      // makes the reply late, never lost
+      await until(
+        () =>
+          page.evaluate(
+            (s, was, had) =>
+              !document.querySelector(s) ||
+              (!had && !!document.querySelector("[data-step-wrong]")) ||
+              Number(document.querySelector("[data-step]")?.getAttribute("data-step") ?? -1) !== was,
+            B,
+            at,
+            hadWrong,
+          ),
+        15000,
+      );
+      await wait(300);
+    };
     const putIn = async (answers) => {
       if (kind === "grammar" || kind === "flags" || kind === "brands") {
         await page.evaluate((s, picks) => [...document.querySelectorAll(`${s} [data-question]`)].forEach((q, i) => q.querySelectorAll("button")[picks[i]]?.click()), B, answers);
@@ -142,29 +178,36 @@ async function round(kind, key) {
     };
     const pressCheck = () => page.evaluate((s) => { const b = [...document.querySelectorAll(`${s} button`)].find((x) => /Check.*✓/.test(x.textContent ?? "") && !x.disabled); b?.click(); return b ? b.textContent : [...document.querySelectorAll(`${s} button`)].find((x) => /check|named|filled/i.test(x.textContent ?? ""))?.textContent ?? "(no Check button)"; }, B);
     const outcome = () => until(async () => {
-      const st = await page.evaluate((s) => ({ open: !!document.querySelector(s), note: document.querySelector(s)?.innerText.match(/Not quite[^\n]*/)?.[0] ?? null }), B);
+      const st = await page.evaluate((s) => ({ open: !!document.querySelector(s), note: document.querySelector("[data-riddle-stage]")?.innerText.match(/Not quite[^\n]*/)?.[0] ?? null }), B);
       if (st.note) return { right: false, note: st.note };
       if (!st.open) return { right: true, said: await say() };
       return null;
     }, 20000);
     const typed = () => page.evaluate((s) => [...document.querySelectorAll(`${s} input`)].map((i) => i.value), B);
 
-    if (kind === "algebra") {
-      // One wrong first: "Not quite", and the others stay
-      const wrong = [Number(sol[0]) + 1, ...sol.slice(1)];
-      await putIn(wrong);
-      await pressCheck();
-      const first = await outcome();
-      const kept = await typed();
-      check(`${label}: one answer wrong → "Not quite", how many are right, and the other answers stay`, first && !first.right && new RegExp(`${sol.length - 1} of ${sol.length} are right`).test(first.note) && kept.slice(1).join(",") === sol.slice(1).map(String).join(","), `${first?.note ?? JSON.stringify(first)}; still in the boxes: ${kept.join(", ")}`);
+    if (stepped) {
+      // One at a time: question 1 wrong stays on question 1 (the server says so), then each right one brings the next
+      const wrongOne = kind === "grammar" || kind === "flags" || kind === "brands" ? (Number(sol[0]) + 1) % 4 : kind === "algebra" ? Number(sol[0]) + 1 : String(sol[0]).replace(/[AEIOU]/, (c) => (c === "A" ? "E" : "A"));
+      await answerOne(wrongOne);
+      const said = await page.evaluate(() => document.querySelector("[data-step-wrong]")?.textContent ?? "");
+      check(`${label}: question 1 wrong → stays on question 1 and says so`, (await step()) === 0 && /not right/i.test(said), said);
+      let k = 0;
+      for (; k < sol.length; k++) {
+        if ((await step()) !== k) break;
+        await answerOne(sol[k]);
+      }
+      const end = await outcome();
+      check(`${label}: each right answer brings the next, the last opens the chest`, k === sol.length && !!end?.right, end ? (end.right ? end.said.slice(0, 60) : end.note) : `stuck at question ${(await step()) + 1}`);
+    } else {
+      await putIn(sol);
+      const pressed = await pressCheck();
+      const end = await outcome();
+      check(`${label}: answered right on its board → the chest opens`, !!end?.right, end ? (end.right ? end.said.slice(0, 60) : `${end.note}; answers ${JSON.stringify(sol).slice(0, 80)}`) : `no answer from the chest; the button said "${pressed}"`);
     }
-    await putIn(sol);
-    const pressed = await pressCheck();
-    const end = await outcome();
-    check(`${label}: answered right on its board → the chest opens`, !!end?.right, end ? (end.right ? end.said.slice(0, 60) : `${end.note}; answers ${JSON.stringify(sol).slice(0, 80)}`) : `no answer from the chest; the button said "${pressed}"`);
     check(`${label}: no page errors`, problems.length === 0, problems.join(" / "));
   } finally {
     await context?.close().catch(() => {});
+    await admin.from("hunts").update({ published: false }).eq("id", huntId); // hidden at once, whatever the deletes do
     await admin.from("house_room_puzzles").delete().eq("hunt_id", huntId);
     await admin.from("trial_attempts").delete().eq("hunt_id", huntId);
     await admin.from("hunt_events").delete().eq("hunt_id", huntId);

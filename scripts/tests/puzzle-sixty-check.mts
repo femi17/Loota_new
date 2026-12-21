@@ -12,6 +12,8 @@
 // Each kind and level now has its own time (owner, 8 Nov 2026: "add the right time to solving this if 60 secs is not
 // right"): the hand may take at most half of it. With DB=1, the database's puzzle_seconds() must give the same times.
 import { checkPuzzle, makePuzzle, puzzleSeconds, PUZZLE_SECONDS, type PuzzleKind } from "../../src/game/puzzles/index.ts";
+import { flagName } from "../../src/game/puzzles/flags.ts";
+import { brandName } from "../../src/game/puzzles/brands.ts";
 
 const SEEDS = Number(process.argv[2] ?? 40);
 // Every kind the game picks now (owner, 4 Nov 2026: no more Sentries; the quick ones in)
@@ -33,7 +35,10 @@ function inputs(kind: string, puzzle: unknown, answer: unknown): number {
   if (kind === "plots") return Object.keys((p.clues as object) ?? {}).length * 2;
   if (kind === "patchwork") return ((p.pieces as unknown[]) ?? []).length * 2;
   if (kind === "vowels") return (answer as string[]).reduce((n, w) => n + w.length, 0);
-  if (kind === "grammar" || kind === "flags" || kind === "brands") return (answer as number[]).length + 1; // a tap each, and Check
+  if (kind === "grammar") return (answer as number[]).length + 1; // a tap each, and Check
+  // Flags and logos typed (owner, 21 Dec 2026): the name's letters, and Send for each
+  if (kind === "flags") return (answer as string[]).reduce((n, c) => n + flagName(c).length + 1, 0);
+  if (kind === "brands") return (answer as string[]).reduce((n, b) => n + brandName(b).length + 1, 0);
   if (kind === "algebra") return (answer as number[]).reduce((n, x) => n + String(x).length, 0) + 1;
   if (kind === "countries") return (answer as string[]).reduce((n, w) => n + w.length, 0) + 1;
   // Word Chain: the first letter is given, then the rest and Go; Word Ladder: two taps a word (the letter, the new one)
@@ -43,7 +48,7 @@ function inputs(kind: string, puzzle: unknown, answer: unknown): number {
 }
 
 /** Seconds the hand needs for that many inputs (no thinking): see the top. */
-const HAND: Record<string, number> = { sentries: 0.6, route: 0.3, adire: 0.6, sudoku: 1.2, threads: 0.3, plots: 0.6, patchwork: 0.6, vowels: 0.35, grammar: 0.6, flags: 0.6, brands: 0.6, algebra: 0.6, countries: 0.35, chain: 0.35, ladder: 0.6 };
+const HAND: Record<string, number> = { sentries: 0.6, route: 0.3, adire: 0.6, sudoku: 1.2, threads: 0.3, plots: 0.6, patchwork: 0.6, vowels: 0.35, grammar: 0.6, flags: 0.35, brands: 0.35, algebra: 0.6, countries: 0.35, chain: 0.35, ladder: 0.6 };
 const handMax = (kind: PuzzleKind, level: number) => puzzleSeconds(kind, level) / 2;
 
 /** Sudoku by plain deduction: fill any square with only one possible number, again and again; stuck = guessing. */
@@ -84,7 +89,14 @@ for (const kind of KINDS) {
       slowest = Math.max(slowest, performance.now() - t0);
       made++;
       // The game's own check, with the answer as the board hands it in (Sentries: [row, col] pairs).
-      const handed = kind === "sentries" ? (out.answer as number[]).map((c, r) => [r, c]) : out.answer;
+      const handed =
+        kind === "sentries"
+          ? (out.answer as number[]).map((c, r) => [r, c])
+          : kind === "flags"
+            ? (out.answer as string[]).map(flagName) // typed names (21 Dec 2026)
+            : kind === "brands"
+              ? (out.answer as string[]).map(brandName)
+              : out.answer;
       if (checkPuzzle(kind, out.puzzle as never, handed, out.answer)) right++;
       most = Math.max(most, inputs(kind, out.puzzle, out.answer));
       if (kind === "sudoku" && singlesSolve((out.puzzle as { given: number[] }).given)) plain++;

@@ -85,6 +85,55 @@ export function countryNamed(typed: string): Country | null {
   return BY_NAME.get(plainName(typed)) ?? null;
 }
 
+/**
+ * Whether two plain names are one slip apart: a letter missed, added, changed, or two side by side swapped
+ * ("columbia", "phillipines" is two: not this). For typed answers (owner, 21 Dec 2026: "users should enter the answer
+ * themselves").
+ */
+export function oneSlip(a: string, b: string) {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (a.length === b.length) {
+    if (a.slice(i + 1) === b.slice(i + 1)) return true; // one changed
+    return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2); // two swapped
+  }
+  const [long, short] = a.length > b.length ? [a, b] : [b, a];
+  return long.slice(i + 1) === short.slice(i); // one missed or added
+}
+
+/**
+ * What a typed name could mean, out of `named` (each plain name → its thing): the exact name, or else everything one
+ * slip from it (names of five letters or more). Another thing's own name never counts as a slip ("Niger" is Niger,
+ * not Nigeria), but a slip between two counts for either ("Nigera": Nigeria or Niger).
+ */
+export function nearNamed<T>(typed: string, named: Map<string, T>): Set<T> {
+  const t = plainName(typed);
+  if (!t) return new Set();
+  const exact = named.get(t);
+  if (exact !== undefined) return new Set([exact]);
+  const near = new Set<T>();
+  if (t.length >= 5) for (const [n, thing] of named) if (n.length >= 5 && oneSlip(n, t)) near.add(thing);
+  return near;
+}
+
+/** The one thing a typed name means (exact, or one slip that can mean only one thing), if any. */
+export function guessNamed<T>(typed: string, named: Map<string, T>): T | null {
+  const near = nearNamed(typed, named);
+  return near.size === 1 ? [...near][0] : null;
+}
+
+/** The country a typed name means, allowing one slip. */
+export function countryGuess(typed: string): Country | null {
+  return guessNamed(typed, BY_NAME);
+}
+
+/** Whether a typed name can mean this country (guess the flag): its name, or one slip from it. */
+export function namesCountry(typed: string, code: string) {
+  return [...nearNamed(typed, BY_NAME)].some((c) => c.code === code);
+}
+
 /** The letter a country's own name starts with (its main name: "the Netherlands" is N). */
 export const firstLetter = (c: Country) => c.name[0].toUpperCase();
 

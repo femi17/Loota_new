@@ -2948,7 +2948,7 @@ export function GameMap({
           return "👟 Swift Sandals on: you walk 50% faster for 10 minutes.";
         }
         if (r.relic === "sands_of_time") return "⏳ Sands of Time readied: your next puzzle (a key, a quarter, the Djinn or a supply drop; not a duel) gets 30 extra seconds.";
-        if (r.relic === "owl_feather") return "🦉 Owl Feather readied: your next grammar, flags or logos puzzle has one wrong answer struck out of every question.";
+        if (r.relic === "owl_feather") return "🦉 Owl Feather readied: on your next grammar puzzle one wrong answer is struck out of every question; on flags or logos, each answer's first letter shows.";
         if (r.relic === "home_feather") {
           const home = r as { lng?: number; lat?: number };
           if (home.lng != null && home.lat != null) {

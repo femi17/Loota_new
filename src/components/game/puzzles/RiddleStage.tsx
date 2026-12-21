@@ -121,7 +121,7 @@ export function RiddleStage({
         <div className="sticky top-0 z-10 flex items-center gap-3 bg-ink/95 px-4 pb-2 pt-3 backdrop-blur-sm [--top:0.75rem] short:pb-1 short:[--top:0.375rem]" style={{ paddingTop: "max(var(--top), env(safe-area-inset-top))" }}>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[11px] font-extrabold uppercase tracking-[0.2em] text-gold">{label}</p>
-            <p className="truncate font-display text-2xl font-extrabold leading-tight short:text-xl">{name}</p>
+            <p className="truncate font-display text-xl font-extrabold leading-tight min-[420px]:text-2xl short:text-xl">{name}</p>
           </div>
           {onLater && (
             <button type="button" onClick={onLater} className="h-9 shrink-0 rounded-lg border border-line px-2 text-xs font-bold text-paper/80" aria-label="Leave the puzzle (the clock keeps running)">
@@ -174,7 +174,7 @@ export function BigClock({ left, seconds }: { left: number | null; seconds: numb
   );
 }
 
-type ChoiceItem = { sentence?: string; image?: string; clue?: string; options: string[]; struck?: number[] };
+type ChoiceItem = { sentence?: string; image?: string; clue?: string; options: string[]; struck?: number[]; hint?: string };
 type SumItem = { equation: string; ask?: string };
 type WordItem = { shown: string; clue: string; letters: number };
 /** What a check of one answer says: right (on to the next), wrong (stay), or stop (out of time, or gone). */
@@ -205,7 +205,10 @@ export function StepPlay({
   onProgress?: (share: number) => void;
 }) {
   const p = puzzle as { items?: (ChoiceItem & SumItem)[]; theme?: string; words?: WordItem[] };
-  const choice = kind === "grammar" || kind === "flags" || kind === "brands";
+  // A flag or a logo is named by typing it (owner, 21 Dec 2026: "there should be no option… users should enter the answer
+  // themselves"); one dealt before then still has its four to tap
+  const named = (kind === "flags" || kind === "brands") && !p.items?.some((it) => it.options?.length);
+  const choice = (kind === "grammar" || kind === "flags" || kind === "brands") && !named;
   const vowels = kind === "vowels";
   const total = vowels ? (p.words?.length ?? 0) : (p.items?.length ?? 0);
   const [step, setStep] = useAnswer<number>("step", 0);
@@ -253,7 +256,7 @@ export function StepPlay({
     setMissed([]);
     if (i + 1 >= total) {
       setFinished(true);
-      onDone(choice || kind === "algebra" ? all.map((a) => Number(a)) : all.map((a) => letters(String(a ?? ""))));
+      onDone(choice || kind === "algebra" ? all.map((a) => Number(a)) : named ? all.map((a) => String(a ?? "").trim()) : all.map((a) => letters(String(a ?? ""))));
       return;
     }
     setStep(i + 1);
@@ -271,7 +274,7 @@ export function StepPlay({
     const shown = word.shown.replace(/ /g, "");
     return [...t].every((ch, j) => shown[j] === undefined || shown[j] === "_" || shown[j] === ch);
   })();
-  const ready = vowels ? !!word && letters(typed).length === word.letters && fits : /^-?\d+$/.test(typed.trim());
+  const ready = vowels ? !!word && letters(typed).length === word.letters && fits : named ? typed.trim().length > 0 : /^-?\d+$/.test(typed.trim());
 
   /** Where they are: question 2 of 5, each done one ticked. */
   const counter = (sideways: boolean) => (
@@ -295,8 +298,8 @@ export function StepPlay({
 
       <div key={i} className={`flex flex-col gap-4 short:grid short:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] short:items-start short:gap-3 ${shake ? (shake % 2 ? "loota-shake" : "loota-shake-again") : ""}`}>
         {/* The question, big */}
-        {choice && item && (
-          <div className="flex flex-col items-center gap-3 rounded-2xl bg-ink-2 p-4 ring-1 ring-line">
+        {(choice || named) && item && (
+          <div className="flex flex-col items-center gap-3 rounded-2xl bg-ink-2 p-4 ring-1 ring-line short:gap-2 short:p-3">
             {item.image && (
               // A flag or a logo, drawn from its own file (its name doesn't say whose it is)
               // eslint-disable-next-line @next/next/no-img-element
@@ -313,6 +316,12 @@ export function StepPlay({
               </p>
             )}
             {item.clue && <p className="text-center text-xl font-bold">{item.clue}</p>}
+            {named && item.hint && (
+              // An Owl Feather: the first letter, and a gap for each letter
+              <p className="whitespace-pre text-center font-mono text-xl font-extrabold tracking-wide text-gold" data-hint="">
+                🦉 {item.hint}
+              </p>
+            )}
           </div>
         )}
         {sum && (
@@ -365,26 +374,27 @@ export function StepPlay({
             className="flex flex-col gap-3 short:flex-row short:flex-wrap short:gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              if (ready) void submit(vowels ? letters(typed) : Number(typed.trim()));
+              if (ready) void submit(vowels ? letters(typed) : named ? typed.trim() : Number(typed.trim()));
             }}
           >
             <label className="flex items-center gap-3 short:min-w-0 short:flex-1 short:gap-2">
-              <span className="shrink-0 font-mono text-2xl font-extrabold short:text-base">{vowels ? "Word =" : ask}</span>
+              <span className={`shrink-0 font-mono text-2xl font-extrabold short:text-base ${named ? "hidden" : ""}`}>{vowels ? "Word =" : named ? (kind === "flags" ? "Country =" : "Brand =") : ask}</span>
               <input
                 ref={input}
                 value={typed}
                 disabled={disabled || watching || finished}
-                inputMode={vowels ? "text" : "numeric"}
-                autoCapitalize={vowels ? "characters" : "off"}
+                inputMode={vowels || named ? "text" : "numeric"}
+                autoCapitalize={vowels ? "characters" : named ? "words" : "off"}
                 autoComplete="off"
                 spellCheck={false}
                 enterKeyHint="send"
-                aria-label={vowels ? `Word ${i + 1}` : `Answer to question ${i + 1}`}
+                placeholder={named ? (kind === "flags" ? "Country…" : "Brand…") : undefined}
+                aria-label={vowels ? `Word ${i + 1}` : named ? `Name for picture ${i + 1}` : `Answer to question ${i + 1}`}
                 data-answer=""
                 onChange={(e) => {
-                  setTyped(vowels ? e.target.value.toUpperCase().slice(0, 24) : e.target.value.replace(/[^\d-]/g, "").slice(0, 5));
+                  setTyped(vowels ? e.target.value.toUpperCase().slice(0, 24) : named ? e.target.value.slice(0, 40) : e.target.value.replace(/[^\d-]/g, "").slice(0, 5));
                 }}
-                className={`h-16 min-w-0 flex-1 rounded-xl border-2 short:h-14 short:text-2xl bg-ink-2 px-3 text-center font-mono text-3xl font-extrabold text-paper outline-none ${
+                className={`h-16 min-w-0 flex-1 rounded-xl border-2 short:h-14 bg-ink-2 px-3 text-center font-extrabold text-paper outline-none ${named ? "font-display text-2xl short:text-xl" : "font-mono text-3xl short:text-2xl"} ${
                   wrong !== null || !fits ? "border-danger" : "border-line focus:border-gold"
                 } ${vowels ? "uppercase tracking-widest" : ""}`}
               />

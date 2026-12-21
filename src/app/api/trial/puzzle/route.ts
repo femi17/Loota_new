@@ -54,10 +54,10 @@ export async function POST() {
     puzzle = made.puzzle;
     solution = made.answer;
   }
-  // A new puzzle takes the player's readied aids: an Owl Feather strikes a wrong answer from each question, Sands of
-  // Time adds 30 seconds (once its clock has started)
+  // A new puzzle takes the player's readied aids: an Owl Feather strikes a wrong answer from each question (or shows a
+  // typed answer's first letter), Sands of Time adds 30 seconds (once its clock has started)
   const aids = t.puzzle ? { sands: false, owl: false } : await takeAids(admin, uid, t.kind);
-  if (aids.owl) puzzle = strikeWrong(puzzle, solution);
+  if (aids.owl) puzzle = strikeWrong(puzzle, solution, t.kind);
   const { data: view, error } = await admin.rpc("puzzle_ready", { p_attempt: t.id, p_puzzle: puzzle, p_solution: solution });
   if (error) return Response.json({ error: "Couldn't start the puzzle" }, { status: 500 });
   if (aids.sands) {

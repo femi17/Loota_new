@@ -46,11 +46,11 @@ export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = 
   },
   flags: {
     name: "Guess the flag",
-    rule: "Whose flag is it? Pick the country for each one.",
+    rule: "Whose flag is it? Type the country for each one.",
   },
   brands: {
     name: "Guess the logo",
-    rule: "Whose logo is it? Pick the brand for each one.",
+    rule: "Whose logo is it? Type the brand for each one.",
   },
   chain: {
     name: "Word Chain",

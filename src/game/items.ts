@@ -26,7 +26,7 @@ export const RELICS: Record<RelicId, { name: string; colour: string; effect: str
   // Help only the one who uses them (owner, 20 Dec 2026: "minor items that benefits the player directly")
   swift_sandals: { name: "Swift Sandals", colour: "#5BC0EB", effect: "Walk 50% faster for 10 minutes.", rarity: "Rare" },
   sands_of_time: { name: "Sands of Time", colour: "#E9C46A", effect: "Your next puzzle (a key, a quarter, the Djinn or a supply drop; not a duel) gets 30 extra seconds.", rarity: "Common" },
-  owl_feather: { name: "Owl Feather", colour: "#B08968", effect: "Your next grammar, flags or logos puzzle: one wrong answer struck out of every question.", rarity: "Rare" },
+  owl_feather: { name: "Owl Feather", colour: "#B08968", effect: "Your next grammar, flags or logos puzzle: grammar loses one wrong answer from every question; flags and logos show each answer's first letter and length.", rarity: "Rare" },
   home_feather: { name: "Homeward Feather", colour: "#F1FAEE", effect: "Fly home in a blink, once. Free roam only (not during a hunt you've joined).", rarity: "Common" },
   fast_pass: { name: "Fast Pass", colour: "#C3A6FF", effect: "Skip the wait for one bus or train, or a plane's check-in queue.", rarity: "Rare" },
   // Showdowns (owner, 14 Nov 2026: "there as to be a relic, that shows people your location")

@@ -15,8 +15,8 @@ import { checkVowels, makeVowels, type VowelsAnswer, type VowelsPuzzle } from ".
 import { checkGrammar, makeGrammar, type GrammarPuzzle } from "./grammar.ts";
 import { checkAlgebra, makeAlgebra, type AlgebraPuzzle } from "./algebra.ts";
 import { checkCountries, makeCountries, type CountriesPuzzle } from "./namecountries.ts";
-import { checkFlags, makeFlags, type FlagsPuzzle } from "./flags.ts";
-import { checkBrands, makeBrands, type BrandsPuzzle } from "./brands.ts";
+import { checkFlags, flagName, flagRight, makeFlags, type FlagsPuzzle } from "./flags.ts";
+import { brandName, brandRight, checkBrands, makeBrands, type BrandsPuzzle } from "./brands.ts";
 import { checkChain, checkLadder, makeChain, makeLadder } from "./wordgames.ts";
 import { WORD_GAME_SECONDS, type WordGamePuzzle } from "./words.ts";
 import { PUZZLE_COUNTS, type PuzzleKind } from "./names.ts";
@@ -36,8 +36,9 @@ export const PICKED_KINDS: PuzzleKind[] = ["route", "adire", "sudoku", "threads"
  * (scripts/tests/puzzle-sixty-check.mts checks both, and that the hand needs at most half of it).
  */
 export const PUZZLE_SECONDS: Record<PuzzleKind, [number, number, number]> = {
-  flags: [30, 40, 50],
-  brands: [30, 40, 50],
+  // Typed since 21 Dec 2026 (no choice of four): 10 seconds more than a tap needed
+  flags: [40, 50, 60],
+  brands: [40, 50, 60],
   grammar: [45, 60, 75],
   algebra: [60, 75, 90],
   vowels: [60, 90, 120],
@@ -135,7 +136,15 @@ export function makeFreshPuzzle(kind: PuzzleKind, level: number, seed: number, s
 export function rightCount(kind: PuzzleKind, answer: unknown, solution: unknown): { right: number; of: number } | null {
   if (!Array.isArray(solution) || !Array.isArray(answer)) return null;
   const one = (a: unknown, s: unknown) =>
-    kind === "vowels" ? checkVowels([s as string], [a as string]) : kind === "grammar" || kind === "algebra" || kind === "flags" || kind === "brands" ? Number(a) === s : null;
+    kind === "vowels"
+      ? checkVowels([s as string], [a as string])
+      : kind === "flags"
+        ? flagRight(s, a)
+        : kind === "brands"
+          ? brandRight(s, a)
+          : kind === "grammar" || kind === "algebra"
+            ? Number(a) === s
+            : null;
   if (one(answer[0], solution[0]) === null) return null;
   return { right: solution.filter((s, i) => one(answer[i], s)).length, of: solution.length };
 }
@@ -148,8 +157,32 @@ export function checkOne(kind: PuzzleKind, solution: unknown, index: number, ans
   if (!Array.isArray(solution) || !Number.isInteger(index) || index < 0 || index >= solution.length || answer == null) return null;
   const s = solution[index];
   if (kind === "vowels") return typeof answer === "string" && checkVowels([s as string], [answer]);
-  if (kind === "grammar" || kind === "algebra" || kind === "flags" || kind === "brands") return String(answer).trim() !== "" && Number(answer) === s;
+  if (kind === "flags") return flagRight(s, answer);
+  if (kind === "brands") return brandRight(s, answer);
+  if (kind === "grammar" || kind === "algebra") return String(answer).trim() !== "" && Number(answer) === s;
   return null;
+}
+
+/**
+ * The name a typed picture puzzle wants, as an Owl Feather shows it: its first letter, then a gap for each letter
+ * ("G _ _ _ _" for Ghana; spaces and marks kept). Null when it isn't one.
+ */
+export function answerHint(kind: PuzzleKind, solution: unknown): string | null {
+  if (typeof solution !== "string") return null;
+  const name = kind === "flags" ? flagName(solution) : kind === "brands" ? brandName(solution) : null;
+  if (!name) return null;
+  let first = true;
+  return [...name]
+    .map((ch) => {
+      if (!/\p{L}|\p{N}/u.test(ch)) return ch === " " ? "  " : ch;
+      if (first) {
+        first = false;
+        return ch.toUpperCase();
+      }
+      return "_";
+    })
+    .join(" ")
+    .replace(/ {3,}/g, "   ");
 }
 
 /**
@@ -166,8 +199,8 @@ export function checkPuzzle(kind: PuzzleKind, puzzle: AnyPuzzle, answer: unknown
     if (kind === "grammar") return checkGrammar(solution as number[], answer as number[]);
     if (kind === "algebra") return checkAlgebra(solution as number[], answer as number[]);
     if (kind === "countries") return checkCountries(puzzle as CountriesPuzzle, answer as string[]);
-    if (kind === "flags") return checkFlags(solution as number[], answer as number[]);
-    if (kind === "brands") return checkBrands(solution as number[], answer as number[]);
+    if (kind === "flags") return checkFlags(solution as string[], answer as unknown[]);
+    if (kind === "brands") return checkBrands(solution as string[], answer as unknown[]);
     if (kind === "chain") return checkChain(puzzle as WordGamePuzzle, answer);
     if (kind === "ladder") return checkLadder(puzzle as WordGamePuzzle, answer);
     if (kind === "sentries") return checkSentries(puzzle as SentriesPuzzle, answer as number[][]);

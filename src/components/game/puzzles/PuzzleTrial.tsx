@@ -14,7 +14,7 @@ import { ThreadsPlay } from "./ThreadsPlay";
 import { PlotsPlay } from "./PlotsPlay";
 import { PatchworkPlay } from "./PatchworkPlay";
 import { VowelsPlay } from "./VowelsPlay";
-import { AlgebraPlay, ChoicePlay, CountriesPlay } from "./QuickPlay";
+import { AlgebraPlay, ChoicePlay, NamePlay, CountriesPlay } from "./QuickPlay";
 import { ChainPlay, LadderPlay } from "./WordPlay";
 import { checkTornMap, type TornMapPuzzle } from "@/game/puzzles/tornmap";
 import { cue } from "@/game/sound";
@@ -304,6 +304,9 @@ export function PuzzleBoard({
   if (kind === "threads") return <ThreadsPlay p={puzzle as { n: number; ends: [number, number][] }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "plots") return <PlotsPlay p={puzzle as { n: number; clues: Record<number, number> }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "patchwork") return <PatchworkPlay p={puzzle as { n: number; target: number[]; pieces: [number, number][][] }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
+  // Flags and logos are typed (owner, 21 Dec 2026); one dealt before then still has its four to tap
+  if ((kind === "flags" || kind === "brands") && !(puzzle as { items?: { options?: string[] }[] }).items?.some((it) => it.options?.length))
+    return <NamePlay kind={kind} items={(puzzle as { items: { image: string; hint?: string }[] }).items} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "grammar" || kind === "flags" || kind === "brands") return <ChoicePlay items={(puzzle as { items: { sentence?: string; image?: string; clue?: string; options: string[]; struck?: number[] }[] }).items} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "algebra") return <AlgebraPlay items={(puzzle as { items: { equation: string }[] }).items} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "chain") return <ChainPlay p={puzzle as { start: string; count: number }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;

@@ -12,6 +12,8 @@
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import puppeteer from "puppeteer-core";
+import { flagName } from "../../src/game/puzzles/flags.ts";
+import { brandName } from "../../src/game/puzzles/brands.ts";
 const app = createRequire(new URL("../../package.json", import.meta.url));
 const { createClient } = app("@supabase/supabase-js");
 const { createServerClient } = app("@supabase/ssr");
@@ -132,9 +134,11 @@ async function round(kind, key) {
     const answerOne = async (value) => {
       const at = await step();
       const hadWrong = await page.evaluate(() => !!document.querySelector("[data-step-wrong]"));
-      if (kind === "grammar" || kind === "flags" || kind === "brands") await page.click(`[data-option="${value}"]`);
+      if (kind === "grammar") await page.click(`[data-option="${value}"]`);
       else {
-        await page.type("[data-answer]", String(value));
+        // Flags and logos are typed (owner, 21 Dec 2026: "there should be no option"): the name, as a player types it
+        const typed = kind === "flags" && /^[a-z]{2}$/.test(String(value)) ? flagName(value) : kind === "brands" && typeof value === "string" && value !== "Atlantis" ? brandName(value) : value;
+        await page.type("[data-answer]", String(typed));
         await page.keyboard.press("Enter");
       }
       // Waits for the server's reply (the next question, "not right", or the chest), not a fixed time: a slow database
@@ -187,7 +191,8 @@ async function round(kind, key) {
 
     if (stepped) {
       // One at a time: question 1 wrong stays on question 1 (the server says so), then each right one brings the next
-      const wrongOne = kind === "grammar" || kind === "flags" || kind === "brands" ? (Number(sol[0]) + 1) % 4 : kind === "algebra" ? Number(sol[0]) + 1 : String(sol[0]).replace(/[AEIOU]/, (c) => (c === "A" ? "E" : "A"));
+      if ((kind === "flags" || kind === "brands") && (await page.$("[data-option]"))) check(`${label}: no choice of answers to tap`, false, "options shown");
+      const wrongOne = kind === "flags" || kind === "brands" ? "Atlantis" : kind === "grammar" ? (Number(sol[0]) + 1) % 4 : kind === "algebra" ? Number(sol[0]) + 1 : String(sol[0]).replace(/[AEIOU]/, (c) => (c === "A" ? "E" : "A"));
       await answerOne(wrongOne);
       const said = await page.evaluate(() => document.querySelector("[data-step-wrong]")?.textContent ?? "");
       check(`${label}: question 1 wrong → stays on question 1 and says so`, (await step()) === 0 && /not right/i.test(said), said);

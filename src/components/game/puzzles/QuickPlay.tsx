@@ -69,6 +69,48 @@ export function ChoicePlay({ items, disabled, onDone, onProgress }: Done & { ite
   );
 }
 
+/**
+ * Flags or logos, all at once (a showdown, a supply drop): type whose each one is (owner, 21 Dec 2026: "there should be
+ * no option… users should enter the answer themselves"); "Check" sends them once each has a name.
+ */
+export function NamePlay({ kind, items, disabled, onDone, onProgress }: Done & { kind: "flags" | "brands"; items: { image: string; hint?: string }[] }) {
+  const [names, setNames] = useAnswer<string[]>("names", () => items.map(() => ""));
+  const done = names.filter((n) => n.trim()).length;
+  useEffect(() => onProgress(done / items.length), [done, items.length, onProgress]);
+  return (
+    <div className="flex flex-col gap-2.5 short:grid short:grid-cols-2">
+      {items.map((item, i) => (
+        <div key={i} className="flex items-center gap-2.5 rounded-xl bg-ink p-2.5 ring-1 ring-line" data-question={i}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={item.image} alt={`Picture ${i + 1}`} className="h-14 w-20 shrink-0 rounded-md object-contain shadow ring-1 ring-black/20" draggable={false} />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            {item.hint && <p className="whitespace-pre font-mono text-xs font-extrabold text-gold">🦉 {item.hint}</p>}
+            <input
+              value={names[i] ?? ""}
+              disabled={disabled}
+              autoComplete="off"
+              spellCheck={false}
+              autoCapitalize="words"
+              aria-label={`${kind === "flags" ? "Country" : "Brand"} ${i + 1}`}
+              placeholder={kind === "flags" ? "Country…" : "Brand…"}
+              onChange={(e) => setNames((v) => v.map((x, k) => (k === i ? e.target.value.slice(0, 40) : x)))}
+              className="h-11 min-w-0 rounded-lg border-[1.5px] border-line bg-ink-2 px-3 text-base font-bold text-paper outline-none focus:border-gold"
+            />
+          </div>
+        </div>
+      ))}
+      <button
+        type="button"
+        disabled={disabled || done < items.length}
+        onClick={() => onDone(names.map((n) => n.trim()))}
+        className="h-12 rounded-xl bg-gold font-display text-base font-extrabold text-ink disabled:opacity-35"
+      >
+        {done < items.length ? "Name every one, then check" : "Check ✓"}
+      </button>
+    </div>
+  );
+}
+
 /** Algebra (owner, 4 Nov 2026: "simple algebra"): type x for each equation; "Check" sends them. */
 export function AlgebraPlay({ items, disabled, onDone, onProgress }: Done & { items: { equation: string }[] }) {
   const [xs, setXs] = useAnswer<string[]>("xs", () => items.map(() => ""));

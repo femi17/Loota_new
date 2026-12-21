@@ -4,7 +4,9 @@
 // with, sent as the hunter's board sends it, must be accepted; a question with a choice must have its right answer
 // once and only once among different options; an equation must hold for its x and no other whole number.
 //   node --import ./scripts/tests/ts-ext.mjs scripts/tests/puzzle-answers-check.mts
-import { PICKED_KINDS, checkPuzzle, makePuzzle, type AnyPuzzle, type PuzzleKind } from "../../src/game/puzzles/index.ts";
+import { PICKED_KINDS, checkOne, checkPuzzle, makePuzzle, type AnyPuzzle, type PuzzleKind } from "../../src/game/puzzles/index.ts";
+import { flagName } from "../../src/game/puzzles/flags.ts";
+import { brandName } from "../../src/game/puzzles/brands.ts";
 
 let fails = 0;
 const problems = new Map<string, string[]>();
@@ -18,6 +20,9 @@ const note = (what: string, example: string) => {
 /** The answer as the hunter's board sends it (the boards hand over what they hold: typed numbers as text). */
 function asSent(kind: PuzzleKind, answer: unknown): unknown {
   if (kind === "algebra") return (answer as number[]).map(String);
+  // Flags and logos are typed (owner, 21 Dec 2026): the name a player would type
+  if (kind === "flags") return (answer as string[]).map(flagName);
+  if (kind === "brands") return (answer as string[]).map(brandName);
   return answer;
 }
 
@@ -92,6 +97,16 @@ for (const kind of PICKED_KINDS) {
       made++;
       const id = `level ${level}, seed ${seed}`;
       if (!checkPuzzle(kind, m.puzzle, asSent(kind, m.answer), m.answer)) note(`${kind}: its own answer is refused`, `${id}: ${JSON.stringify(m.answer).slice(0, 100)}`);
+      if (kind === "flags" || kind === "brands") {
+        const sent = asSent(kind, m.answer) as string[];
+        sent.forEach((name, i) => {
+          // Typed answers: lower case and a slip are fine; another item's name is not
+          if (!checkOne(kind, m.answer, i, name.toLowerCase())) note(`${kind}: its name in lower case is refused`, `${id}: ${name}`);
+          const other = sent[(i + 1) % sent.length];
+          if (sent.length > 1 && checkOne(kind, m.answer, i, other)) note(`${kind}: another one's name is taken`, `${id}: ${other} for ${name}`);
+          if ((m.puzzle as { items: { options?: unknown }[] }).items[i].options) note(`${kind}: still has options`, id);
+        });
+      }
       const items = (m.puzzle as { items?: { options?: string[]; equation?: string; sentence?: string; clue?: string }[] }).items;
       if (items && Array.isArray(m.answer)) {
         items.forEach((it, i) => {

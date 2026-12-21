@@ -3086,7 +3086,8 @@ export function GameMap({
       function showdownTick(now: number) {
         if (!huntId || disposed) return;
         const live = sdLive(sdView);
-        if (!sdAsking && now - sdAt > (live ? 1000 : 4000)) void showdownPoll(now);
+        // Every second while one is on; between them every 6 s (was 4: owner, 21 Dec 2026, fewer questions to the server)
+        if (!sdAsking && now - sdAt > (live ? 1000 : 6000)) void showdownPoll(now);
         if (trackerUntil > Date.now() && now - trackerAt > 4000) void trackerPoll(now);
         if (trackerUntil) {
           const b = Math.round(map.getBearing());
@@ -3254,10 +3255,14 @@ export function GameMap({
       let lastSiegeHit = 0;
 
       let domesReady = false; // domes already up when the game opened are no news
+      let domesAsking = false;
       async function refreshDomes() {
-        const { data } = await supabase.rpc("domes_near");
-        const list = (data ?? []) as Omit<Dome, "entity">[];
-        if (disposed) return;
+        domesAsking = true;
+        const { data } = await supabase.rpc("domes_near").then((r) => r, () => ({ data: null }));
+        domesAsking = false;
+        // No answer (a slow server's time-out) is no news: never "every dome came down" (none is an empty list)
+        if (disposed || !data) return;
+        const list = data as Omit<Dome, "entity">[];
         const wasReady = domesReady;
         domesReady = true;
         if (container.current) container.current.dataset.domes = String(list.length); // for checking
@@ -3340,7 +3345,9 @@ export function GameMap({
 
       /** Radar, weather and domes, checked now and then. */
       function relicTick(now: number) {
-        if (now - lastDomes > 10000) {
+        // Every 10 s in a hunt (Lockdown Orbs only fall from its supply drops); in free roam every 30 s, for one left over
+        // (owner, 21 Dec 2026: fewer questions to the server). Never a second while one is on its way.
+        if (!domesAsking && now - lastDomes > (huntId || domes.size ? 10000 : 30000)) {
           lastDomes = now;
           void refreshDomes();
         }
@@ -4614,10 +4621,13 @@ export function GameMap({
       let near: TransitNear | null = null;
       let nearAt = -Infinity;
       let nearFrom: LngLat | null = null;
+      let nearSafeM = 20; // how far the hunter can go before a stop could come within reach (see nearTick)
+      let nearAsking = 0;
       async function refreshNear(): Promise<TransitNear | null> {
         const from = { ...traveller.pos };
         nearAt = performance.now();
         nearFrom = from;
+        nearAsking++;
         const [{ data }, { data: parks }, { data: stations }] = await Promise.all([
           supabase.rpc("transit_near", { p_lng: from.lng, p_lat: from.lat }),
           supabase
@@ -4630,7 +4640,7 @@ export function GameMap({
             .gte("lat", from.lat - 0.5)
             .lte("lat", from.lat + 0.5),
           supabase.rpc("stops_near", { p_kind: "train", p_lng: from.lng, p_lat: from.lat, p_limit: 20 }),
-        ]);
+        ]).finally(() => nearAsking--);
         if (disposed || !data) return near;
         near = data as TransitNear;
         // Only what's within reach of here: in the United States the nearest train was a Nigerian one, 12,457 km off
@@ -4644,15 +4654,37 @@ export function GameMap({
         const lines = new Map<string, TransitStop>();
         for (const st of (stations ?? []) as TransitStop[]) if (st.line_id && st.metres < 100_000 && !lines.has(st.line_id)) lines.set(st.line_id, st);
         near.lines = [...lines.values()];
+        nearSafeM = transitSafeM(near, from);
         const at = (["plane", "train", "bus"] as const).map((k) => near!.here.find((st) => st.kind === k)).find(Boolean);
         const stopHere = at ? { icon: TRANSIT[at.kind].icon, label: at.kind === "plane" ? "Fly from here" : `Take a ${at.kind}` } : null;
         setHud((h) => (ride || JSON.stringify(h.stopHere) === JSON.stringify(stopHere) ? h : { ...h, stopHere }));
         return near;
       }
+      /**
+       * How far from `from` the hunter can go before any stop could come within the server's reach of them (transit_near:
+       * a bus stop 40 m, a motor park or a train station 150 m, an airport 2 km, a ticket desk 60 m). Every stop of a kind
+       * is at least as far as the nearest of it, so the nearest of each kind sets it. At a stop already: 20 m, as before,
+       * so its button goes as soon as they walk off. At most 400 m, so the panel's distances stay near the truth.
+       */
+      function transitSafeM(n: TransitNear, from: LngLat) {
+        if (n.here.length) return 20;
+        const reach: Record<string, number> = { bus: 40, train: 150, plane: 2000 };
+        let safe = 400;
+        // The nearest motor park (a bus stop reached from 150 m), wherever it is among the bus stops
+        if (n.park) safe = Math.min(safe, n.park.metres - 150);
+        for (const st of Object.values(n.nearest)) {
+          if (!st) continue;
+          safe = Math.min(safe, st.metres - (st.park ? 150 : (reach[st.kind] ?? 2000)));
+          if (st.desk_lng != null && st.desk_lat != null) safe = Math.min(safe, geo.distanceM([from.lng, from.lat], [st.desk_lng, st.desk_lat]) - 60);
+        }
+        return Math.max(20, safe);
+      }
       function nearTick(now: number) {
         if (ride || now - nearAt < 3000) return;
         const moved = nearFrom ? geo.distanceM([nearFrom.lng, nearFrom.lat], [traveller.pos.lng, traveller.pos.lat]) : Infinity;
-        if (moved > 20 || now - nearAt > 30000) void refreshNear();
+        // Asked again only once a stop could be within reach (stops don't move): the same buttons as asking every 20 m,
+        // with far fewer questions; never a second while one is on its way (owner, 21 Dec 2026: the server froze).
+        if (!nearAsking && (moved > nearSafeM || now - nearAt > 90_000)) void refreshNear();
         countryTick();
       }
 
@@ -4860,7 +4892,13 @@ export function GameMap({
       let adviceKey = "";
 
       /** The places around the hunter (for "you're at a petrol station" and the like). */
+      // How far the list surely reaches around where it was fetched: it holds the nearest 20 (the server's most), so
+      // every place nearer than its farthest is in it; fewer than 20 is all there is in the server's box (0.3°, 30 km+).
+      let spotsReachM = 0;
+      let spotsAsking = false;
       async function refreshSpots() {
+        if (spotsAsking) return; // one at a time: a slow server is never sent a pile of them (owner, 21 Dec 2026)
+        spotsAsking = true;
         const from = { ...traveller.pos };
         spotsAt = performance.now();
         spotsFrom = from;
@@ -4869,15 +4907,21 @@ export function GameMap({
           p_lng: from.lng,
           p_lat: from.lat,
           p_limit: 20,
-        });
+        }).then((r) => r, () => ({ data: null }));
+        spotsAsking = false;
         if (disposed || !data) return;
         spots = data as Spot[];
+        spotsReachM = spots.length >= 20 ? Math.max(...spots.map((sp) => sp.metres)) : 30_000;
         computeActions();
       }
       function spotsTick(now: number) {
         if (ride || visit || now - spotsAt < 3000) return;
         const moved = spotsFrom ? geo.distanceM([spotsFrom.lng, spotsFrom.lat], [traveller.pos.lng, traveller.pos.lat]) : Infinity;
-        if (moved > 25 || now - spotsAt > 30000) void refreshSpots();
+        // Asked again only once the hunter could be at a place the list doesn't hold (within SPOT_HERE_M of one beyond its
+        // reach): places don't move, so the buttons are the same as asking every 25 m, with far fewer questions
+        // (owner, 21 Dec 2026: the server froze under the game's questions; "make sure this won't cause any lagging").
+        const safeM = Math.min(250, Math.max(25, spotsReachM - SPOT_HERE_M));
+        if (moved > safeM || now - spotsAt > 90_000) void refreshSpots();
       }
       /**
        * How near a place counts as being at it: the road's nearest point to it, plus a few metres. A place with its own
@@ -8299,6 +8343,7 @@ export function GameMap({
       // The news asked for and the latest answer used: an older answer that comes back late (a slow moment) is dropped,
       // or it would say the drop had gone and the next answer would tell it as a new one (a second buzz and siren).
       let wonderAsked = 0;
+      let wondersAsking = 0;
       let wonderUsed = 0;
       try {
         wonderSince = Number(localStorage.getItem("loota:wonder-seen") ?? -1);
@@ -8627,7 +8672,17 @@ export function GameMap({
         if (main !== mainNoted && now - mainAt > 2000) {
           mainNoted = main;
           mainAt = now;
-          void supabase.rpc("note_main_road", { p_on: main }).then(() => undefined); // (a query only goes when awaited)
+          // (a query only goes when awaited). Not heard (the server gives up waiting on the player's row after 1 s, as a
+          // slow moment's save holds it): told again 2 s later, so the idle law never goes on a stale main road.
+          void supabase.rpc("note_main_road", { p_on: main }).then(
+            ({ error }) => {
+              // Only a busy server (a lock not had in time, a time-out) is asked again; never a refusal (signed out)
+              if (error && (error.code === "55P03" || error.code === "57014" || !error.code) && mainNoted === main) mainNoted = !main;
+            },
+            () => {
+              if (mainNoted === main) mainNoted = !main;
+            },
+          );
         }
         if (now - lawAt > (arrestId ? 10_000 : 60_000)) void checkLaw();
         if (cellModel) {
@@ -8681,7 +8736,9 @@ export function GameMap({
       async function wonderNews() {
         wondersAt = performance.now();
         const ask = ++wonderAsked;
-        const { data } = await supabase.rpc("wonder_news", { p_since: Math.max(0, wonderSince) });
+        wondersAsking++;
+        const { data } = await supabase.rpc("wonder_news", { p_since: Math.max(0, wonderSince) }).then((r) => r, () => ({ data: null }));
+        wondersAsking--;
         const n = data as WonderNews | null;
         if (disposed || !n || ask < wonderUsed) return;
         wonderUsed = ask;
@@ -8928,7 +8985,8 @@ export function GameMap({
       }
 
       function wondersTick(now: number) {
-        if (now - wondersAt > WONDER_POLL_MS) void wonderNews();
+        // Never a second one while one is on its way (a slow server is never sent a pile: owner, 21 Dec 2026)
+        if (!wondersAsking && now - wondersAt > WONDER_POLL_MS) void wonderNews();
         const eyeOpen = Date.now() < eyeUntil;
         if (eyeOpen && now - eyeAt > 5000) void lookWithEye();
         if (!eyeOpen && eyeSeen.length) {

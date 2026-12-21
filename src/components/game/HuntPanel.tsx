@@ -302,8 +302,14 @@ export function HuntPanel({
     if (!racing) return;
     let stopped = false;
     const db = createClient();
+    // One at a time, and none while the game is out of sight (the news waits for the player's return, up to 10 minutes
+    // of it): a slow server is never sent a pile of them (owner, 21 Dec 2026)
+    let asking = false;
     async function poll() {
-      const { data } = await db.rpc("hunt_feed", { p_hunt: huntId, p_since: feedSince.current });
+      if (asking || document.visibilityState === "hidden") return;
+      asking = true;
+      const { data } = await db.rpc("hunt_feed", { p_hunt: huntId, p_since: feedSince.current }).then((r) => r, () => ({ data: null }));
+      asking = false;
       const f = data as HuntFeed | null;
       if (stopped || !f) return;
       const first = feedSince.current === null;
@@ -345,9 +351,12 @@ export function HuntPanel({
     }
     void poll();
     const timer = window.setInterval(() => void poll(), FEED_MS);
+    const back = () => void poll(); // back on the game: the news at once
+    document.addEventListener("visibilitychange", back);
     return () => {
       stopped = true;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", back);
     };
   }, [racing, huntId]);
 

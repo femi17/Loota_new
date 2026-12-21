@@ -52,8 +52,14 @@ export function NewsToasts({ hidden }: { hidden: boolean }) {
     let stopped = false;
     let since: string | null = null;
     const db = createClient();
+    // One at a time, and none while the game is out of sight (asked again on the player's return): a slow server is
+    // never sent a pile of them (owner, 21 Dec 2026)
+    let asking = false;
     async function poll() {
-      const { data } = await db.rpc("world_news", { p_since: since });
+      if (asking || document.visibilityState === "hidden") return;
+      asking = true;
+      const { data } = await db.rpc("world_news", { p_since: since }).then((r) => r, () => ({ data: null }));
+      asking = false;
       const r = data as { now: string; items: News[] } | null;
       if (stopped || !r) return;
       const first = since === null;
@@ -63,9 +69,12 @@ export function NewsToasts({ hidden }: { hidden: boolean }) {
     }
     void poll();
     const timer = window.setInterval(() => void poll(), NEWS_MS);
+    const back = () => void poll();
+    document.addEventListener("visibilitychange", back);
     return () => {
       stopped = true;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", back);
     };
   }, []);
 

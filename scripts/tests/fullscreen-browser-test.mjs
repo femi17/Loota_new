@@ -112,17 +112,34 @@ try {
   check("…and '⛶ Full screen' goes back in", await until(android, () => !!document.fullscreenElement, 5000));
   // Owner, 21 Dec 2026: "When I switch out of fullscreen, I cannot go back to landscape again"
   check("…turned sideways again (held there though the phone first refuses while the screen changes)", !!(await until(android, () => window.__turn.locked === "landscape", 5000)), `locked ${await turned(android)}, ${await android.evaluate(() => window.__turn.calls)} tries`);
-  // Full screen lost another way (Android's back gesture): offered again, though it was offered before this visit
-  await android.evaluate(() => document.querySelector('button[aria-label="Help"]')?.click()); // the panel closed
-  await wait(500);
+  const panel = (open) => android.evaluate(async (want) => {
+    const isOpen = () => !!document.querySelector("[data-fullscreen-switch]");
+    if (isOpen() !== want) document.querySelector('button[aria-label="Help"]')?.click();
+    await new Promise((r) => setTimeout(r, 500));
+    return isOpen() === want;
+  }, open);
+  // Left with the switch: touching the map leaves it so
+  await tapText(android, /Exit full screen/);
+  await until(android, () => !document.fullscreenElement, 5000);
+  await panel(false);
+  await android.touchscreen.tap(195, 600); // the map
+  await wait(1500);
+  check("…left with the switch: a touch on the map doesn't go back in", !(await full(android)));
+  // Owner, 21 Dec 2026: "Anytime hunt page is opened, it should turn to landscape immediately" (from the first touch)
+  await android.goto("http://localhost:3000/play", { waitUntil: "domcontentloaded" }); // opened straight, no lobby tap
+  await until(android, () => !!document.querySelector("canvas.maplibregl-canvas"), 60000);
+  await wait(2500);
+  check("the map opened straight (a link, a reload): not full screen until touched", !(await full(android)));
+  await android.touchscreen.tap(195, 600);
+  check("…the first touch anywhere: full screen and sideways", !!(await until(android, () => !!document.fullscreenElement && window.__turn.locked === "landscape", 5000)), `full ${await full(android)}, locked ${await turned(android)}`);
+  // Full screen lost another way (Android's back gesture): offered again, and the next touch goes back in
   await android.evaluate(() => document.exitFullscreen());
   const reoffered = await until(android, () => document.querySelector("[data-fullscreen-offer]")?.getAttribute("data-fullscreen-offer") === "fullscreen", 8000);
   check("closed by the back gesture: offered again", !!reoffered && !(await full(android)));
-  await tapText(android, /^Full screen$/);
-  check("…tapped: full screen and sideways again", !!(await until(android, () => !!document.fullscreenElement && window.__turn.locked === "landscape", 5000)), `locked ${await turned(android)}`);
-  await android.evaluate(() => document.querySelector('button[aria-label="Help"]')?.click()); // reopened for the way back below
-  await android.evaluate(() => document.querySelector('button[aria-label="Help"]')?.click());
-  await wait(500);
+  await android.touchscreen.tap(195, 600);
+  check("…the next touch: full screen and sideways again", !!(await until(android, () => !!document.fullscreenElement && window.__turn.locked === "landscape", 5000)), `locked ${await turned(android)}`);
+  await panel(false);
+
   const back = await android.evaluateHandle(() => document.querySelector('a[aria-label="Back to the lobby"]'));
   const bb = await back.asElement()?.boundingBox();
   if (bb) await android.touchscreen.tap(bb.x + bb.width / 2, bb.y + bb.height / 2);

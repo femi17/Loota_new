@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FULLSCREEN_ON, canFullscreen, isFullscreen, isTouchPhone, leftFullscreenOnPurpose, playFullscreen } from "@/lib/fullscreen";
+import { FULLSCREEN_ON, canFullscreen, isFullscreen, isTouchPhone, leftFullscreenOnPurpose, playFullscreen, wantFullscreen } from "@/lib/fullscreen";
 
 const ASKED_KEY = "loota:fullscreen-asked"; // this visit (sessionStorage)
 const TURN_KEY = "loota:turn-asked"; // the day the iPhone hint was last shown (localStorage)
@@ -13,6 +13,25 @@ const TURN_KEY = "loota:turn-asked"; // the day the iPhone hint was last shown (
  */
 export function FullscreenNudge() {
   const [offer, setOffer] = useState<"fullscreen" | "turn" | null>(null);
+
+  // The first touch anywhere on the map goes full screen and sideways (owner, 21 Dec 2026: "Anytime hunt page is opened,
+  // it should turn to landscape immediately"). A page can't do it before a touch: browsers only allow it from one. Again
+  // after full screen is lost (the back gesture), but not after the help panel's "Exit full screen".
+  useEffect(() => {
+    if (!FULLSCREEN_ON || !isTouchPhone() || !canFullscreen()) return;
+    wantFullscreen();
+    const onTouch = () => {
+      if (isFullscreen() || leftFullscreenOnPurpose()) return;
+      void playFullscreen().then((ok) => ok && setOffer(null));
+    };
+    // touchend and click are the touches a browser lets go full screen (not touchstart)
+    document.addEventListener("touchend", onTouch, { capture: true, passive: true });
+    document.addEventListener("click", onTouch, { capture: true });
+    return () => {
+      document.removeEventListener("touchend", onTouch, { capture: true });
+      document.removeEventListener("click", onTouch, { capture: true });
+    };
+  }, []);
 
   useEffect(() => {
     if (!FULLSCREEN_ON || !isTouchPhone()) return; // off for now (lib/fullscreen.ts)
@@ -86,7 +105,7 @@ export function FullscreenNudge() {
         <p className="min-w-0 flex-1 text-sm leading-snug">
           {offer === "fullscreen" ? (
             <>
-              <b>Play full screen</b>, sideways: more room.
+              <b>Tap anywhere</b> to play full screen, sideways.
             </>
           ) : (
             <>
@@ -108,9 +127,12 @@ export function FullscreenNudge() {
             Full screen
           </button>
         )}
-        <button type="button" onClick={dismiss} aria-label={offer === "fullscreen" ? "Not now" : "OK"} className="flex size-10 shrink-0 items-center justify-center rounded-xl text-muted hover:text-paper">
-          ✕
-        </button>
+        {/* No "not now" on Android: any touch goes full screen anyway */}
+        {offer === "turn" && (
+          <button type="button" onClick={dismiss} aria-label="OK" className="flex size-10 shrink-0 items-center justify-center rounded-xl text-muted hover:text-paper">
+            ✕
+          </button>
+        )}
       </div>
     </div>
   );

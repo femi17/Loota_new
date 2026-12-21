@@ -27,6 +27,10 @@ export const isFullscreen = () => typeof document !== "undefined" && !!document.
 /** Whether the player left full screen themselves (the help panel's switch, the lobby), not by Android's back gesture. */
 let leftOnPurpose = false;
 export const leftFullscreenOnPurpose = () => leftOnPurpose;
+/** The map has just opened: whatever happened before (the lobby leaves full screen), it wants full screen again. */
+export const wantFullscreen = () => {
+  leftOnPurpose = false;
+};
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /**

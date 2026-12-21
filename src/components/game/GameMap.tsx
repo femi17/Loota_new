@@ -646,6 +646,7 @@ export function GameMap({
     setClanOpen(false);
     setStoryOpen(false);
     setBoardOpen(false);
+    setDropOpen(false);
   };
   const pickTool = (wasOpen: boolean, open: () => void) => {
     closeTools();
@@ -710,6 +711,19 @@ export function GameMap({
   );
   // Supply drops (owner, 20 Dec 2026): the drop in the hunt now (from the Wonder news), and what its card calls
   const [supplyDrop, setSupplyDrop] = useState<{ news: DropNews; skew: number } | null>(null);
+  /**
+   * The drop's 📦 icon among the side icons (owner, 21 Dec 2026: "an icon that flashes like the riddle icon … until it
+   * either timeout or someone wins it and then the icon disappears until another supply drop"), and its details in the
+   * left drawer. The clock ticks while a drop is about, so the icon goes when the drop burns out.
+   */
+  const [dropOpen, setDropOpen] = useState(false);
+  const [dropClock, setDropClock] = useState(() => Date.now());
+  useEffect(() => {
+    if (!supplyDrop) return;
+    const t = window.setInterval(() => setDropClock(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [supplyDrop]);
+  const dropLive = !!supplyDrop && !supplyDrop.news.claimedBy && dropClock + supplyDrop.skew < Date.parse(supplyDrop.news.endsAt);
   const dropApiRef = useRef<DropApi | null>(null);
   const dropApi = useMemo<DropApi>(
     () => ({
@@ -8269,6 +8283,10 @@ export function GameMap({
       };
       let wondersAt = -Infinity;
       let wonderSince = -1; // the last Wonder news heard on this device (-1: never looked)
+      // The news asked for and the latest answer used: an older answer that comes back late (a slow moment) is dropped,
+      // or it would say the drop had gone and the next answer would tell it as a new one (a second buzz and siren).
+      let wonderAsked = 0;
+      let wonderUsed = 0;
       try {
         wonderSince = Number(localStorage.getItem("loota:wonder-seen") ?? -1);
       } catch {
@@ -8649,9 +8667,11 @@ export function GameMap({
 
       async function wonderNews() {
         wondersAt = performance.now();
+        const ask = ++wonderAsked;
         const { data } = await supabase.rpc("wonder_news", { p_since: Math.max(0, wonderSince) });
         const n = data as WonderNews | null;
-        if (disposed || !n) return;
+        if (disposed || !n || ask < wonderUsed) return;
+        wonderUsed = ask;
         const skew = Date.now() - Date.parse(n.now);
         const at = (iso: string | null) => (iso ? Date.parse(iso) + skew : 0);
         const firstLook = wonderSince < 0;
@@ -8706,16 +8726,25 @@ export function GameMap({
       // Wonder news: told when it's announced and when someone cracks it, a column of light on the map where it lands,
       // and its card (SupplyDrop) with the way there and the button to open it.
       let dropShown = "";
+      let dropTold = 0; // the drop last announced (each is told, buzzed and sirened once)
       function dropNews(d: DropNews | null, skew: number) {
         const prev = dropSeen;
         dropSeen = d;
         const serverNow = Date.now() + skew;
-        if (d && !d.claimedBy && serverNow < Date.parse(d.endsAt) && prev?.id !== d.id) {
+        if (d && !d.claimedBy && serverNow < Date.parse(d.endsAt) && d.id !== dropTold) {
+          dropTold = d.id;
           const m = geo.distanceM([traveller.pos.lng, traveller.pos.lat], [d.lng, d.lat]);
           const far = m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`;
           banners.push({ icon: "📦", text: `Supply drop! ${wonderOf(d.wonder).name.replace(/^the /, "The ")} is falling near ${d.place ?? "a road"}, ${far} from you. What it does: ${wonderOf(d.wonder).effect} First to solve its 3 puzzles takes it!`, hit: false, flash: false });
           if (!bannerTimer) nextBanner();
           cue("siren");
+          // A new drop: the phone buzzes (Android; an iPhone has no vibration for web pages) and its icon starts flashing
+          try {
+            navigator.vibrate?.([400, 150, 400, 150, 400]);
+          } catch {
+            /* not allowed yet */
+          }
+          setDropOpen(false);
         } else if (d && prev?.id === d.id && !prev.claimedBy && d.claimedBy && !d.mine) {
           banners.push({ icon: "📦", text: `${d.claimedBy} cracked the supply drop and took ${wonderOf(d.wonder).name}.`, hit: false, flash: false });
           if (!bannerTimer) nextBanner();
@@ -11007,7 +11036,7 @@ export function GameMap({
             {tracker && !showdown && <TrackerCard holders={tracker.holders} until={tracker.until} mapBearing={mapBearing} />}
             {!showdown && challengeable.length > 0 && <ChallengeBar targets={challengeable} stake={50} busy={hud.busy} onChallenge={(id) => void sdApi.challenge(id)} />}
             {showdown && <ShowdownPanel view={showdown.view} skew={showdown.skew} api={sdApi} />}
-            {supplyDrop && !showdown && <SupplyDrop drop={supplyDrop.news} skew={supplyDrop.skew} api={dropApi} />}
+            {supplyDrop && !showdown && <SupplyDrop drop={supplyDrop.news} skew={supplyDrop.skew} api={dropApi} open={dropOpen && dropLive && !inside} onClose={() => setDropOpen(false)} />}
             {houseOpen && huntId && (
               <QuarterScene
                 huntId={huntId}
@@ -11214,6 +11243,20 @@ export function GameMap({
               >
                 <ScrollIcon />
                 {huntStory.unseen && <span className="absolute -right-1 -top-1 size-3 rounded-full bg-gold ring-2 ring-ink" aria-hidden="true" />}
+              </button>
+            )}
+            {dropLive && !showdown && (
+              <button
+                type="button"
+                data-tool="drop"
+                aria-label="Supply drop: race there and crack it"
+                title="Supply drop"
+                aria-expanded={dropOpen}
+                onClick={() => pickTool(dropOpen, () => setDropOpen(true))}
+                className={`${tool} relative text-xl ${dropOpen ? "bg-gold text-ink" : "loota-lamp-glow bg-ink text-gold"}`}
+              >
+                <span aria-hidden="true">📦</span>
+                {!dropOpen && <span className="absolute -right-1 -top-1 size-3 rounded-full bg-gold ring-2 ring-ink" aria-hidden="true" />}
               </button>
             )}
             {huntId && (

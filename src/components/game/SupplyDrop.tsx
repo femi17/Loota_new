@@ -5,6 +5,7 @@ import { PUZZLE_NAMES, type PuzzleKind } from "@/game/puzzles/names";
 import { wonderOf } from "@/game/wonders";
 import { PuzzleBoard, preloadWords } from "./puzzles/lazy";
 import { cue } from "@/game/sound";
+import { SideDrawer } from "./SideDrawer";
 
 /**
  * Supply drops (owner, 20 Dec 2026: "Like we light up a location in the 3d world … we know what is there any they race
@@ -57,8 +58,11 @@ const WHY: Record<string, string> = {
   retry: "The lid stuck: close this and open it again.",
 };
 
-/** The drop's card (top left) and, when opened, its puzzles. */
-export function SupplyDrop({ drop, skew, api }: { drop: DropNews; skew: number; api: DropApi }) {
+/**
+ * The drop's details, in the left drawer its 📦 icon opens (owner, 21 Dec 2026: "the details, also open as a drawer from
+ * the left not permantely on the screen"), and, once opened at the spot, its puzzles.
+ */
+export function SupplyDrop({ drop, skew, api, open: drawer, onClose }: { drop: DropNews; skew: number; api: DropApi; open: boolean; onClose: () => void }) {
   const [now, setNow] = useState(() => Date.now() + skew);
   const [where, setWhere] = useState<{ bearing: number; metres: number } | null>(() => api.pointer(drop.lng, drop.lat));
   const [open, setOpen] = useState(false);
@@ -85,36 +89,38 @@ export function SupplyDrop({ drop, skew, api }: { drop: DropNews; skew: number; 
 
   return (
     <>
-      <div className="pointer-events-auto absolute left-3 top-[176px] z-20 w-60 rounded-2xl bg-ink/92 p-2.5 text-paper shadow-xl ring-2 ring-gold" role="status" aria-label="Supply drop" data-drop={drop.id}>
+      {drawer && (
+      <SideDrawer id="drop" label="Supply drop" title="📦 Supply drop" onClose={onClose}>
+      <div className="flex flex-col gap-1" data-drop={drop.id}>
         <p className="flex items-center justify-between text-xs font-extrabold uppercase tracking-widest text-gold">
-          <span>📦 Supply drop</span>
-          <span className="tabular-nums text-paper/80">{over ? "" : falling ? `lands ${clock(lands - now)}` : `${clock(ends - now)} left`}</span>
+          <span>{falling ? "Falling" : over ? "Over" : "Landed: race there!"}</span>
+          <span className="tabular-nums text-base text-paper" data-drop-clock>{over ? "" : falling ? `lands ${clock(lands - now)}` : `${clock(ends - now)} left`}</span>
         </p>
-        <p className="mt-1 flex items-center gap-2 text-sm font-bold">
-          <span className="text-xl" aria-hidden="true">
+        <p className="mt-1 flex items-center gap-2 text-base font-bold">
+          <span className="text-3xl" aria-hidden="true">
             {w.icon}
           </span>
           <span className="min-w-0 flex-1 leading-tight">
             {w.name.replace(/^the /, "The ")}
-            {drop.place ? <span className="block truncate text-xs font-normal text-paper/70">near {drop.place}</span> : null}
+            {drop.place ? <span className="block text-sm font-normal text-paper/70">near {drop.place}</span> : null}
           </span>
         </p>
         {w.effect && (
-          <p className="mt-1 rounded-lg bg-ink-2 px-2 py-1 text-xs leading-snug text-paper/90" data-drop-effect>
+          <p className="mt-1 rounded-lg bg-ink-2 px-3 py-2 text-sm leading-snug text-paper/90" data-drop-effect>
             <b className="text-gold">What it does:</b> {w.effect}
           </p>
         )}
         {drop.claimedBy ? (
-          <p className="mt-1.5 text-xs font-bold text-gold" data-drop-claimed>
+          <p className="mt-2 text-sm font-bold text-gold" data-drop-claimed>
             {drop.mine ? `🏆 It's yours! ${w.name} is in your bag.` : `${drop.claimedBy} cracked it first.`}
           </p>
         ) : over ? (
-          <p className="mt-1.5 text-xs text-paper/75">It burned out: nobody cracked it in time.</p>
+          <p className="mt-2 text-sm text-paper/75">It burned out: nobody cracked it in time.</p>
         ) : (
           <>
-            <p className="mt-1.5 flex items-center gap-2 text-xs">
+            <p className="mt-2 flex items-center gap-2 text-sm">
               {where && (
-                <span className="inline-block text-base text-gold" style={{ transform: `rotate(${where.bearing}deg)` }} aria-hidden="true">
+                <span className="inline-block text-2xl text-gold" style={{ transform: `rotate(${where.bearing}deg)` }} aria-hidden="true">
                   ↑
                 </span>
               )}
@@ -125,19 +131,38 @@ export function SupplyDrop({ drop, skew, api }: { drop: DropNews; skew: number; 
               </span>
             </p>
             {drop.staff ? (
-              <p className="mt-1 text-[11px] text-paper/60">Staff and test accounts can&apos;t take a drop.</p>
+              <p className="mt-1 text-xs text-paper/60">Staff and test accounts can&apos;t take a drop.</p>
             ) : canOpen ? (
-              <button type="button" onClick={() => setOpen(true)} className="mt-2 h-10 w-full rounded-xl bg-gold text-sm font-extrabold text-ink active:scale-95" data-drop-open>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  setOpen(true);
+                }}
+                className="mt-3 h-12 w-full rounded-xl bg-gold text-base font-extrabold text-ink active:scale-95"
+                data-drop-open
+              >
                 📦 Open the drop
               </button>
             ) : (
-              <button type="button" onClick={() => api.goTo(drop)} className="mt-2 h-9 w-full rounded-xl border-[1.5px] border-gold/60 text-sm font-bold text-gold active:scale-95" data-drop-go>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  api.goTo(drop);
+                }}
+                className="mt-3 h-11 w-full rounded-xl border-[1.5px] border-gold/60 text-base font-bold text-gold active:scale-95"
+                data-drop-go
+              >
                 {falling ? "Head there: it's landing" : "Go there"}
               </button>
             )}
           </>
         )}
+        <p className="mt-3 text-xs leading-snug text-paper/60">First to solve its 3 puzzles at the spot takes it. Run out of time on a puzzle and you&apos;re thrown 2 km away.</p>
       </div>
+      </SideDrawer>
+      )}
       {open && <DropPuzzles drop={drop} api={api} onClose={close} />}
     </>
   );

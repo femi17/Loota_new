@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PUZZLE_NAMES, type PuzzleKind } from "@/game/puzzles/names";
+import { PUZZLE_NAMES, STEPPED_KINDS, type PuzzleKind } from "@/game/puzzles/names";
 import { wonderOf } from "@/game/wonders";
 import { PuzzleBoard, preloadWords } from "./puzzles/lazy";
 import { cue } from "@/game/sound";
 import { SideDrawer } from "./SideDrawer";
+import { RiddleStage, type StepVerdict } from "./puzzles/RiddleStage";
 
 /**
  * Supply drops (owner, 20 Dec 2026: "Like we light up a location in the 3d world … we know what is there any they race
@@ -31,7 +32,7 @@ export type DropNews = {
   racers: number;
   staff: boolean;
 };
-export type DropStep = { ok: boolean; reason?: string; step?: number; kind?: string; puzzle?: unknown; seconds?: number; secondsLeft?: number; by?: string | null };
+export type DropStep = { ok: boolean; reason?: string; step?: number; kind?: string; puzzle?: unknown; seconds?: number; secondsLeft?: number; misses?: number; by?: string | null };
 export type DropAnswer = { ok?: boolean; right?: boolean; reason?: string; solved?: number; won?: boolean; wonder?: string; by?: string | null; late?: boolean; rightOf?: { right: number; of: number } | null };
 export type DropApi = {
   pointer: (lng: number, lat: number) => { bearing: number; metres: number } | null;
@@ -62,11 +63,30 @@ const WHY: Record<string, string> = {
  * The drop's details, in the left drawer its 📦 icon opens (owner, 21 Dec 2026: "the details, also open as a drawer from
  * the left not permantely on the screen"), and, once opened at the spot, its puzzles.
  */
-export function SupplyDrop({ drop, skew, api, open: drawer, onClose }: { drop: DropNews; skew: number; api: DropApi; open: boolean; onClose: () => void }) {
+export function SupplyDrop({
+  drop,
+  skew,
+  api,
+  open: drawer,
+  onClose,
+  playing,
+  onPlay,
+  onHere,
+}: {
+  drop: DropNews;
+  skew: number;
+  api: DropApi;
+  open: boolean;
+  onClose: () => void;
+  /** Its puzzles open (from the drawer, or the map's own Open the drop button). */
+  playing: boolean;
+  onPlay: (on: boolean) => void;
+  /** Whether it can be opened from here (the map shows its own Open the drop button). */
+  onHere: (here: boolean) => void;
+}) {
   const [now, setNow] = useState(() => Date.now() + skew);
   const [where, setWhere] = useState<{ bearing: number; metres: number } | null>(() => api.pointer(drop.lng, drop.lat));
-  const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(() => onPlay(false), [onPlay]);
   useEffect(() => {
     const t = window.setInterval(() => {
       setNow(Date.now() + skew);
@@ -86,6 +106,8 @@ export function SupplyDrop({ drop, skew, api, open: drawer, onClose }: { drop: D
   const over = !!drop.claimedBy || now > ends;
   const near = !!where && where.metres <= DROP_OPEN_M;
   const canOpen = !over && !falling && near && !drop.staff;
+  useEffect(() => onHere(canOpen), [canOpen, onHere]);
+  useEffect(() => () => onHere(false), [onHere]);
 
   return (
     <>
@@ -137,7 +159,7 @@ export function SupplyDrop({ drop, skew, api, open: drawer, onClose }: { drop: D
                 type="button"
                 onClick={() => {
                   onClose();
-                  setOpen(true);
+                  onPlay(true);
                 }}
                 className="mt-3 h-12 w-full rounded-xl bg-gold text-base font-extrabold text-ink active:scale-95"
                 data-drop-open
@@ -163,18 +185,24 @@ export function SupplyDrop({ drop, skew, api, open: drawer, onClose }: { drop: D
       </div>
       </SideDrawer>
       )}
-      {open && <DropPuzzles drop={drop} api={api} onClose={close} />}
+      {playing && <DropPuzzles drop={drop} api={api} onClose={close} />}
     </>
   );
 }
 
-/** The 3 puzzles, one after another, each on its own clock. */
+/**
+ * The 3 puzzles, one after another, each on its own clock, on the 3D world's full page (owner, 21 Dec 2026: "the supply
+ * drop, should take the game effect of the 3d world in fullscreen, but without the open of start because not only the
+ * user is fighting for this, and not all question should be displayed at the same time"): no start card (the race is
+ * on), the clock big on the right, and a puzzle of questions asked one at a time, each checked by the server.
+ */
 function DropPuzzles({ drop, api, onClose }: { drop: DropNews; api: DropApi; onClose: () => void }) {
   const [step, setStep] = useState<DropStep | null>(null);
   const [until, setUntil] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [shake, setShake] = useState(0);
   const [end, setEnd] = useState<{ won: boolean; text: string } | null>(null);
   const loading = useRef(false);
   const closeRef = useRef(onClose);
@@ -221,6 +249,32 @@ function DropPuzzles({ drop, api, onClose }: { drop: DropNews; api: DropApi; onC
     return () => window.clearTimeout(t);
   }, [step, end, until, next]);
 
+  /** One question of a puzzle of questions, checked by the server (grammar's hearts counted there). */
+  const checkOne = useCallback(
+    async (index: number, answer: unknown): Promise<StepVerdict> => {
+      const res = await fetch("/api/drop/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ drop: drop.id, index, answer }) }).catch(() => null);
+      const r = (res?.ok ? await res.json().catch(() => null) : null) as { ok?: boolean; right?: boolean; reason?: string; out?: boolean } | null;
+      if (r?.ok) {
+        if (!r.right && r.out) {
+          // The last heart gone: a moment to see it break, then the round is lost as at nought (the server throws them)
+          window.setTimeout(() => void next(), 1600);
+          return "out";
+        }
+        return r.right ? "right" : "wrong";
+      }
+      if (r?.reason === "late") {
+        void next();
+        return "stop";
+      }
+      if (r?.reason === "claimed" || r?.reason === "gone") {
+        setEnd({ won: false, text: r.reason === "claimed" ? "So close! Someone cracked it first." : WHY.gone });
+        return "stop";
+      }
+      return "wrong";
+    },
+    [drop.id, next],
+  );
+
   const done = useCallback(
     async (answer: unknown) => {
       if (busy || !step) return;
@@ -231,6 +285,7 @@ function DropPuzzles({ drop, api, onClose }: { drop: DropNews; api: DropApi; onC
       if (r.late) return closeRef.current();
       if (r.right === false) {
         cue("wrong");
+        setShake((k) => k + 1);
         return setNote(`Not quite${r.rightOf ? ` (${r.rightOf.right} of ${r.rightOf.of} right)` : ""}: keep going!`);
       }
       if (r.won) {
@@ -249,63 +304,60 @@ function DropPuzzles({ drop, api, onClose }: { drop: DropNews; api: DropApi; onC
   );
 
   const n = step?.step ?? Math.min(3, drop.solved + 1);
-  const left = Math.max(0, Math.ceil((until - now) / 1000));
+  const kind = step?.kind ?? drop.kinds[n - 1] ?? "grammar";
+  const stepped = STEPPED_KINDS.includes(kind as PuzzleKind);
+  const left = step && !end ? Math.max(0, (until - now) / 1000) : null;
   return (
-    <div className="pointer-events-auto fixed inset-0 z-40 flex items-end justify-center bg-ink/60 sm:items-center" role="dialog" aria-label="Supply drop" data-drop-panel>
-      <div className="flex max-h-[92dvh] w-full flex-col items-center gap-3 overflow-y-auto rounded-t-3xl bg-ink p-4 text-center text-paper ring-2 ring-gold sm:max-w-md sm:rounded-3xl" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
-        <div className="flex w-full items-center justify-between">
-          <p className="text-xs font-extrabold uppercase tracking-[0.25em] text-gold">
-            📦 Supply drop · {w.icon} {w.name.replace(/^the /, "")}
+    <RiddleStage
+      label={`📦 Supply drop · Puzzle ${n} of 3`}
+      kind={kind}
+      level={2}
+      seconds={step?.seconds ?? 60}
+      phase="play"
+      left={left}
+      onStart={() => {}}
+      onLater={end ? undefined : onClose}
+      note={note}
+      banner={
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" data-drop-panel>
+          <span className="flex items-center gap-1.5" aria-label={`Puzzle ${n} of 3`}>
+            {[1, 2, 3].map((i) => (
+              <span key={i} className={`h-2 w-7 rounded-full ${i < n ? "bg-gold" : i === n ? "bg-gold/60" : "bg-ink-2 ring-1 ring-line"}`} />
+            ))}
+          </span>
+          <span className="font-bold text-paper/90">
+            {w.icon} {w.name.replace(/^the /, "The ")}: first to solve all 3 takes it
+          </span>
+        </div>
+      }
+      footer={
+        <p className="text-center text-[11px] text-muted">
+          {stepped ? "Answer each one to get the next. " : `${PUZZLE_NAMES[kind as PuzzleKind]?.rule ?? ""} `}
+          Out of time: thrown 2 km away.{busy ? " · checking…" : ""}
+        </p>
+      }
+    >
+      {end ? (
+        <div className="flex w-full max-w-md flex-col items-center gap-4 py-6 text-center">
+          <h2 className="font-display text-4xl font-extrabold">{end.won ? "🏆 You cracked it!" : "📦 Too late"}</h2>
+          <p className="text-base text-paper/90" data-drop-result={end.won ? "won" : "lost"}>
+            {end.text}
           </p>
-          <button type="button" aria-label="Close" onClick={onClose} className="flex size-9 items-center justify-center rounded-lg bg-ink-2 text-paper">
-            ✕
+          <button type="button" onClick={onClose} className="h-12 w-full rounded-xl bg-gold text-base font-extrabold text-ink">
+            OK
           </button>
         </div>
-        {end ? (
-          <>
-            <h2 className="font-display text-3xl font-extrabold">{end.won ? "🏆 You cracked it!" : "📦 Too late"}</h2>
-            <p className="text-base text-paper/90" data-drop-result={end.won ? "won" : "lost"}>
-              {end.text}
-            </p>
-            <button type="button" onClick={onClose} className="h-11 w-full rounded-xl bg-gold text-base font-extrabold text-ink">
-              OK
-            </button>
-          </>
-        ) : (
-          <>
-            <div className="flex items-center gap-2" aria-label={`Puzzle ${n} of 3`}>
-              {[1, 2, 3].map((i) => (
-                <span key={i} className={`h-2.5 w-10 rounded-full ${i < n ? "bg-gold" : i === n ? "bg-gold/60" : "bg-ink-2"}`} />
-              ))}
-            </div>
-            {w.effect && (
-              <p className="w-full rounded-lg bg-ink-2 px-3 py-1.5 text-left text-xs leading-snug text-paper/90">
-                <b className="text-gold">
-                  {w.icon} {w.name.replace(/^the /, "The ")}:
-                </b>{" "}
-                {w.effect}
-              </p>
-            )}
-            <p className="text-xs text-paper/75">First to solve all 3 takes it. Run out of time and you&apos;re thrown 2 km away.</p>
-            {step?.kind && step.puzzle != null ? (
-              <>
-                <p className="flex w-full items-center justify-between text-xs font-bold">
-                  <span>
-                    Puzzle {n} of 3 · {PUZZLE_NAMES[step.kind as PuzzleKind]?.name ?? step.kind} · {PUZZLE_NAMES[step.kind as PuzzleKind]?.rule}
-                  </span>
-                  <span className={`tabular-nums ${left <= 10 ? "text-danger-text" : "text-gold"}`}>{left}s</span>
-                </p>
-                {note && <p className="text-xs font-bold text-gold">{note}</p>}
-                <div className="w-full" data-drop-board={step.kind}>
-                  <PuzzleBoard key={`${drop.id}-${n}-${until}`} kind={step.kind} puzzle={step.puzzle} warn={false} disabled={busy} onDone={(a) => void done(a)} />
-                </div>
-              </>
-            ) : (
-              <p className="py-6 text-sm text-paper/70">Prising it open…</p>
-            )}
-          </>
-        )}
-      </div>
-    </div>
+      ) : step?.kind && step.puzzle != null ? (
+        <div
+          key={`${drop.id}-${n}-${step.secondsLeft ?? ""}-${JSON.stringify(step.puzzle).length}`}
+          className={`relative w-full ${stepped ? "flex flex-1 justify-center" : "max-w-[min(100%,30rem,62dvh)] short:max-w-4xl"} ${shake ? (shake % 2 ? "loota-shake" : "loota-shake-again") : ""}`}
+          data-drop-board={step.kind}
+        >
+          <PuzzleBoard kind={step.kind} puzzle={step.puzzle} warn={false} disabled={busy} onDone={(a) => void done(a)} check={stepped ? checkOne : undefined} misses={step.misses ?? 0} />
+        </div>
+      ) : (
+        <p className="py-10 text-sm text-paper/70">Prising it open…</p>
+      )}
+    </RiddleStage>
   );
 }

@@ -28,7 +28,7 @@ async function until(page, fn, ms = 30000, ...args) {
   for (let t = 0; t < ms; t += 300) { if (await page.evaluate(fn, ...args).catch(() => false)) return true; await wait(300); }
   return false;
 }
-const dropRow = (endsIn) => ({ hunt_id: huntId, wonder: "master_key", kinds: ["algebra", "vowels", "countries"], lng: HOME.lng + 0.0001, lat: HOME.lat + 0.0001, place_name: "Test Road", announced_at: ago(150), lands_at: ago(30), ends_at: ahead(endsIn), made_by: "admin" });
+const dropRow = (endsIn) => ({ hunt_id: huntId, wonder: "master_key", kinds: ["algebra", "grammar", "countries"], lng: HOME.lng + 0.0001, lat: HOME.lat + 0.0001, place_name: "Test Road", announced_at: ago(150), lands_at: ago(30), ends_at: ahead(endsIn), made_by: "admin" });
 
 try {
   const email = `drop-${Date.now()}@example.com`, password = `T3st-${Math.random().toString(36).slice(2)}!`;
@@ -52,12 +52,12 @@ try {
   await page.emulate({ viewport: { deviceScaleFactor: 2, isMobile: true, hasTouch: true, width: 844, height: 390, isLandscape: true }, userAgent: ANDROID });
   page.on("pageerror", (e) => problems.push(e.message));
   await page.setCookie(...[...jar].map(([n, value]) => ({ name: n, value, domain: "localhost", path: "/" })));
-  await page.evaluateOnNewDocument((uid) => {
-    try { localStorage.setItem(`loota:welcome:${uid}`, "1"); } catch {}
+  await page.evaluateOnNewDocument((uid, h) => {
+    try { localStorage.setItem(`loota:welcome:${uid}`, "1"); localStorage.setItem(`loota:riddle-seen:${h}`, "1"); localStorage.setItem(`loota:story:${h}:start`, "1"); } catch {}
     window.__buzz = [];
     // The drop's long buzz (the siren's short one, with sound on, comes too)
     Object.defineProperty(navigator, "vibrate", { configurable: true, value: (p) => { if (Array.isArray(p) && p[0] >= 400) window.__buzz.push(p); return true; } });
-  }, id);
+  }, id, huntId);
   await page.goto(`http://localhost:3000/play?hunt=${huntId}`, { waitUntil: "domcontentloaded", timeout: 120000 });
   await until(page, () => !!document.querySelector('[data-tool="leaderboard"]'), 60000);
   await wait(4000);
@@ -101,16 +101,84 @@ try {
   s = await state();
   check("the drop's icon swaps back", s.drawers.length === 1 && s.drawers[0] === "drop", s.drawers.join(", "));
 
-  // At the spot: Open the drop closes the drawer and opens the puzzles
+  // At the spot: the drawer's Open the drop closes it and opens the puzzles
   const canOpen = await until(page, () => !!document.querySelector("[data-drop-open]"), 10000);
-  check("at the spot: Open the drop", canOpen);
+  check("at the spot: Open the drop in the drawer", canOpen);
   await tap("[data-drop-open]");
   await until(page, () => !!document.querySelector("[data-drop-panel]"), 8000);
   s = await state();
-  check("Open the drop: the drawer closes, the puzzles open", s.drawers.length === 0 && s.panel, JSON.stringify(s));
-  await page.screenshot({ path: `${OUT}/drop-puzzles.png` });
-  await page.evaluate(() => document.querySelector('[data-drop-panel] button[aria-label="Close"]')?.click());
-  await wait(500);
+  check("the drawer's Open the drop: the drawer closes, the puzzles open", s.drawers.length === 0 && s.panel, JSON.stringify(s));
+  const leave = () => page.evaluate(() => document.querySelector('[data-riddle-stage] button[aria-label^="Leave"]')?.click());
+  await leave();
+  await wait(700);
+
+  // The clock on the icon's base
+  const timer = await page.evaluate(() => { const t = document.querySelector('[data-tool="drop"] [data-drop-timer]'); return t ? { text: t.textContent, state: t.getAttribute("data-drop-timer") } : null; });
+  check("the drop's clock on the icon's base (landed: time left)", !!timer && /^\d+:\d\d$/.test(timer.text ?? "") && timer.state === "open", JSON.stringify(timer));
+
+  // At the spot, the map's own Open the drop button (no need to open the icon)
+  const mapButton = await until(page, () => !!document.querySelector("[data-drop-open-map]"), 10000);
+  check("at the spot: Open the drop on the map itself", mapButton);
+  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => /^Skip/.test(b.textContent?.trim() ?? ""))?.click()); // the hunt's opening story scene, out of the picture
+  await wait(1500);
+  await page.screenshot({ path: `${OUT}/drop-map-button.png` });
+  await tap("[data-drop-open-map]");
+  const staged = await until(page, () => !!document.querySelector('[data-riddle-stage="play"] [data-step]'), 60000);
+  const stage = await page.evaluate(() => ({
+    start: !!document.querySelector("[data-riddle-go], [data-riddle-start]"),
+    label: document.querySelector("[data-riddle-stage]")?.getAttribute("aria-label") ?? "",
+    step: document.querySelector("[data-step]")?.getAttribute("data-step"),
+    steps: Number(document.querySelector("[data-step]")?.getAttribute("data-steps") ?? 0),
+    questions: document.querySelectorAll("[data-question]").length,
+    clock: !!document.querySelector("[data-riddle-left]"),
+  }));
+  check("the map's button opens the puzzles on the full page, no start card, the clock running", staged && !stage.start && stage.clock && /Puzzle 1 of 3/.test(stage.label), JSON.stringify(stage));
+  check("…one question at a time", stage.step === "0" && stage.steps > 1 && stage.questions === 1, JSON.stringify(stage));
+  await page.screenshot({ path: `${OUT}/drop-stage.png` });
+  const run = async () => (await admin.from("drop_runs").select("kind, solution, misses").eq("drop_id", drop.id).eq("user_id", id).single()).data;
+  const stepNow = () => page.evaluate(() => Number(document.querySelector("[data-step]")?.getAttribute("data-step") ?? -1));
+  /** Types an answer and waits for the server's word: wrong (the "not right" line) or right (the next question, or the puzzle done). */
+  const typeOne = async (v, right = true) => {
+    const at = await stepNow();
+    await page.type("[data-answer]", String(v));
+    await page.keyboard.press("Enter");
+    await until(page, (was, r) => (r ? Number(document.querySelector("[data-step]")?.getAttribute("data-step") ?? -1) !== was || !document.querySelector("[data-step]") : !!document.querySelector("[data-step-wrong]")), 60000, at, right);
+    await wait(400);
+  };
+  let r1 = await run();
+  await typeOne(Number(r1.solution[0]) + 1, false);
+  check("a wrong answer stays on the same question and says so", (await stepNow()) === 0 && (await page.evaluate(() => !!document.querySelector("[data-step-wrong]"))));
+  for (let i = 0; i < r1.solution.length; i++) {
+    await page.click("[data-answer]", { clickCount: 3 }).catch(() => {});
+    await page.keyboard.press("Backspace");
+    await typeOne(r1.solution[i]);
+  }
+  const second = await until(page, () => /Puzzle 2 of 3/.test(document.querySelector("[data-riddle-stage]")?.getAttribute("aria-label") ?? "") && !!document.querySelector("[data-step]"), 90000);
+  check("puzzle 1 solved: puzzle 2 comes, on the same page", second, await page.evaluate(() => document.querySelector("[data-riddle-stage]")?.getAttribute("aria-label") ?? ""));
+
+  // Grammar's two hearts: two wrong picks and the round is lost (thrown, as at nought)
+  const r2 = await run();
+  if (r2.kind === "grammar") {
+    const before = (await admin.from("player_positions").select("lng, lat").eq("user_id", id).single()).data;
+    const opts = await page.evaluate(() => document.querySelectorAll("[data-option]").length);
+    void opts;
+    // A miss on question 1 (it may have only two choices: then its other one is right), its right answer, a miss on question 2
+    const pickWrong = async (q) => {
+      const n = await page.evaluate(() => document.querySelectorAll("[data-option]").length);
+      const wrong = [...Array(n).keys()].find((o) => o !== Number(r2.solution[q]));
+      await page.click(`[data-option="${wrong}"]`);
+      await until(page, () => !!document.querySelector("[data-step-wrong]") || !!document.querySelector("[data-step-out]"), 60000);
+      await wait(500);
+    };
+    await pickWrong(0);
+    await page.click(`[data-option="${Number(r2.solution[0])}"]`);
+    await until(page, () => document.querySelector("[data-step]")?.getAttribute("data-step") === "1", 60000);
+    await pickWrong(1);
+    const lost = await until(page, () => !document.querySelector("[data-riddle-stage]"), 90000);
+    const after = (await admin.from("player_positions").select("lng, lat").eq("user_id", id).single()).data;
+    const moved = Math.hypot((after.lng - before.lng) * 110000, (after.lat - before.lat) * 110000);
+    check("grammar: two wrong picks lose the round: thrown away", lost && moved > 1000 && (await run()).misses >= 2, `moved ${Math.round(moved)} m, misses ${(await run()).misses}, page closed ${lost}, thrown_at ${(await admin.from("drop_runs").select("thrown_at").eq("drop_id", drop.id).eq("user_id", id).single()).data?.thrown_at}, stage ${await page.evaluate(() => document.querySelector("[data-riddle-stage]")?.innerText.slice(0, 200).replace(/\n+/g, " | ") ?? "none")}`);
+  } else check("puzzle 2 is grammar", false, r2.kind);
 
   // Someone wins it: the icon goes
   await admin.from("hunt_drops").update({ claimed_by: id, claimed_at: new Date().toISOString() }).eq("id", drop.id);

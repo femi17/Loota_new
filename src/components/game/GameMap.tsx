@@ -727,6 +727,9 @@ export function GameMap({
    * left drawer. The clock ticks while a drop is about, so the icon goes when the drop burns out.
    */
   const [dropOpen, setDropOpen] = useState(false);
+  /** Its puzzles open, and whether the player stands where it opens (owner, 21 Dec 2026: "when the user get to the location, we should have the open button on the screen too"). */
+  const [dropPlaying, setDropPlaying] = useState(false);
+  const [dropHere, setDropHere] = useState(false);
   const [dropClock, setDropClock] = useState(() => Date.now());
   useEffect(() => {
     if (!supplyDrop) return;
@@ -8761,6 +8764,7 @@ export function GameMap({
             window.setTimeout(() => cue("siren"), 1100);
           }
           setDropOpen(false);
+          setDropPlaying(false);
         } else if (d && prev?.id === d.id && !prev.claimedBy && d.claimedBy && !d.mine) {
           banners.push({ icon: "📦", text: `${d.claimedBy} cracked the supply drop and took ${wonderOf(d.wonder).name}.`, hit: false, flash: false });
           if (!bannerTimer) nextBanner();
@@ -11095,7 +11099,19 @@ export function GameMap({
             {tracker && !showdown && <TrackerCard holders={tracker.holders} until={tracker.until} mapBearing={mapBearing} />}
             {!showdown && challengeable.length > 0 && <ChallengeBar targets={challengeable} stake={50} busy={hud.busy} onChallenge={(id) => void sdApi.challenge(id)} />}
             {showdown && <ShowdownPanel view={showdown.view} skew={showdown.skew} api={sdApi} />}
-            {supplyDrop && !showdown && <SupplyDrop drop={supplyDrop.news} skew={supplyDrop.skew} api={dropApi} open={dropOpen && dropLive && !inside} onClose={() => setDropOpen(false)} />}
+            {supplyDrop && !showdown && (
+              <SupplyDrop
+                key={supplyDrop.news.id}
+                drop={supplyDrop.news}
+                skew={supplyDrop.skew}
+                api={dropApi}
+                open={dropOpen && dropLive && !inside}
+                onClose={() => setDropOpen(false)}
+                playing={dropPlaying}
+                onPlay={setDropPlaying}
+                onHere={setDropHere}
+              />
+            )}
             {houseOpen && huntId && (
               <QuarterScene
                 huntId={huntId}
@@ -11308,7 +11324,7 @@ export function GameMap({
               <button
                 type="button"
                 data-tool="drop"
-                aria-label="Supply drop: race there and crack it"
+                aria-label={`Supply drop: race there and crack it${supplyDrop && dropClock + supplyDrop.skew < Date.parse(supplyDrop.news.landsAt) ? " (still falling)" : ""}`}
                 title="Supply drop"
                 aria-expanded={dropOpen}
                 onClick={() => pickTool(dropOpen, () => setDropOpen(true))}
@@ -11316,6 +11332,21 @@ export function GameMap({
               >
                 <span aria-hidden="true">📦</span>
                 {!dropOpen && <span className="absolute -right-1 -top-1 size-3 rounded-full bg-gold ring-2 ring-ink" aria-hidden="true" />}
+                {/* Its clock on the icon's base (owner, 21 Dec 2026): blue while it falls, gold once landed, red in the last minute */}
+                {supplyDrop && (() => {
+                  const at = dropClock + supplyDrop.skew;
+                  const lands = Date.parse(supplyDrop.news.landsAt);
+                  const falling = at < lands;
+                  const s = Math.max(0, Math.ceil(((falling ? lands : Date.parse(supplyDrop.news.endsAt)) - at) / 1000));
+                  return (
+                    <span
+                      className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-1.5 font-sans text-[10px] font-extrabold leading-4 tabular-nums ring-2 ring-ink ${falling ? "bg-[#7FD1FF] text-ink" : s <= 60 ? "bg-danger text-white" : "bg-gold text-ink"}`}
+                      data-drop-timer={falling ? "falling" : "open"}
+                    >
+                      {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
+                    </span>
+                  );
+                })()}
               </button>
             )}
             {huntId && (
@@ -11783,7 +11814,7 @@ export function GameMap({
       )}
 
       {/* What can be done right here: check in, eat, rest, refuel, kegs, tyres, repairs; and the siege at a dome's edge. */}
-      {!inside && (hud.dome?.siege || hud.actions.length > 0 || hud.detourHere || hud.djinnHere || (hud.impounded.length > 0 && !hud.jail) || hud.repairHere || hud.ticketHere || hud.heat?.chest || hud.heat?.trap || hud.heat?.house) && (
+      {!inside && ((supplyDrop && dropHere && dropLive && !dropPlaying && !showdown) || hud.dome?.siege || hud.actions.length > 0 || hud.detourHere || hud.djinnHere || (hud.impounded.length > 0 && !hud.jail) || hud.repairHere || hud.ticketHere || hud.heat?.chest || hud.heat?.trap || hud.heat?.house) && (
         <div
           className={`pointer-events-none absolute inset-x-3 ${
             phoneRow && hinting
@@ -11837,6 +11868,20 @@ export function GameMap({
               className="pointer-events-auto flex w-full max-w-xs flex-col items-center rounded-2xl bg-[#9B5DE5] px-6 py-3 font-display text-lg font-extrabold text-paper shadow-lg active:scale-95"
             >
               🧞 Explore the place
+            </button>
+          )}
+          {supplyDrop && dropHere && dropLive && !dropPlaying && !showdown && !inside && (
+            <button
+              type="button"
+              onClick={() => {
+                closeTools();
+                setDropPlaying(true);
+              }}
+              aria-label="Open the supply drop"
+              data-drop-open-map
+              className="pointer-events-auto flex h-11 items-center gap-1.5 rounded-full bg-gold px-4 font-display text-base font-extrabold text-ink shadow-lg ring-2 ring-[#FFD45C] active:scale-95"
+            >
+              📦 Open the drop
             </button>
           )}
           {(hud.heat?.chest || hud.heat?.trap) && (

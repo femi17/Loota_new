@@ -60,6 +60,8 @@ type HuntRow = {
   starts_at: string;
   ends_at: string;
   published: boolean;
+  /** A test hunt: only the team sees it (owner, 21 Dec 2026). */
+  test_only: boolean;
   hunt_keys: { count: number }[];
   hunt_players: { count: number }[];
   /** A story hunt: writing, ready or failed (null: made by hand). */
@@ -114,7 +116,7 @@ async function Admin({ searchParams }: { searchParams: SearchParams }) {
 
   const { data } = await createAdminClient()
     .from("hunts")
-    .select("id, title, prize, winners, starts_at, ends_at, published, stream_url, story_status, keys_wanted, region, area_country, area_state, trailer_path, trailer:story->production->trailer, voices:story->production->voices, hunt_keys(count), hunt_players(count), story_pictures(n, chapter, prompt, path)")
+    .select("id, title, prize, winners, starts_at, ends_at, published, test_only, stream_url, story_status, keys_wanted, region, area_country, area_state, trailer_path, trailer:story->production->trailer, voices:story->production->voices, hunt_keys(count), hunt_players(count), story_pictures(n, chapter, prompt, path)")
     .order("starts_at", { ascending: false });
   const hunts = (data ?? []) as HuntRow[];
   // The question library's stock warning (owner, 3 Dec 2026: 'a stock warning in your owner tools')
@@ -200,6 +202,11 @@ async function Admin({ searchParams }: { searchParams: SearchParams }) {
                         {STATUS[status(h)]}
                       </span>
                       <h2 className="font-display text-xl font-extrabold">{h.title}</h2>
+                      {h.test_only && (
+                        <span className="rounded-full bg-[#7C3AED]/25 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#C4B5FD] ring-1 ring-[#7C3AED]/60">
+                          🧪 Test · only the team sees it
+                        </span>
+                      )}
                       <div className="ml-auto flex gap-2">
                         {h.published && status(h) !== "finished" && (
                           <Link

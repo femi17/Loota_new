@@ -25,7 +25,9 @@ async function Broadcast({ searchParams }: { searchParams: SearchParams }) {
   if (!player.isAdmin) redirect("/lobby");
   const { hunt: wanted } = await searchParams;
   const hunts = (await listHunts()).filter((h) => h.phase !== "draft");
-  const hunt = hunts.find((h) => h.id === wanted) ?? hunts.find((h) => h.phase === "live") ?? hunts[0];
+  // A test hunt only when asked for by name (?hunt=): never the one on air by default (owner, 21 Dec 2026)
+  const real = hunts.filter((h) => !h.test);
+  const hunt = hunts.find((h) => h.id === wanted) ?? real.find((h) => h.phase === "live") ?? real[0];
   if (!hunt) {
     return (
       <div className="flex h-dvh flex-col items-center justify-center gap-4 bg-ink p-6 text-center">

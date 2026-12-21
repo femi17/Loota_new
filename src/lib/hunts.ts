@@ -10,6 +10,7 @@ export async function listHunts(): Promise<HuntSummary[]> {
 
 /** The hunt a player is taking part in: the one asked for, or their running (else next) joined hunt. */
 export function pickHunt(hunts: HuntSummary[], wanted?: string): HuntSummary | null {
-  const joined = hunts.filter((h) => h.joined && h.phase !== "ended");
+  // A real hunt before a test one (the team can be in both: owner, 21 Dec 2026)
+  const joined = hunts.filter((h) => h.joined && h.phase !== "ended").sort((a, b) => Number(!!a.test) - Number(!!b.test));
   return joined.find((h) => h.id === wanted) ?? joined.find((h) => h.phase === "live") ?? joined[0] ?? null;
 }

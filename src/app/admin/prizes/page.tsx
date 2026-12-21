@@ -55,7 +55,7 @@ async function Prizes({ searchParams }: { searchParams: Search }) {
   const db = createAdminClient();
   const since = daysAgo(60);
   // Real hunts only (owner, 20 Dec 2026: "remove the other prize winners… those are not real"): a test hunt is never published.
-  const { data: hunts } = await db.from("hunts").select("id, title, prize, winners").gte("ends_at", since).eq("published", true);
+  const { data: hunts } = await db.from("hunts").select("id, title, prize, winners").gte("ends_at", since).eq("published", true).eq("test_only", false);
   const byId = new Map((hunts ?? []).map((h) => [h.id as string, h]));
   const ids = [...byId.keys()];
   const [{ data: finishers }, { data: claims }] = ids.length

@@ -1,10 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { answerHint, type PuzzleKind } from "@/game/puzzles";
+import { answerHint, GRAMMAR_LIVES, type PuzzleKind } from "@/game/puzzles";
 
 /**
  * The aids a player readies from their bag for their next puzzle (owner, 20 Dec 2026: minor relics that help only the
- * player): Sands of Time (30 seconds more) and the Owl Feather (on a grammar puzzle, one wrong answer struck out of every
- * question; on a flags or logos puzzle, typed since 21 Dec 2026, each answer's first letter and length). Taken only by a fresh puzzle (a Key Trial, a quarter's room, a Djinn room, a supply
+ * player): Sands of Time (30 seconds more) and the Owl Feather (on a grammar puzzle, a third heart since 21 Dec 2026; on a flags or logos puzzle, typed since 21 Dec 2026, each answer's first letter and length). Taken only by a fresh puzzle (a Key Trial, a quarter's room, a Djinn room, a supply
  * drop), never by a duel's: see aid_take() in supabase/migrations/*_self_relics.sql.
  */
 export const SANDS_SECONDS = 30;
@@ -20,10 +19,13 @@ export async function takeAids(admin: SupabaseClient, uid: string, kind: string)
 }
 
 /**
- * The Owl Feather: one wrong answer marked struck out in every question (the answer's index is unchanged), or, where
- * the answer is typed (a flag, a logo), its first letter and a gap for each letter ("G _ _ _ _").
+ * The Owl Feather: on grammar a third heart (`lives: 3`, read by puzzleLives: owner, 21 Dec 2026, grammar has hearts
+ * now, and striking one of two words would hand over the answer); where the answer is typed (a flag, a logo), its first
+ * letter and a gap for each letter ("G _ _ _ _"); on any other choice puzzle, one wrong answer struck out of every
+ * question (the answer's index is unchanged).
  */
 export function strikeWrong<T>(puzzle: T, solution: unknown, kind?: string): T {
+  if (kind === "grammar" && puzzle && typeof puzzle === "object") return { ...puzzle, lives: GRAMMAR_LIVES + 1 } as T;
   const p = puzzle as { items?: { options?: string[] }[] } | null;
   if (!p || !Array.isArray(p.items) || !Array.isArray(solution)) return puzzle;
   return {

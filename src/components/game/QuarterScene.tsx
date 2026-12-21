@@ -43,7 +43,7 @@ type QuarterView = {
   at: { lng: number; lat: number };
 };
 /** A room of the treasure building being opened: its puzzle (from /api/house/room), and when its time ends. */
-type RoomPuzzle = { n: number; kind: string; puzzle: unknown; ends: number; seconds?: number; level?: number };
+type RoomPuzzle = { n: number; kind: string; puzzle: unknown; ends: number; seconds?: number; level?: number; misses?: number };
 /** A box's start card, before its clock starts (owner, 21 Dec 2026: "the category, and the time, with a push start button"). */
 type RoomStart = { n: number; kind: string; level: number; seconds: number; count: number | null; task: string | null };
 const NEAR_M = 6; // the detector reads a place from the street this close to its way in (swept round, it reaches)
@@ -247,6 +247,8 @@ export function QuarterScene({
   );
   const [dodge, setDodge] = useState<{ room: number; prompt: string; options: string[]; seconds: number } | null>(null);
   const [roomPuzzle, setRoomPuzzle] = useState<RoomPuzzle | null>(null);
+  // The box whose grammar hearts are all gone (owner, 21 Dec 2026): its round ends as at nought
+  const heartsOut = useRef<number | null>(null);
   const roomPuzzleRef = useRef<RoomPuzzle | null>(null);
   useEffect(() => {
     roomPuzzleRef.current = roomPuzzle;
@@ -1286,6 +1288,7 @@ export function QuarterScene({
         level?: number;
         count?: number | null;
         task?: string | null;
+        misses?: number;
       } | null;
       const startLevel = roomStartRef.current?.n === n ? roomStartRef.current.level : undefined;
       setRoomStart(null);
@@ -1303,7 +1306,8 @@ export function QuarterScene({
       const total = r.seconds ?? 60;
       const left = Math.max(1, Math.min(total, r.secondsLeft ?? total));
       setRoomLeft(left);
-      setRoomPuzzle({ n, kind: r.kind, puzzle: r.puzzle, ends: Date.now() + left * 1000, seconds: total, level: r.level ?? startLevel });
+      heartsOut.current = null;
+      setRoomPuzzle({ n, kind: r.kind, puzzle: r.puzzle, ends: Date.now() + left * 1000, seconds: total, level: r.level ?? startLevel, misses: r.misses ?? 0 });
       setSay(`🔒 ${boxName(n)} is locked by a puzzle: solve it in ${total} seconds to open it.`);
     } finally {
       opening.current = false;
@@ -1337,9 +1341,16 @@ export function QuarterScene({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(djinn ? { room: rp.n, index, answer } : { hunt: huntId, room: rp.n, index, answer }),
     }).catch(() => null);
-    const r = (await res?.json().catch(() => null)) as { ok?: boolean; right?: boolean; reason?: string } | null;
+    const r = (await res?.json().catch(() => null)) as { ok?: boolean; right?: boolean; reason?: string; out?: boolean } | null;
     if (r?.ok) {
       if (!r.right) tellShow("result", { n: rp.n, right: false });
+      if (!r.right && r.out) {
+        // The last heart gone: a moment to see it break, then the round fails as running out of time does
+        window.setTimeout(() => {
+          if (roomPuzzleRef.current?.n === rp.n) heartsOut.current = rp.n;
+        }, 1600);
+        return "out";
+      }
       return r.right ? "right" : "wrong";
     }
     return r?.reason === "late" ? "stop" : "wrong";
@@ -1424,14 +1435,16 @@ export function QuarterScene({
     if (!roomPuzzle) return;
     const n = roomPuzzle.n;
     const t = window.setInterval(() => {
-      const left = Math.max(0, Math.ceil((roomPuzzle.ends - Date.now()) / 1000));
-      setRoomLeft(left);
+      const hearts = heartsOut.current === n;
+      const left = hearts ? 0 : Math.max(0, Math.ceil((roomPuzzle.ends - Date.now()) / 1000));
+      if (!hearts) setRoomLeft(left);
       if (left > 0) return;
       window.clearInterval(t);
+      heartsOut.current = null;
       tellShow("result", { n, late: true });
       setRoomPuzzle((p) => (p?.n === n ? null : p));
-      if (isDjinn) return setSay(`⏳ Too slow: ${boxNameOf(n, isDjinn)}'s lock jams for 30 s. Then it has a new puzzle.`);
-      setSay("⏳ Time's up! The lock holds…");
+      if (isDjinn) return setSay(hearts ? `💔 No hearts left: ${boxNameOf(n, isDjinn)}'s lock jams for 30 s. Then it has a new puzzle.` : `⏳ Too slow: ${boxNameOf(n, isDjinn)}'s lock jams for 30 s. Then it has a new puzzle.`);
+      setSay(hearts ? "💔 No hearts left! The lock holds…" : "⏳ Time's up! The lock holds…");
       const ask = async (again: boolean) => {
         const res = await fetch("/api/house/room", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hunt: huntId, room: n }) }).catch(() => null);
         const r = (await res?.json().catch(() => null)) as { ok?: boolean; reason?: string; lng?: number; lat?: number; saved?: boolean } | null;
@@ -1709,6 +1722,7 @@ export function QuarterScene({
                   disabled={busy}
                   onDone={(a) => void solveRoom(a)}
                   check={STEPPED_KINDS.includes(roomPuzzle.kind as PuzzleKind) ? checkRoomOne : undefined}
+                  misses={roomPuzzle.misses}
                   onProgress={(p) => {
                     if (Math.abs(p - lastProgress.current) < 0.05 && p < 1) return;
                     lastProgress.current = p;

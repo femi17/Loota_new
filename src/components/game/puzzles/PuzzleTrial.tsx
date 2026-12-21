@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import type { AnswerResult, PuzzleTrialView } from "@/game/hunt";
-import { PUZZLE_NAMES, STEPPED_KINDS, type PuzzleKind } from "@/game/puzzles/names";
+import { PUZZLE_NAMES, STEPPED_KINDS, puzzleLives, type PuzzleKind } from "@/game/puzzles/names";
 import { SentriesBoard } from "./SentriesBoard";
 import { RouteBoard } from "./RouteBoard";
 import { AdireBoard } from "./AdireBoard";
@@ -130,7 +130,14 @@ export function PuzzleTrial({
   const checkOne = useCallback(
     async (index: number, answer: unknown): Promise<StepVerdict> => {
       const res = await fetch("/api/trial/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ attempt: view.attempt, index, answer }) }).catch(() => null);
-      const r = (res?.ok ? await res.json() : null) as { ok?: boolean; right?: boolean; reason?: string } | null;
+      const r = (res?.ok ? await res.json() : null) as { ok?: boolean; right?: boolean; reason?: string; out?: boolean; result?: AnswerResult } | null;
+      if (r?.ok && r.out) {
+        // Grammar's last heart gone (owner, 21 Dec 2026): the trial is lost, as at nought (the server has ended it)
+        done.current = true;
+        const failed = r.result ?? null;
+        window.setTimeout(() => resultRef.current(failed), 1600);
+        return "out";
+      }
       if (r?.ok) return r.right ? "right" : "wrong";
       if (r?.reason === "late" || r?.reason === "no_trial") {
         void sendRef2.current(null);
@@ -267,6 +274,7 @@ export function PuzzleTrial({
             onDone={send}
             onProgress={share}
             check={stepped ? checkOne : undefined}
+            misses={puzzleLives(view.puzzleKind, view.puzzle) ? Math.max(0, puzzleLives(view.puzzleKind, view.puzzle) - view.lives) : 0}
           />
         )}
       </div>
@@ -289,14 +297,17 @@ export function PuzzleBoard({
   onProgress = () => {},
   check,
   stepped = false,
+  misses,
 }: { kind: string; puzzle: unknown; warn?: boolean } & Omit<PlayProps, "onProgress"> & {
+  /** Hearts already lost (grammar), as the server counts them. */
+  misses?: number;
   onProgress?: PlayProps["onProgress"];
   /** A puzzle of questions asked one at a time, each checked by the game's server (owner, 21 Dec 2026). */
   check?: (index: number, answer: unknown) => Promise<StepVerdict>;
   /** One at a time, watched (the broadcast). */
   stepped?: boolean;
 }) {
-  if ((check || stepped) && STEPPED_KINDS.includes(kind as PuzzleKind)) return <StepPlay kind={kind} puzzle={puzzle} disabled={disabled} check={check} onDone={onDone} onProgress={onProgress} />;
+  if ((check || stepped) && STEPPED_KINDS.includes(kind as PuzzleKind)) return <StepPlay kind={kind} puzzle={puzzle} disabled={disabled} check={check} onDone={onDone} onProgress={onProgress} misses={misses} />;
   if (kind === "sentries") return <SentriesPlay p={puzzle as SentriesP} warn={warn} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "route") return <RoutePlay p={puzzle as RouteP} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "tornmap") return <TornMapPlay p={puzzle as TornMapPuzzle} disabled={disabled} onDone={onDone} onProgress={onProgress} />;

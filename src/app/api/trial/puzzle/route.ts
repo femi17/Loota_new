@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { makeFreshPuzzle, puzzleItems, type PuzzleKind } from "@/game/puzzles";
+import { makeFreshPuzzle, puzzleItems, puzzleLives, type PuzzleKind } from "@/game/puzzles";
 import { inkedPieces, makeTornMap } from "@/game/puzzles/tornmap";
 import { drawingAround } from "@/lib/tornmap-drawing";
 import { takeAids, strikeWrong, SANDS_SECONDS } from "@/lib/aids";
@@ -54,10 +54,12 @@ export async function POST() {
     puzzle = made.puzzle;
     solution = made.answer;
   }
-  // A new puzzle takes the player's readied aids: an Owl Feather strikes a wrong answer from each question (or shows a
+  // A new puzzle takes the player's readied aids: an Owl Feather gives grammar a third heart (or shows a
   // typed answer's first letter), Sands of Time adds 30 seconds (once its clock has started)
   const aids = t.puzzle ? { sands: false, owl: false } : await takeAids(admin, uid, t.kind);
   if (aids.owl) puzzle = strikeWrong(puzzle, solution, t.kind);
+  // Grammar's hearts are the trial's lives (puzzle_result takes one a miss): 3 with the feather
+  if (aids.owl && t.kind === "grammar") await admin.from("trial_attempts").update({ lives: puzzleLives(t.kind, puzzle) }).eq("id", t.id);
   const { data: view, error } = await admin.rpc("puzzle_ready", { p_attempt: t.id, p_puzzle: puzzle, p_solution: solution });
   if (error) return Response.json({ error: "Couldn't start the puzzle" }, { status: 500 });
   if (aids.sands) {

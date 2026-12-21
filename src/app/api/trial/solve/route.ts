@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { checkPuzzle, rightCount, type AnyPuzzle, type PuzzleKind } from "@/game/puzzles";
+import { checkPuzzle, puzzleLives, rightCount, type AnyPuzzle, type PuzzleKind } from "@/game/puzzles";
 
 /**
  * POST /api/trial/solve { attempt, answer }: the player's answer to their Key Trial puzzle, checked here by the
@@ -30,7 +30,8 @@ export async function POST(request: Request) {
   // Wrong but in time: no life lost, they look again while the clock runs (owner, 21 Dec 2026: "If they miss, it stays on
   // the same question till they get it, the timer does not stop"). Out of time, puzzle_result ends the trial.
   const inTime = !!t.deadline && Date.now() <= new Date(t.deadline as string).getTime() + 3000;
-  if (!right && body.answer != null && inTime) {
+  // Grammar's hearts (owner, 21 Dec 2026) are its lives: a wrong answer takes one there too (puzzle_result below).
+  if (!right && body.answer != null && inTime && !puzzleLives(t.kind as string, null)) {
     return Response.json({ ok: true, result: "wrong", lives: t.lives, rightOf: rightCount(t.kind as PuzzleKind, body.answer, t.solution) });
   }
   const { data, error } = await admin.rpc("puzzle_result", { p_attempt: t.id, p_right: right });

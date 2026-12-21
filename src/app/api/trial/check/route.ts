@@ -1,12 +1,13 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { checkOne, type PuzzleKind } from "@/game/puzzles";
+import { checkOne, puzzleLives, type PuzzleKind } from "@/game/puzzles";
 
 /**
  * POST /api/trial/check { attempt, index, answer }: one question of the player's Key Trial puzzle of questions (owner,
  * 21 Dec 2026: one at a time; "if they miss, it stays on the same question… the timer does not stop"). Right or not,
  * nothing else changes: the last one right, the phone sends them all to /api/trial/solve for the key. Out of time:
- * `late` (the phone then lets /api/trial/solve end the trial).
+ * `late` (the phone then lets /api/trial/solve end the trial). Grammar has hearts (owner, 21 Dec 2026), the trial's lives:
+ * a wrong pick costs one (puzzle_result), and the last one fails the trial (`out`, with the result, as /api/trial/solve).
  */
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -22,5 +23,12 @@ export async function POST(request: Request) {
   if (!t.deadline || Date.now() > new Date(t.deadline as string).getTime() + 3000) return Response.json({ ok: false, reason: "late" });
   const right = checkOne(t.kind as PuzzleKind, t.solution, Number(body.index), body.answer);
   if (right === null) return Response.json({ ok: false, reason: "no_question" });
+  if (!right && puzzleLives(t.kind as string, null)) {
+    const { data } = await admin.rpc("puzzle_result", { p_attempt: body.attempt, p_right: false });
+    const r = data as { ok?: boolean; result?: string; lives?: number } | null;
+    if (r?.result === "wrong") return Response.json({ ok: true, right: false, livesLeft: r.lives ?? 0, out: false });
+    if (r?.ok && r.result === "failed") return Response.json({ ok: true, right: false, livesLeft: 0, out: true, result: r });
+    return Response.json({ ok: false, reason: "no_trial" });
+  }
   return Response.json({ ok: true, right });
 }

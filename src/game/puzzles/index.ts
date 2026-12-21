@@ -21,7 +21,7 @@ import { checkChain, checkLadder, makeChain, makeLadder } from "./wordgames.ts";
 import { WORD_GAME_SECONDS, type WordGamePuzzle } from "./words.ts";
 import { PUZZLE_COUNTS, type PuzzleKind } from "./names.ts";
 
-export { PUZZLE_NAMES, PUZZLE_COUNTS, STEPPED_KINDS, puzzleCount, puzzleTask, type PuzzleKind } from "./names.ts";
+export { PUZZLE_NAMES, PUZZLE_COUNTS, STEPPED_KINDS, GRAMMAR_LIVES, puzzleCount, puzzleLives, puzzleTask, type PuzzleKind } from "./names.ts";
 
 export type AnyPuzzle = SentriesPuzzle | RoutePuzzle | AdirePuzzle | TornMapPuzzle | SudokuPuzzle | ThreadsPuzzle | PlotsPuzzle | PatchworkPuzzle | VowelsPuzzle | GrammarPuzzle | AlgebraPuzzle | CountriesPuzzle | FlagsPuzzle | BrandsPuzzle | WordGamePuzzle;
 

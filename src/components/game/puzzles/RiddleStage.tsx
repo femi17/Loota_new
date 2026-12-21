@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { PUZZLE_NAMES, puzzleCount, puzzleTask, type PuzzleKind } from "@/game/puzzles/names";
+import { PUZZLE_NAMES, puzzleCount, puzzleLives, puzzleTask, type PuzzleKind } from "@/game/puzzles/names";
 import { cue } from "@/game/sound";
 import { useAnswer } from "./mirror";
 
@@ -177,8 +177,11 @@ export function BigClock({ left, seconds }: { left: number | null; seconds: numb
 type ChoiceItem = { sentence?: string; image?: string; clue?: string; options: string[]; struck?: number[]; hint?: string };
 type SumItem = { equation: string; ask?: string };
 type WordItem = { shown: string; clue: string; letters: number };
-/** What a check of one answer says: right (on to the next), wrong (stay), or stop (out of time, or gone). */
-export type StepVerdict = "right" | "wrong" | "stop";
+/**
+ * What a check of one answer says: right (on to the next), wrong (stay), stop (out of time, or gone), or out (wrong, and
+ * the last heart gone: grammar, owner 21 Dec 2026; the round fails as at nought).
+ */
+export type StepVerdict = "right" | "wrong" | "stop" | "out";
 
 const letters = (s: string) => s.toUpperCase().replace(/[^A-Z]/g, "");
 
@@ -196,6 +199,7 @@ export function StepPlay({
   check,
   onDone,
   onProgress = () => {},
+  misses: missesBefore = 0,
 }: {
   kind: string;
   puzzle: unknown;
@@ -203,6 +207,8 @@ export function StepPlay({
   check?: (index: number, answer: unknown) => Promise<StepVerdict>;
   onDone: (answer: unknown) => void;
   onProgress?: (share: number) => void;
+  /** Wrong picks already counted by the server (a reload of a puzzle under way keeps its lost hearts). */
+  misses?: number;
 }) {
   const p = puzzle as { items?: (ChoiceItem & SumItem)[]; theme?: string; words?: WordItem[] };
   // A flag or a logo is named by typing it (owner, 21 Dec 2026: "there should be no option… users should enter the answer
@@ -215,6 +221,10 @@ export function StepPlay({
   const [given, setGiven] = useAnswer<(number | string | null)[]>("given", () => Array.from({ length: total }, () => null));
   const [typed, setTyped] = useAnswer<string>("typed", "");
   const [missed, setMissed] = useAnswer<number[]>("missed", []);
+  // Hearts (grammar: 2, 3 with an Owl Feather): each wrong pick breaks one, seen by viewers too; the server keeps count
+  const lives = puzzleLives(kind, puzzle);
+  const [misses, setMisses] = useAnswer<number>("misses", missesBefore);
+  const out = lives > 0 && misses >= lives; // the last heart gone (viewers see it too)
   const [busy, setBusy] = useState(false);
   const [shake, setShake] = useState(0);
   const [wrong, setWrong] = useState<string | null>(null); // what was given, when it was wrong
@@ -229,15 +239,22 @@ export function StepPlay({
   }, [i, watching, choice]);
 
   async function submit(answer: number | string) {
-    if (!check || busy || disabled || finished) return;
+    if (!check || busy || disabled || finished || out) return;
     setBusy(true);
     setWrong(null);
     const verdict = await check(i, answer).catch(() => "wrong" as StepVerdict);
     setBusy(false);
     if (verdict === "stop") return;
+    if (verdict === "out") {
+      cue("wrong");
+      setShake((k) => k + 1);
+      setMisses(lives);
+      return;
+    }
     if (verdict === "wrong") {
       cue("wrong");
       setShake((k) => k + 1);
+      if (lives) setMisses((m) => Math.min(lives - 1, m + 1));
       if (choice && typeof answer === "number") {
         setMissed((m) => [...m, answer]);
         setWrong(p.items?.[i]?.options[answer] ?? "");
@@ -282,6 +299,11 @@ export function StepPlay({
       <p className="font-display text-lg font-extrabold text-gold short:text-sm" data-step-label={sideways ? undefined : ""}>
         Question {i + 1} of {total}
       </p>
+      {lives > 0 && (
+        <span className="text-lg leading-none tracking-tight short:text-sm" aria-label={`${Math.max(0, lives - misses)} of ${lives} hearts left`} data-hearts={sideways ? undefined : Math.max(0, lives - misses)}>
+          {Array.from({ length: lives }, (_, k) => (k < lives - misses ? "❤️" : "🖤")).join("")}
+        </span>
+      )}
       <div className="flex flex-1 justify-end gap-1.5" aria-hidden="true">
         {Array.from({ length: total }, (_, k) => (
           <span key={k} className={`h-2.5 w-6 rounded-full short:w-4 ${given[k] !== null ? "bg-[#3DD68C]" : k === i ? "bg-gold" : "bg-line"}`} />
@@ -358,7 +380,7 @@ export function StepPlay({
                 <button
                   key={j}
                   type="button"
-                  disabled={disabled || busy || watching || finished}
+                  disabled={disabled || busy || watching || finished || out}
                   onClick={() => void submit(j)}
                   data-option={j}
                   className={`min-h-14 rounded-xl px-2 text-base font-bold ring-1 active:bg-gold active:text-ink ${given[i] === j ? "bg-gold text-ink ring-gold" : "bg-ink-2 text-paper ring-line"} disabled:opacity-60`}
@@ -405,9 +427,15 @@ export function StepPlay({
             </button>
           </form>
         )}
-        {wrong !== null && (
+        {wrong !== null && !out && (
           <p role="status" className="rounded-xl bg-danger/20 px-3 py-2 text-center text-lg font-extrabold text-paper short:py-1.5 short:text-sm" data-step-wrong="">
-            ✗ {wrong ? `“${wrong}” is not right.` : "Not right."} Try again: the clock is running!
+            ✗ {wrong ? `“${wrong}” is not right.` : "Not right."}{" "}
+            {lives ? (lives - misses === 1 ? "One heart left: one more miss and you fail!" : `${lives - misses} hearts left. Try again!`) : "Try again: the clock is running!"}
+          </p>
+        )}
+        {out && (
+          <p role="status" className="rounded-xl bg-danger/30 px-3 py-2 text-center text-lg font-extrabold text-paper short:py-1.5 short:text-sm" data-step-out="">
+            💔 No hearts left: this round is lost.
           </p>
         )}
         {finished && (

@@ -32,7 +32,7 @@ export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = 
   },
   grammar: {
     name: "Grammar",
-    rule: "Each sentence has a gap. Pick the word that fills it correctly.",
+    rule: "Each sentence has a gap. Pick the word that fills it correctly. Two wrong picks and the round is lost.",
   },
   // Maths, not only algebra (owner, 21 Dec 2026: "word math, not only factorization… what come after in a fibonnaci
   // series… simply and yet trickish"): the kind keeps its old name, "algebra", in the database.
@@ -86,6 +86,13 @@ export const PUZZLE_COUNTS: Partial<Record<PuzzleKind, [number, number, number]>
  * The puzzles asked one question at a time, full screen (owner, 21 Dec 2026: "instead of showing all the 5 questions at
  * once… when they submit the answer, the next question comes… it stays on the same question till they get it").
  */
+/** Hearts for a puzzle of questions: grammar has 2 (3 with an Owl Feather, kept in the puzzle as `lives`); others, none (no limit). */
+export const GRAMMAR_LIVES = 2;
+export function puzzleLives(kind: string, puzzle: unknown): number {
+  if (kind !== "grammar") return 0;
+  const l = Number((puzzle as { lives?: unknown } | null)?.lives);
+  return Number.isInteger(l) && l > 0 ? l : GRAMMAR_LIVES;
+}
 export const STEPPED_KINDS: PuzzleKind[] = ["grammar", "algebra", "flags", "brands", "vowels"];
 
 const lvl = (level: number) => Math.max(1, Math.min(3, Math.round(level || 1))) - 1;
@@ -94,6 +101,9 @@ export const puzzleCount = (kind: PuzzleKind, level: number) => PUZZLE_COUNTS[ki
 /** The start card's line (owner, 21 Dec 2026: "Category - Sudoku, solve the missing cell, timer 70sec"). */
 export function puzzleTask(kind: PuzzleKind, level: number): string {
   const n = puzzleCount(kind, level);
+  // Grammar has two hearts (owner, 21 Dec 2026: a pick of two or three words can be guessed, "if 2 misses before the end
+  // of all the questions. It is counted as all fails")
+  if (n && kind === "grammar") return `Solve ${n} questions to pass this round. Miss twice and you fail.`;
   if (n) return `Solve ${n} questions to pass this round. All must be right.`;
   const tasks: Partial<Record<PuzzleKind, string>> = {
     sudoku: "Fill in the missing cells.",

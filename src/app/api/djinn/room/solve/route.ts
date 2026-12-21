@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { checkPuzzle, rightCount, type AnyPuzzle, type PuzzleKind } from "@/game/puzzles";
+import { checkPuzzle, puzzleLives, rightCount, type AnyPuzzle, type PuzzleKind } from "@/game/puzzles";
 
 /**
  * POST /api/djinn/room/solve { room, answer }: the player's answer to a lock or box in the Djinn's world, checked here by
@@ -22,6 +22,9 @@ export async function POST(request: Request) {
   if (!p?.ok) return Response.json({ ok: false, reason: p?.reason ?? "no_puzzle" });
   if (p.late) return Response.json({ ok: false, reason: "late" });
   if (!p.open && !(body?.answer != null && checkPuzzle(p.kind as PuzzleKind, p.puzzle as AnyPuzzle, body.answer, p.solution))) {
+    // Grammar's hearts (owner, 21 Dec 2026): a wrong answer costs one here too (only a phone skipping the checks sends one)
+    const lives = puzzleLives(p.kind ?? "", p.puzzle);
+    if (lives) await admin.rpc("djinn_world_room_miss", { p_user: uid, p_room: room, p_lives: lives });
     return Response.json({ ok: true, right: false, rightOf: rightCount(p.kind as PuzzleKind, body?.answer, p.solution) });
   }
   const { data, error } = await admin.rpc("djinn_world_room_open", { p_user: uid, p_room: room });

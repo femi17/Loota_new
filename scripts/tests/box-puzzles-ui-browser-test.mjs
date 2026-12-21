@@ -61,11 +61,12 @@ function huntFor(kind, key) {
 const ROUNDS = [
   ["algebra", 4], ["grammar", 4], ["vowels", 4], ["sudoku", 4], ["countries", 4],
   ["grammar", 1], ["flags", 1], ["brands", 1], ["algebra", 1],
+  ["grammar", 4, "out"], // two hearts (owner, 21 Dec 2026): a second miss fails the round, as a time-out does
 ].filter(([k]) => !process.env.ONLY || process.env.ONLY.split(",").includes(k));
 
 const until = async (fn, ms = 20000) => { for (let t = 0; t < ms; t += 400) { const v = await fn(); if (v) return v; await wait(400); } return null; };
 
-async function round(kind, key) {
+async function round(kind, key, mode = "") {
   const huntId = huntFor(kind, key);
   let uid = null;
   let context = null;
@@ -124,7 +125,7 @@ async function round(kind, key) {
     const B = '[data-room-puzzle="1"]';
     const open = await until(() => page.evaluate((s) => !!document.querySelector(s), B), 20000);
     const { data: row } = await admin.from("house_room_puzzles").select("kind, puzzle, solution").eq("user_id", uid).eq("hunt_id", huntId).eq("room", 1).maybeSingle();
-    const label = `${kind} at key ${key} (level ${roomLevel(key)})`;
+    const label = `${kind}${mode ? ` (${mode})` : ""} at key ${key} (level ${roomLevel(key)})`;
     if (!open || row?.kind !== kind) return check(`${label}: the key's chest's puzzle opens`, false, `opened ${!!open}, kind ${row?.kind}`);
     const sol = row.solution;
     await wait(600);
@@ -192,10 +193,32 @@ async function round(kind, key) {
     if (stepped) {
       // One at a time: question 1 wrong stays on question 1 (the server says so), then each right one brings the next
       if ((kind === "flags" || kind === "brands") && (await page.$("[data-option]"))) check(`${label}: no choice of answers to tap`, false, "options shown");
-      const wrongOne = kind === "flags" || kind === "brands" ? "Atlantis" : kind === "grammar" ? (Number(sol[0]) + 1) % 4 : kind === "algebra" ? Number(sol[0]) + 1 : String(sol[0]).replace(/[AEIOU]/, (c) => (c === "A" ? "E" : "A"));
+      const options = await page.evaluate(() => document.querySelectorAll("[data-option]").length);
+      const wrongOne = kind === "flags" || kind === "brands" ? "Atlantis" : kind === "grammar" ? (Number(sol[0]) + 1) % Math.max(2, options) : kind === "algebra" ? Number(sol[0]) + 1 : String(sol[0]).replace(/[AEIOU]/, (c) => (c === "A" ? "E" : "A"));
       await answerOne(wrongOne);
       const said = await page.evaluate(() => document.querySelector("[data-step-wrong]")?.textContent ?? "");
       check(`${label}: question 1 wrong → stays on question 1 and says so`, (await step()) === 0 && /not right/i.test(said), said);
+      if (kind === "grammar") {
+        const hearts = await page.evaluate(() => document.querySelector("[data-hearts]")?.getAttribute("data-hearts"));
+        check(`${label}: a miss breaks one of the two hearts`, hearts === "1" && /one heart left/i.test(said), `hearts ${hearts}`);
+      }
+      if (mode === "out") {
+        // Question 1 right, then a miss at question 2: no hearts left, the round fails and the hunter is thrown
+        await answerOne(sol[0]);
+        const n2 = await page.evaluate(() => document.querySelectorAll("[data-option]").length);
+        await page.click(`[data-option="${(Number(sol[1]) + 1) % Math.max(2, n2)}"]`);
+        const lost = await until(() => page.evaluate(() => !!document.querySelector("[data-step-out]")), 15000);
+        check(`${label}: a second miss → "no hearts left"`, !!lost);
+        const closed = await until(() => page.evaluate((s) => !document.querySelector(s), B), 15000);
+        const thrown = await until(async () => {
+          const { data } = await admin.from("house_room_puzzles").select("thrown_at, misses").eq("user_id", uid).eq("hunt_id", huntId).eq("room", 1).maybeSingle();
+          return data?.thrown_at ? data : null;
+        }, 20000);
+        const said2 = await say();
+        check(`${label}: the round fails as a time-out does (closed, thrown ~2 km)`, !!closed && !!thrown, `closed ${!!closed}, thrown ${!!thrown}, misses ${thrown?.misses}, said "${said2.slice(0, 70)}"`);
+        check(`${label}: no page errors`, problems.length === 0, problems.join(" / "));
+        return;
+      }
       let k = 0;
       for (; k < sol.length; k++) {
         if ((await step()) !== k) break;
@@ -229,9 +252,9 @@ async function round(kind, key) {
 
 try {
   browser = await puppeteer.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true, protocolTimeout: 300000, args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] });
-  for (const [kind, key] of ROUNDS) {
+  for (const [kind, key, mode] of ROUNDS) {
     try {
-      await round(kind, key);
+      await round(kind, key, mode);
     } catch (e) {
       fails++;
       console.log(`ERROR in ${kind} at key ${key}:`, e.message);

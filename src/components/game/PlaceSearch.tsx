@@ -79,7 +79,7 @@ export function PlaceSearch({
           e.preventDefault();
           if (places[0]) pick(places[0]);
         }}
-        className="flex h-11 items-center gap-2 rounded-xl bg-ink px-3"
+        className="flex h-11 items-center gap-2 rounded-xl bg-ink px-3 ring-1 ring-line focus-within:ring-gold"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="shrink-0 text-muted">
           <circle cx="11" cy="11" r="7" />

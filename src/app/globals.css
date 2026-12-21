@@ -369,3 +369,8 @@ body {
 
 /* The home page's live map: names kept to the room each hunter has when a group stands side by side. */
 .loota-home-map .loota-hunter-marker .name { max-width: 76px; overflow: hidden; text-overflow: ellipsis; }
+
+/* The side icons' panels slide in from the left (owner, 21 Dec 2026: "it should open a left slide modal"). */
+.loota-drawer { animation: loota-drawer-in 0.2s ease-out; }
+@keyframes loota-drawer-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@media (prefers-reduced-motion: reduce) { .loota-drawer { animation: none; } }

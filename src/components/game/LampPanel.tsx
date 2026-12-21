@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SideDrawer } from "./SideDrawer";
 import { RELICS, type RelicId } from "@/game/items";
 import { wonderOf } from "@/game/wonders";
 
@@ -163,13 +164,8 @@ export function LampPanel({
   );
 
   return (
-    <div className="absolute inset-0 z-10 flex items-end justify-center bg-ink/60 sm:items-center" onClick={quiz && !result ? undefined : onClose}>
-      <div
-        role="dialog"
-        aria-label="The lamp"
-        className="max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl bg-ink p-5 sm:max-w-lg sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <SideDrawer id="lamp" label="The lamp" onClose={quiz && !result ? () => {} : onClose}>
+      <div>
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl font-extrabold">{quiz ? quiz.title : "🪔 The lamp"}</h2>
@@ -342,6 +338,6 @@ export function LampPanel({
           })()
         )}
       </div>
-    </div>
+    </SideDrawer>
   );
 }

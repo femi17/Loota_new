@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { SideDrawer } from "./SideDrawer";
 import { countryNow } from "@/game/locale";
 import { NIGERIA_STATIONS, onRadio, radioOn, radioState, radioStation, radioVolume, type RadioState } from "@/game/radio";
 
@@ -42,12 +43,8 @@ export function RadioPanel({ onClose }: { onClose: () => void }) {
   const q = find.trim().toLowerCase();
   const shown = r.stations.map((s, i) => ({ s, i })).filter(({ s }) => !q || `${s.name} ${s.what}`.toLowerCase().includes(q));
   return (
-    <div
-      className="pointer-events-auto fixed inset-x-0 bottom-0 top-[14dvh] z-40 flex flex-col gap-3 rounded-t-3xl bg-ink p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm text-paper shadow-[0_-12px_40px_rgba(0,0,0,0.5)] ring-1 ring-line sm:static sm:z-auto sm:max-h-[70dvh] sm:w-full sm:max-w-md sm:rounded-2xl sm:pb-4 sm:shadow-none"
-      role="dialog"
-      aria-label="Loota Radio"
-    >
-      <div className="mx-auto -mt-1 h-1 w-10 rounded-full bg-line sm:hidden" aria-hidden="true" />
+    <SideDrawer id="radio" label="Loota Radio" onClose={onClose} bare>
+    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4 text-sm text-paper">
       <div className="flex items-center justify-between">
         <p className="font-display text-lg font-extrabold">📻 Loota Radio</p>
         <button type="button" aria-label="Close" onClick={onClose} className="flex size-9 items-center justify-center rounded-lg bg-ink-2 text-paper">
@@ -132,5 +129,6 @@ export function RadioPanel({ onClose }: { onClose: () => void }) {
       </ul>
       <p className="text-[11px] text-muted">Live from the stations. Plays while you move; about 60 MB of data an hour.</p>
     </div>
+    </SideDrawer>
   );
 }

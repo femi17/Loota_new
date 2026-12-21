@@ -14,6 +14,8 @@ import { PICKUP_RADIUS_M, RELIC_ICON, RELICS, type Lead, type RelicId, type Worl
 import { ADDONS, CALL_OUT_PRICE, FLAT_FIX_PRICE, KEG_CAPACITY, KEG_PRICE, MEAL_ENERGY, MEAL_PRICE, NOT_PAPERS, STRAND_FAR_M, VEHICLES, WHEEL_FIX_PRICE, WHEEL_FIX_SECONDS, type AddonId, type VehicleKind } from "@/game/economy";
 import { cue, setSound, soundOn } from "@/game/sound";
 import { leaveFullscreen, playFullscreen, useCanFullscreen, useFullscreen } from "@/lib/fullscreen";
+import { SideDrawer } from "./SideDrawer";
+import { BoardDrawer } from "./BoardDrawer";
 import { RepairScene, type RepairActions, type RepairJob } from "./RepairScene";
 import { RentalScene, type RentalActions, type RentalOffer } from "./RentalScene";
 import { FuelScene, type FuelActions, type FuelOffer } from "./FuelScene";
@@ -608,7 +610,6 @@ export function GameMap({
    * 20 Oct 2026: "I clicked open chest nothings happens") it comes back first and searches once it's ready.
    */
   const chestAsked = useRef(false);
-  const boardAsked = useRef(false);
   /** Golden minutes (when they end, this device's clock), as the hunt card hears of them. */
   const [goldenUntil, setGoldenUntil] = useState<number | null>(null);
   useEffect(() => {
@@ -623,16 +624,32 @@ export function GameMap({
     window.addEventListener("loota:key-news", lit);
     return () => window.removeEventListener("loota:key-news", lit);
   }, []);
-  /** 🏆 on the right: the hunt card's leaderboard (the card comes back first if it was put away). */
+  /** 🏆 on the right: the leaderboard, in the side drawer (owner, 21 Dec 2026: a left slide modal for every icon). */
+  const [boardOpen, setBoardOpen] = useState(false);
   const openBoard = () => {
     setBoardLit(false);
-    if (huntShown) {
-      window.dispatchEvent(new Event("loota:board"));
-      return;
-    }
-    boardAsked.current = true;
-    document.cookie = "loota_hidden_hunt=; path=/; max-age=0";
-    setHuntShown(true);
+    setBoardOpen(true);
+  };
+  /**
+   * The side icons open one panel at a time (owner, 21 Dec 2026: "if it is clicked back it closes, or if another icon is
+   * clicked, the first closes and the new opens"): every icon's panel closes, then the tapped one opens, unless it was
+   * the one open.
+   */
+  const closeTools = () => {
+    setHelpOpen(false);
+    setSearchOpen(false);
+    setGarage(null);
+    setTransitOpen(false);
+    setLampOpen(null);
+    if (!inside) setDjinnOpen(null);
+    setRadioOpen(false);
+    setClanOpen(false);
+    setStoryOpen(false);
+    setBoardOpen(false);
+  };
+  const pickTool = (wasOpen: boolean, open: () => void) => {
+    closeTools();
+    if (!wasOpen) open();
   };
   const openChest = () => {
     if (huntShown) {
@@ -645,10 +662,6 @@ export function GameMap({
   };
   useEffect(() => {
     const ready = () => {
-      if (boardAsked.current) {
-        boardAsked.current = false;
-        window.dispatchEvent(new Event("loota:board"));
-      }
       if (!chestAsked.current) return;
       chestAsked.current = false;
       window.dispatchEvent(new Event("loota:hunt-search"));
@@ -10629,14 +10642,23 @@ export function GameMap({
               </div>
             )}
 
-            {searchOpen && (
-              <PlaceSearch
-                near={() => actions.current?.where() ?? { lng: startAtLng, lat: startAtLat }}
-                onPick={(place) => {
-                  actions.current?.goTo(place);
-                  setSearchOpen(false);
-                }}
-              />
+            {searchOpen && !inside && (
+              <SideDrawer id="directions" label="Get directions" title="Directions" onClose={() => setSearchOpen(false)}>
+                <PlaceSearch
+                  inline
+                  autoFocus
+                  near={() => actions.current?.where() ?? { lng: startAtLng, lat: startAtLat }}
+                  onPick={(place) => {
+                    actions.current?.goTo(place);
+                    setSearchOpen(false);
+                  }}
+                />
+              </SideDrawer>
+            )}
+            {boardOpen && huntId && !inside && (
+              <SideDrawer id="leaderboard" label="Leaderboard" title="🏆 Leaderboard" onClose={() => setBoardOpen(false)}>
+                <BoardDrawer huntId={huntId} />
+              </SideDrawer>
             )}
 
             {/* On a phone: the status cards as icons with a badge; tap one to open it (the cards below). */}
@@ -10840,8 +10862,9 @@ export function GameMap({
               </div>
             )}
 
-            {helpOpen && (
-              <div className="pointer-events-auto flex max-h-[64dvh] max-w-md flex-col gap-3 overflow-y-auto rounded-2xl bg-ink p-4 text-sm ring-1 ring-line" role="note" aria-label="How to play">
+            {helpOpen && !inside && (
+              <SideDrawer id="help" label="How to play" onClose={() => setHelpOpen(false)}>
+              <div className="flex flex-col gap-3 text-sm" role="note" aria-label="How to play">
                 <div className="flex items-center justify-between">
                   <p className="font-display text-lg font-extrabold">How to play</p>
                   <button type="button" aria-label="Close" onClick={() => setHelpOpen(false)} className="flex size-8 items-center justify-center rounded-lg bg-ink-2 text-paper">
@@ -10961,15 +10984,13 @@ export function GameMap({
                   Got it
                 </button>
               </div>
+              </SideDrawer>
             )}
 
             {radioOpen && !inside && <RadioPanel onClose={() => setRadioOpen(false)} />}
             {clanOpen && clan && !inside && (
-              <div
-                className="pointer-events-auto fixed inset-x-0 bottom-0 top-[30dvh] z-40 flex flex-col gap-3 rounded-t-3xl bg-ink p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-paper shadow-[0_-12px_40px_rgba(0,0,0,0.5)] ring-1 ring-line sm:static sm:z-auto sm:h-[60dvh] sm:w-full sm:max-w-md sm:rounded-2xl sm:pb-4 sm:shadow-none"
-                role="dialog"
-                aria-label="Your clan"
-              >
+              <SideDrawer id="clan" label="Your clan" onClose={() => setClanOpen(false)} bare>
+              <div className="flex min-h-0 flex-1 flex-col gap-3 p-4 text-paper">
                 <div className="flex items-center justify-between">
                   <p className="font-display text-lg font-extrabold">{clan.crest} Clan chat</p>
                   <button type="button" aria-label="Close" onClick={() => setClanOpen(false)} className="flex size-9 items-center justify-center rounded-lg bg-ink-2 text-paper">
@@ -10978,6 +10999,7 @@ export function GameMap({
                 </div>
                 <ClanChat className="min-h-0 flex-1" />
               </div>
+              </SideDrawer>
             )}
             <UpdateBanner />
             {penalty && <PenaltyCard penalty={penalty} onClose={() => setPenalty(null)} />}
@@ -11081,7 +11103,7 @@ export function GameMap({
               aria-label="Help"
               title="Help"
               aria-expanded={helpOpen}
-              onClick={() => setHelpOpen((o) => !o)}
+              onClick={() => pickTool(helpOpen, () => setHelpOpen(true))}
               className={`${tool} text-lg font-extrabold ${helpOpen ? "bg-gold text-ink" : "bg-ink"}`}
             >
               ?
@@ -11092,7 +11114,7 @@ export function GameMap({
               aria-label="Get directions"
               title="Directions"
               aria-expanded={searchOpen}
-              onClick={() => setSearchOpen((o) => !o)}
+              onClick={() => pickTool(searchOpen, () => setSearchOpen(true))}
               className={`${tool} ${searchOpen ? "bg-gold text-ink" : "bg-ink text-paper"}`}
             >
               <DirectionsIcon />
@@ -11102,7 +11124,8 @@ export function GameMap({
               data-tool="travel"
               aria-label={hud.vehicle ? `Travelling by ${VEHICLES[hud.vehicle.kind].name.toLowerCase()}: change` : "Walking: get a vehicle"}
               title={hud.vehicle ? VEHICLES[hud.vehicle.kind].name : "Walking · Vehicles"}
-              onClick={() => setGarage(actions.current?.vehicles() ?? [])}
+              aria-expanded={!!garage}
+              onClick={() => pickTool(!!garage, () => setGarage(actions.current?.vehicles() ?? []))}
               className={`${tool} ${hud.vehicle ? "bg-gold text-ink" : "bg-ink text-paper"}`}
             >
               <VehicleIcon kind={hud.vehicle?.kind ?? null} />
@@ -11113,7 +11136,8 @@ export function GameMap({
               aria-label={hud.stopHere?.label ?? "Bus, train, plane or taxi"}
               title={hud.stopHere?.label ?? "Bus · Train · Plane · Taxi"}
               disabled={!!hud.ride}
-              onClick={() => setTransitOpen(true)}
+              aria-expanded={transitOpen}
+              onClick={() => pickTool(transitOpen, () => setTransitOpen(true))}
               className={`${tool} relative disabled:opacity-50 ${hud.stopHere ? "bg-gold text-ink" : "bg-ink text-paper"}`}
             >
               <BusIcon />
@@ -11124,7 +11148,8 @@ export function GameMap({
               data-tool="lamp"
               aria-label={`The lamp${hud.lamp.has ? (hud.lamp.unseen ? ": something new" : ": something waiting") : ""}`}
               title="The lamp"
-              onClick={() => (hud.djinn?.fresh ? setDjinnOpen({ chamber: null }) : setLampOpen({ quiz: null }))}
+              aria-expanded={!!lampOpen || !!djinnOpen}
+              onClick={() => pickTool(!!lampOpen || !!djinnOpen, () => (hud.djinn?.fresh ? setDjinnOpen({ chamber: null }) : setLampOpen({ quiz: null })))}
               className={`${tool} relative [@media(max-height:500px)]:order-last ${
                 hud.djinn && ["summoned", "gate", "seals"].includes(hud.djinn.stage)
                   ? "loota-lamp-djinn bg-[#5B2A9E] text-paper"
@@ -11154,7 +11179,7 @@ export function GameMap({
               aria-label={radio.status === "off" ? "Radio" : "Radio: playing"}
               title="Radio"
               aria-expanded={radioOpen}
-              onClick={() => setRadioOpen((o) => !o)}
+              onClick={() => pickTool(radioOpen, () => setRadioOpen(true))}
               className={`${tool} relative ${radioOpen ? "bg-gold text-ink" : radio.status === "off" ? "bg-ink text-paper" : "bg-ink text-[#2EC4B6]"}`}
             >
               <RadioIcon />
@@ -11167,7 +11192,7 @@ export function GameMap({
                 aria-label="Clan chat"
                 title="Clan chat"
                 aria-expanded={clanOpen}
-                onClick={() => setClanOpen((o) => !o)}
+                onClick={() => pickTool(clanOpen, () => setClanOpen(true))}
                 className={`${tool} text-xl ${clanOpen ? "bg-gold text-ink" : "bg-ink"}`}
                 style={clanOpen ? undefined : { boxShadow: `inset 0 0 0 2px ${clan.colour}` }}
               >
@@ -11182,7 +11207,7 @@ export function GameMap({
                 title="The story"
                 aria-expanded={storyOpen}
                 onClick={() => {
-                  setStoryOpen((o) => !o);
+                  pickTool(storyOpen, () => setStoryOpen(true));
                   if (huntStory.story?.chapters.length) huntStory.seen();
                 }}
                 className={`${tool} relative ${storyOpen ? "bg-gold text-ink" : huntStory.unseen ? "loota-lamp-glow bg-ink text-gold" : "bg-ink text-paper"}`}
@@ -11197,7 +11222,8 @@ export function GameMap({
                 data-tool="leaderboard"
                 aria-label={`Leaderboard${boardLit ? ": a key was just taken" : ""}`}
                 title="Leaderboard"
-                onClick={openBoard}
+                aria-expanded={boardOpen}
+                onClick={() => pickTool(boardOpen, openBoard)}
                 className={`${tool} relative ${boardLit ? "loota-lamp-glow bg-gold text-ink" : "bg-ink text-paper"}`}
               >
                 <TrophyIcon />

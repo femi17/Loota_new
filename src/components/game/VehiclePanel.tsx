@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SideDrawer } from "./SideDrawer";
 import { ADDONS, CALL_OUT_PRICE, FLAT_FIX_PRICE, KEG_CAPACITY, PAPER_ICON, RECOVERY_MIN_M, REPAIR, STRAND_FAR_M, VEHICLE_KINDS, VEHICLES, WHEEL_FIX_PRICE, recoveryQuote, type AddonId, type VehicleKind } from "@/game/economy";
 import { formatDistance } from "@/game/geo";
 import { CloseIcon, VehicleIcon } from "./HudIcons";
@@ -153,13 +154,8 @@ export function VehiclePanel({
   const parked = owned.find((v) => v.state === "stranded" || v.state === "flat" || v.state === "parked") ?? null;
 
   return (
-    <div className="absolute inset-0 z-10 flex items-end justify-center bg-ink/60 sm:items-center" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-label="Vehicles"
-        className="flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-ink sm:max-w-lg sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <SideDrawer id="vehicles" label="Vehicles" onClose={onClose} bare>
+      <div className="flex min-h-0 flex-1 flex-col">
         {/* Header */}
         <div className="flex items-center gap-3 px-5 pb-3 pt-5">
           <span className="flex size-11 items-center justify-center rounded-2xl bg-gold/15 text-gold" aria-hidden="true">
@@ -399,6 +395,6 @@ export function VehiclePanel({
           </p>
         </div>
       </div>
-    </div>
+    </SideDrawer>
   );
 }

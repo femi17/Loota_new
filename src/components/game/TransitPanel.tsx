@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { SideDrawer } from "./SideDrawer";
 import type { LngLat } from "@/game/geo";
 import type { Place } from "@/game/places";
 import { BUS_RANGE_M, TRANSIT, clock, ticketed, type TransitDestination, type TransitMode, type TransitStop } from "@/game/transit";
@@ -280,13 +281,8 @@ export function TransitPanel({ actions, coins, onClose }: { actions: TransitActi
   const heading = actions.heading();
 
   return (
-    <div className="absolute inset-0 z-10 flex items-end justify-center bg-ink/60 sm:items-center" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-label="Bus, train or plane"
-        className="max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl bg-ink p-5 sm:max-w-lg sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <SideDrawer id="transit" label="Bus, train or plane" onClose={onClose}>
+      <div>
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl font-extrabold">Taxi, bus, train or plane</h2>
@@ -476,6 +472,6 @@ export function TransitPanel({ actions, coins, onClose }: { actions: TransitActi
           </div>
         )}
       </div>
-    </div>
+    </SideDrawer>
   );
 }

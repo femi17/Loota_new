@@ -198,6 +198,14 @@ try {
   check("it burns out: the icon and its open drawer go", burned, JSON.stringify(s));
   check("each drop buzzed once in all", s.buzz === 2, `buzzes ${s.buzz}`);
 
+  // A drop still falling: one clock, to when it's gone (12 minutes away), not the fall's 2 minutes
+  const { error: d3Err } = await admin.from("hunt_drops").insert({ ...dropRow(720), announced_at: ago(1), lands_at: ahead(120) });
+  if (d3Err) throw d3Err;
+  await until(page, () => document.querySelector('[data-tool="drop"] [data-drop-timer]')?.getAttribute("data-drop-timer") === "falling", 45000);
+  const fall = await page.evaluate(() => document.querySelector('[data-tool="drop"] [data-drop-timer]')?.textContent ?? "");
+  const mins = Number(fall.split(":")[0]);
+  check("falling: the icon's clock counts to when it's gone, not to the landing", mins >= 10 && mins <= 12, fall);
+
   check("no page errors", problems.length === 0, problems.join(" / "));
 } catch (e) {
   fails++;

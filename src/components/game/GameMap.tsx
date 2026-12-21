@@ -11390,12 +11390,14 @@ export function GameMap({
               >
                 <span aria-hidden="true">📦</span>
                 {!dropOpen && <span className="absolute -right-1 -top-1 size-3 rounded-full bg-gold ring-2 ring-ink" aria-hidden="true" />}
-                {/* Its clock on the icon's base (owner, 21 Dec 2026): blue while it falls, gold once landed, red in the last minute */}
+                {/* Its clock on the icon's base (owner, 21 Dec 2026): blue while it falls, gold once landed, red in the last minute.
+                    One clock, to when it's gone, from the moment it drops (owner, 21 Dec 2026: it showed the fall's seconds, then
+                    jumped to the time left); the drawer still says when it lands. */}
                 {supplyDrop && (() => {
                   const at = dropClock + supplyDrop.skew;
                   const lands = Date.parse(supplyDrop.news.landsAt);
                   const falling = at < lands;
-                  const s = Math.max(0, Math.ceil(((falling ? lands : Date.parse(supplyDrop.news.endsAt)) - at) / 1000));
+                  const s = Math.max(0, Math.ceil((Date.parse(supplyDrop.news.endsAt) - at) / 1000));
                   return (
                     <span
                       className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-1.5 font-sans text-[10px] font-extrabold leading-4 tabular-nums ring-2 ring-ink ${falling ? "bg-[#7FD1FF] text-ink" : s <= 60 ? "bg-danger text-white" : "bg-gold text-ink"}`}

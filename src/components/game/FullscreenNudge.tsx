@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FULLSCREEN_ON, canFullscreen, isFullscreen, isTouchPhone, playFullscreen } from "@/lib/fullscreen";
+import { FULLSCREEN_ON, canFullscreen, isFullscreen, isTouchPhone, leftFullscreenOnPurpose, playFullscreen } from "@/lib/fullscreen";
 
 const ASKED_KEY = "loota:fullscreen-asked"; // this visit (sessionStorage)
 const TURN_KEY = "loota:turn-asked"; // the day the iPhone hint was last shown (localStorage)
@@ -33,6 +33,16 @@ export function FullscreenNudge() {
       setOffer(upright && !today ? "turn" : null);
     };
     const t = window.setTimeout(decide, 1500); // after the map has appeared
+    // Full screen lost on the map without the switch (Android's back gesture): offered again, however often (owner, 21 Dec
+    // 2026: "When I switch out of fullscreen, I cannot go back to landscape again")
+    const lost = () => {
+      if (isFullscreen() || leftFullscreenOnPurpose() || !canFullscreen()) return;
+      try {
+        sessionStorage.removeItem(ASKED_KEY);
+      } catch {}
+      decide();
+    };
+    document.addEventListener("fullscreenchange", lost);
     const portrait = window.matchMedia("(orientation: portrait)");
     const onTurn = () => setOffer((o) => (o === "turn" && !portrait.matches ? null : o));
     portrait.addEventListener("change", onTurn);
@@ -41,6 +51,7 @@ export function FullscreenNudge() {
       window.clearTimeout(t);
       portrait.removeEventListener("change", onTurn);
       document.removeEventListener("fullscreenchange", decide);
+      document.removeEventListener("fullscreenchange", lost);
     };
   }, []);
 

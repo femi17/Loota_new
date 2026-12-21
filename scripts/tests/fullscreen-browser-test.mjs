@@ -51,6 +51,22 @@ try {
     await page.evaluateOnNewDocument((uid, no) => {
       try { localStorage.setItem(`loota:welcome:${uid}`, "1"); } catch {}
       if (no) delete Element.prototype.requestFullscreen; // an iPhone's Safari: no full screen for pages
+      // Android's turning, pretended (a desktop browser can't): allowed only in full screen, and refused while the
+      // screen is still changing (the first 300 ms after full screen begins), as a real phone can
+      let changedAt = 0;
+      window.__turn = { locked: null, calls: 0 };
+      document.addEventListener("fullscreenchange", () => {
+        changedAt = performance.now();
+        if (!document.fullscreenElement) window.__turn.locked = null; // leaving full screen lets go
+      });
+      try {
+        Object.defineProperty(ScreenOrientation.prototype, "lock", { configurable: true, value: async function (o) {
+          window.__turn.calls++;
+          if (!document.fullscreenElement || performance.now() - changedAt < 300) throw new DOMException("not now", "NotSupportedError");
+          window.__turn.locked = o;
+        } });
+        Object.defineProperty(ScreenOrientation.prototype, "unlock", { configurable: true, value: function () { window.__turn.locked = null; } });
+      } catch {}
     }, id, noFullscreen);
     return page;
   };
@@ -71,6 +87,8 @@ try {
   const tapped = await tapText(android, /Play free roam/);
   const onMap = await until(android, () => location.pathname === "/play" && !!document.querySelector("canvas.maplibregl-canvas"), 60000);
   check("Android, the lobby's Play free roam tapped: the map opens full screen", tapped && onMap && (await full(android)), `on the map ${onMap}, full screen ${await full(android)}`);
+  const turned = (page) => page.evaluate(() => window.__turn.locked);
+  check("…and turned sideways", (await until(android, () => window.__turn.locked === "landscape", 5000)) && true, `locked ${await turned(android)}`);
   await wait(4000);
   check("…and no offer to go full screen (it is already)", !(await android.$("[data-fullscreen-offer]")));
 
@@ -92,6 +110,17 @@ try {
   await wait(1500); // the screen settles back first
   await tapText(android, /^⛶ Full screen$/);
   check("…and '⛶ Full screen' goes back in", await until(android, () => !!document.fullscreenElement, 5000));
+  // Owner, 21 Dec 2026: "When I switch out of fullscreen, I cannot go back to landscape again"
+  check("…turned sideways again (held there though the phone first refuses while the screen changes)", !!(await until(android, () => window.__turn.locked === "landscape", 5000)), `locked ${await turned(android)}, ${await android.evaluate(() => window.__turn.calls)} tries`);
+  // Full screen lost another way (Android's back gesture): offered again, though it was offered before this visit
+  await android.evaluate(() => document.querySelector('button[aria-label="Help"]')?.click()); // the panel closed
+  await wait(500);
+  await android.evaluate(() => document.exitFullscreen());
+  const reoffered = await until(android, () => document.querySelector("[data-fullscreen-offer]")?.getAttribute("data-fullscreen-offer") === "fullscreen", 8000);
+  check("closed by the back gesture: offered again", !!reoffered && !(await full(android)));
+  await tapText(android, /^Full screen$/);
+  check("…tapped: full screen and sideways again", !!(await until(android, () => !!document.fullscreenElement && window.__turn.locked === "landscape", 5000)), `locked ${await turned(android)}`);
+  await android.evaluate(() => document.querySelector('button[aria-label="Help"]')?.click()); // reopened for the way back below
   await android.evaluate(() => document.querySelector('button[aria-label="Help"]')?.click());
   await wait(500);
   const back = await android.evaluateHandle(() => document.querySelector('a[aria-label="Back to the lobby"]'));

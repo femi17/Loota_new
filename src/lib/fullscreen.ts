@@ -24,26 +24,53 @@ export const canFullscreen = () => typeof document !== "undefined" && !!document
 
 export const isFullscreen = () => typeof document !== "undefined" && !!document.fullscreenElement;
 
+/** Whether the player left full screen themselves (the help panel's switch, the lobby), not by Android's back gesture. */
+let leftOnPurpose = false;
+export const leftFullscreenOnPurpose = () => leftOnPurpose;
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/**
+ * Turned sideways and held there. Only allowed once full screen, and Android can refuse it while the screen is still
+ * changing (owner, 21 Dec 2026: "When I switch out of fullscreen, I cannot go back to landscape again"), so it's tried
+ * again a few times while full screen lasts.
+ */
+async function lockSideways() {
+  const o = screen.orientation as (ScreenOrientation & { lock?: (o: string) => Promise<void> }) | undefined;
+  if (!o?.lock) return;
+  for (let k = 0; k < 4 && document.fullscreenElement; k++) {
+    try {
+      await o.lock("landscape");
+      return;
+    } catch {
+      await wait(250 * (k + 1)); // not yet: the screen is still changing
+    }
+  }
+}
+
 /** From a tap onto the map (the lobby's buttons, the map's offer, the help panel's switch): full screen and sideways. True when it went full screen. */
 export async function playFullscreen(): Promise<boolean> {
   if (!FULLSCREEN_ON) return false;
   if (!isTouchPhone() || !canFullscreen()) return false;
+  leftOnPurpose = false;
   try {
     if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: "hide" });
   } catch {
     return false;
   }
-  try {
-    // Only allowed while full screen; not every browser can.
-    await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.("landscape");
-  } catch {
-    // Left as it is: the player can turn the phone.
-  }
+  await lockSideways(); // not every browser can: left as it is, the player can turn the phone
   return true;
+}
+
+// However full screen began, a phone in it is turned sideways (and held there)
+if (typeof document !== "undefined") {
+  document.addEventListener("fullscreenchange", () => {
+    if (FULLSCREEN_ON && document.fullscreenElement && isTouchPhone()) void lockSideways();
+  });
 }
 
 /** Back to a normal screen: no longer turned sideways, out of full screen (the lobby; the help panel's switch). */
 export async function leaveFullscreen() {
+  leftOnPurpose = true;
   try {
     (screen.orientation as ScreenOrientation & { unlock?: () => void }).unlock?.();
   } catch {

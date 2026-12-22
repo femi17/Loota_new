@@ -716,6 +716,7 @@ export function GameMap({
   // Showdowns (owner, 14 Nov 2026): the one under way, the Tracker's key holders, who's near enough to challenge
   const [showdown, setShowdown] = useState<{ view: ShowdownView; skew: number } | null>(null);
   const [tracker, setTracker] = useState<{ holders: TrackedHolder[]; until: number } | null>(null);
+  const [chasing, setChasing] = useState<string | null>(null); // the key holder the Tracker's Chase is after
   const [challengeable, setChallengeable] = useState<ShowdownTarget[]>([]);
   const showdownApi = useRef<ShowdownApi | null>(null);
   // (what the showdown's screen calls: handed on to the map's own, at the time it's called)
@@ -727,6 +728,8 @@ export function GameMap({
       solve: (a) => showdownApi.current?.solve(a) ?? Promise.resolve(null),
       progress: (p) => showdownApi.current?.progress(p),
       dismiss: () => showdownApi.current?.dismiss(),
+      chase: (id) => showdownApi.current?.chase(id),
+      stopChase: () => showdownApi.current?.stopChase(),
     }),
     [],
   );
@@ -3662,7 +3665,7 @@ export function GameMap({
         if (r.relic === "tracker" && r.until) {
           trackerUntil = new Date(r.until).getTime();
           trackerAt = 0;
-          return "🎯 Tracker on for 10 minutes: the hunt's key holders, which way and how far (exactly, within 300 m). Get within 50 m of one and challenge them for a key: the challenge spends it. They'll know someone's tracking…";
+          return "🎯 Tracker on for 10 minutes: the hunt's key holders and where they are. Tap Chase on one and you set off after them; within 50 m, challenge them for a key: the challenge spends it. They'll know someone's tracking…";
         }
         if (r.relic === "radar" && r.until) {
           radarUntil = new Date(r.until).getTime();
@@ -3748,6 +3751,53 @@ export function GameMap({
         }
         sdShow();
       }
+      // The Tracker's Chase (owner, 22 Dec 2026: "We do not drive ourselves so there is no way to follow the arrow. There
+      // should be a button we click, so it starts moving towards their location, then it reroutes if they change till we
+      // get to 50m where we can do a showdown"). The way is drawn to where they are and the hunter sets off; each scan
+      // (4 s) draws it again if they've moved; within 45 m it stops, and the challenge button comes up.
+      let lastHolders: TrackedHolder[] = [];
+      let pursuit: { id: string; name: string; to: LngLat; at: LngLat; plannedAt: number; planId: number } | null = null;
+      const PURSUIT_REACH_M = 45; // inside the 50 m a challenge needs
+      function pursuitPlan(to: LngLat, name: string, quiet: boolean) {
+        void planDirections(to, name, quiet);
+        if (pursuit) {
+          pursuit.to = to;
+          pursuit.plannedAt = performance.now();
+          pursuit.planId = planId; // (planDirections takes its number at once)
+        }
+      }
+      function endPursuit(why?: string, alert = false) {
+        if (!pursuit) return;
+        pursuit = null;
+        setChasing(null);
+        if (why) say(why, alert);
+      }
+      function startPursuit(id: string) {
+        const h = lastHolders.find((x) => x.id === id);
+        if (!h || h.lng == null || h.lat == null) return say("They've slipped off the Tracker. Wait for the next scan.", true);
+        if (ride || visit) return say("Finish your ride or visit first, then chase.", true);
+        const at = { lng: h.lng, lat: h.lat };
+        pursuit = { id, name: h.name, to: at, at, plannedAt: 0, planId: 0 };
+        setChasing(id);
+        pursuitPlan(at, h.name, false);
+      }
+      function pursuitTick() {
+        if (!pursuit) return;
+        const p = pursuit;
+        if (trackerUntil <= Date.now()) return endPursuit("🎯 Your Tracker has run out: the chase is over.", true);
+        if (geo.distanceM([traveller.pos.lng, traveller.pos.lat], [p.at.lng, p.at.lat]) <= PURSUIT_REACH_M) {
+          endPursuit();
+          endDirections();
+          cue("siren");
+          say(`🎯 You've caught up with ${p.name}! Challenge them now.`, true);
+          void targetsPoll();
+          return;
+        }
+        // The hunter chose otherwise: another place, the directions closed, or Stop
+        const other = planId !== p.planId;
+        const stopped = !!trip && !driving && performance.now() - p.plannedAt > 4000;
+        if (other || stopped) endPursuit(`🎯 Chase stopped. Tap Chase on the Tracker to go after ${p.name} again.`);
+      }
       async function trackerPoll(now: number) {
         trackerAt = now;
         const { data } = await supabase.rpc("tracker_scan");
@@ -3755,11 +3805,22 @@ export function GameMap({
         if (!r || disposed) return;
         if (!r.active) {
           trackerUntil = 0;
+          lastHolders = [];
           setTracker(null);
+          endPursuit();
           return;
         }
         if (r.until) trackerUntil = Date.parse(r.until);
-        setTracker({ holders: r.holders ?? [], until: trackerUntil });
+        lastHolders = r.holders ?? [];
+        setTracker({ holders: lastHolders, until: trackerUntil });
+        if (pursuit) {
+          const p = pursuit;
+          const h = lastHolders.find((x) => x.id === p.id);
+          if (!h || h.lng == null || h.lat == null) return endPursuit(`🎯 You've lost ${p.name}'s trail: they no longer hold the key you need, or they've gone offline.`, true);
+          p.at = { lng: h.lng, lat: h.lat };
+          // They've moved: the way drawn again to where they are now
+          if (geo.distanceM([h.lng, h.lat], [p.to.lng, p.to.lat]) > 40 && performance.now() - p.plannedAt > 6000) pursuitPlan(p.at, h.name, true);
+        }
       }
       async function targetsPoll() {
         // Rivals at the supply drop too (a duel there), when one is down
@@ -3777,6 +3838,7 @@ export function GameMap({
         // Every second while one is on; between them every 6 s (was 4: owner, 21 Dec 2026, fewer questions to the server)
         if (!sdAsking && now - sdAt > (live ? 1000 : 6000)) void showdownPoll(now);
         if (trackerUntil > Date.now() && now - trackerAt > 4000) void trackerPoll(now);
+        pursuitTick();
         if (trackerUntil) {
           const b = Math.round(map.getBearing());
           if (b !== trackerBearing) {
@@ -3791,7 +3853,12 @@ export function GameMap({
         // Someone with a key near enough to challenge: only asked when another hunter is about (heard within 70 m)
         if (now - targetsAt > 4000) {
           targetsAt = now;
-          const near = !live && !ride && [...heard.values()].some((h) => geo.distanceM([h.to.lng, h.to.lat], [traveller.pos.lng, traveller.pos.lat]) <= 70);
+          const near =
+            !live &&
+            !ride &&
+            ([...heard.values()].some((h) => geo.distanceM([h.to.lng, h.to.lat], [traveller.pos.lng, traveller.pos.lat]) <= 70) ||
+              // a key holder the Tracker sees within 70 m (the chase's end)
+              (trackerUntil > Date.now() && lastHolders.some((h) => h.lng != null && h.lat != null && geo.distanceM([h.lng, h.lat], [traveller.pos.lng, traveller.pos.lat]) <= 70)));
           if (near) void targetsPoll();
           else if (targetsShown) {
             targetsShown = false;
@@ -3832,6 +3899,7 @@ export function GameMap({
             if (!atDrop) {
               trackerUntil = 0; // the challenge spends the Tracker (owner, 22 Dec 2026)
               setTracker(null);
+              endPursuit();
             }
             void coinsNow();
             cue("siren");
@@ -3886,6 +3954,11 @@ export function GameMap({
         dismiss: () => {
           if (sdView) sdDismissed = sdView.id;
           sdShow();
+        },
+        chase: (id) => startPursuit(id),
+        stopChase: () => {
+          endPursuit("🎯 Chase stopped.");
+          if (trip) stopDriving();
         },
       };
 
@@ -11976,7 +12049,7 @@ export function GameMap({
             <UpdateBanner />
             {penalty && <PenaltyCard penalty={penalty} onClose={() => setPenalty(null)} />}
             {hud.jail && <JailCard jail={hud.jail} coins={hud.coins} onBail={() => actions.current?.payBail()} />}
-            {tracker && !showdown && <TrackerCard holders={tracker.holders} until={tracker.until} mapBearing={mapBearing} />}
+            {tracker && !showdown && <TrackerCard holders={tracker.holders} until={tracker.until} mapBearing={mapBearing} chasing={chasing} onChase={sdApi.chase} onStop={sdApi.stopChase} />}
             {!showdown && challengeable.length > 0 && <ChallengeBar targets={challengeable} stake={50} busy={hud.busy} onChallenge={(id) => void sdApi.challenge(id)} />}
             {showdown && <ShowdownPanel view={showdown.view} skew={showdown.skew} api={sdApi} />}
             {mirrorView && <MirrorOverlays view={mirrorView} api={mirrorApi} look={look} />}

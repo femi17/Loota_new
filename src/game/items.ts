@@ -30,7 +30,7 @@ export const RELICS: Record<RelicId, { name: string; colour: string; effect: str
   home_feather: { name: "Homeward Feather", colour: "#F1FAEE", effect: "Fly home in a blink, once. Free roam only (not during a hunt you've joined).", rarity: "Common" },
   fast_pass: { name: "Fast Pass", colour: "#C3A6FF", effect: "Skip the wait for one bus or train, or a plane's check-in queue.", rarity: "Rare" },
   // Showdowns (owner, 14 Nov 2026: "there as to be a relic, that shows people your location")
-  tracker: { name: "Tracker", colour: "#FF4D6D", effect: "One use, in a hunt: for 10 minutes, which way and how far every key holder is (exactly, within 300 m). Get within 50 m and challenge one to a showdown for a key: the challenge spends it.", rarity: "Legendary" },
+  tracker: { name: "Tracker", colour: "#FF4D6D", effect: "One use, in a hunt: for 10 minutes, where every key holder is. Tap Chase and you set off after one (the way follows them as they move); within 50 m, challenge them to a showdown for a key: the challenge spends it.", rarity: "Legendary" },
   lockdown_orb: {
     name: "Lockdown Orb",
     colour: "#9B5DE5",

@@ -2,7 +2,10 @@
 // know which direction?"). In an admin-only test hunt, a phone player with a Tracker out, and a second test player
 // holding the key they need about 5 km north-east:
 //   1. the card lists them with a big arrow and "north-east of you";
-//   2. the card covers none of the icons on the right (portrait, and a phone held sideways).
+//   2. the card covers none of the icons on the right (portrait, and a phone held sideways);
+//   3. Chase (owner, 22 Dec 2026: "a button we click, so it starts moving towards their location, then it reroutes if
+//      they change till we get to 50m"): the way is drawn to them; they move, it's drawn again; within 45 m it stops
+//      and the challenge button comes up.
 // The hunt and both test players are deleted.   SHOTS=<folder> node scripts/tests/tracker-card-browser-test.mjs
 import { createRequire } from "node:module";
 import puppeteer from "puppeteer-core";
@@ -22,7 +25,7 @@ const check = (label, ok, extra = "") => { if (!ok) fails++; console.log(`${ok ?
 const until = async (fn, ms = 20000, step = 500) => { for (let t = 0; t < ms; t += step) { const v = await fn(); if (v) return v; await wait(step); } return null; };
 
 const yaba = { lng: 3.3787, lat: 6.5186 };
-const ne = { lng: yaba.lng + 3500 / 110000, lat: yaba.lat + 3500 / 110000 }; // ~5 km north-east
+const ne = { lng: yaba.lng + 1000 / 110000, lat: yaba.lat + 1000 / 110000 }; // ~1.4 km north-east
 
 async function player(tag, at) {
   const email = `${tag}-${Date.now()}@example.com`, password = `T3st-${Math.random().toString(36).slice(2)}!`;
@@ -47,7 +50,8 @@ try {
     { hunt_id: huntId, n: 2, riddle: "Test key 2.", category: "maths", area_lng: 3.5, area_lat: 6.6, area_radius_m: 120, exact_m: 120, spot_lng: 3.5, spot_lat: 6.6 },
   ]);
   await admin.from("hunt_players").insert([
-    { hunt_id: huntId, user_id: hunter.id, joined_at: ago(3000), keys_held: 0 },
+    // their answer is locked in (the riddle clock doesn't hold them still)
+    { hunt_id: huntId, user_id: hunter.id, joined_at: ago(3000), keys_held: 0, guess_n: 1, guess_name: "Test answer", guess_lng: 0, guess_lat: 0 },
     { hunt_id: huntId, user_id: holder.id, joined_at: ago(3000), keys_held: 1, last_key_at: ago(1800) },
   ]);
   const { error: be } = await admin.from("player_boosts").upsert({ user_id: hunter.id, tracker_until: ahead(600) });
@@ -80,17 +84,43 @@ try {
     return { hits: hit.map((b) => b.getAttribute("aria-label")), card: [Math.round(card.left), Math.round(card.top), Math.round(card.width), Math.round(card.height)] };
   });
 
-  for (const [label, vp] of [["portrait", { width: 390, height: 844 }], ["sideways", { width: 844, height: 390 }]]) {
+  for (const [label, vp] of [["sideways", { width: 844, height: 390 }], ["portrait", { width: 390, height: 844 }]]) {
     await page.setViewport({ ...vp, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
     await page.goto(`http://localhost:3000/play?hunt=${huntId}`, { waitUntil: "domcontentloaded", timeout: 120000 });
     await until(() => page.evaluate(() => !!window.__lootaMap).catch(() => false), 120000, 1000);
     const row = await until(() => page.evaluate(() => document.querySelector("[data-tracked]")?.innerText ?? null), 60000, 500);
     await wait(1500);
-    if (label === "portrait") check("1. the card names the holder, how far and which way", !!row && /north-east of you/.test(row), row?.replace(/\n/g, " "));
+    if (label === "portrait") check("1. the card names the holder, how far and which way, with Chase", !!row && /north-east of you/.test(row) && /Chase/.test(row), row?.replace(/\n/g, " "));
     const o = await overlaps();
     check(`2. ${label}: the card covers none of the icons on the right`, !!o && o.hits.length === 0, JSON.stringify(o));
     await page.screenshot({ path: `${OUT}/tracker-${label}.png` });
   }
+  // 3. The chase
+  const routeEnd = () => page.evaluate(() => {
+    const src = window.__lootaMap?.getSource("route");
+    const d = src?.serialize?.().data ?? src?._data;
+    const c = d?.geometry?.coordinates;
+    return c?.length ? c[c.length - 1] : null;
+  });
+  const metres = (a, b) => Math.hypot((a[0] - b.lng) * 110000 * Math.cos((b.lat * Math.PI) / 180), (a[1] - b.lat) * 110000);
+  await page.click(`[data-chase="${holder.id}"]`);
+  const drawn = await until(async () => { const e = await routeEnd(); return e && metres(e, ne) < 250 ? e : null; }, 30000, 500);
+  check("3a. Chase draws the way to them, and says it's on", !!drawn && (await page.evaluate(() => !!document.querySelector("[data-chasing]"))), drawn ? `ends ${Math.round(metres(drawn, ne))} m from them` : "no way drawn");
+  await page.screenshot({ path: `${OUT}/tracker-chase-1.png` });
+  const moved = { lng: ne.lng + 600 / 110000, lat: ne.lat };
+  await admin.from("player_positions").update({ lng: moved.lng, lat: moved.lat, updated_at: new Date().toISOString() }).eq("user_id", holder.id);
+  const redrawn = await until(async () => { const e = await routeEnd(); return e && metres(e, moved) < 250 ? e : null; }, 30000, 500);
+  check("3b. they move 600 m: the way is drawn again to where they are", !!redrawn, redrawn ? `ends ${Math.round(metres(redrawn, moved))} m from them` : "not redrawn");
+  // they come round the corner: 25 m from where the hunter is now
+  await wait(3000);
+  const { data: mine } = await admin.from("player_positions").select("lng, lat").eq("user_id", hunter.id).single();
+  const close = { lng: mine.lng + 25 / 110000, lat: mine.lat };
+  await admin.from("player_positions").update({ lng: close.lng, lat: close.lat, updated_at: new Date().toISOString() }).eq("user_id", holder.id);
+  const caught = await until(() => page.evaluate(() => /caught up with/.test(document.body.innerText)), 20000, 250);
+  check("3c. within 45 m: \"You've caught up\", and the chase ends", !!caught && !(await page.evaluate(() => !!document.querySelector("[data-chasing]"))));
+  const button = await until(() => page.evaluate((id) => !!document.querySelector(`[data-challenge="${id}"]`), holder.id), 20000, 500);
+  check("3d. the challenge button comes up", !!button);
+  await page.screenshot({ path: `${OUT}/tracker-chase-2.png` });
   check("no page errors", problems.length === 0, problems.join(" / "));
 } catch (e) {
   fails++;

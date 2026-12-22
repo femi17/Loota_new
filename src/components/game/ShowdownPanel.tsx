@@ -52,6 +52,9 @@ export type ShowdownApi = {
   solve: (answer: unknown) => Promise<{ result?: string; triesLeft?: number; rightOf?: { right: number; of: number } | null; reason?: string } | null>;
   progress: (share: number) => void;
   dismiss: () => void;
+  /** The Tracker's Chase: set off towards a key holder (re-routed as they move), or stop. */
+  chase: (id: string) => void;
+  stopChase: () => void;
 };
 
 export const KIND_ICON: Record<string, string> = { flags: "🏳️", brands: "🏷️", grammar: "✍️", algebra: "➗", countries: "🌍", vowels: "🔤", acronyms: "🔠", chain: "🔗", ladder: "🪜" };
@@ -104,7 +107,7 @@ const compassWord = (deg: number) => POINTS[Math.round((((deg % 360) + 360) % 36
  * (owner, 22 Dec 2026: "it shows a modal on the right screen covering the icons… How do I know which direction?"): a big
  * arrow that turns with the map, and the compass word.
  */
-export function TrackerCard({ holders, until, mapBearing }: { holders: TrackedHolder[]; until: number; mapBearing: number }) {
+export function TrackerCard({ holders, until, mapBearing, chasing, onChase, onStop }: { holders: TrackedHolder[]; until: number; mapBearing: number; chasing: string | null; onChase: (id: string) => void; onStop: () => void }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 1000);
@@ -135,9 +138,18 @@ export function TrackerCard({ holders, until, mapBearing }: { holders: TrackedHo
                   {h.name} <span className="text-xs font-bold text-gold">🗝 {h.keys}</span>
                 </b>
                 <span className="text-xs text-paper/80">
-                  {h.metres <= 300 ? `${h.metres} m` : h.band} {compassWord(h.bearing)} of you: follow the arrow
+                  {h.metres <= 300 ? `${h.metres} m` : h.band} {compassWord(h.bearing)} of you{chasing === h.id ? ": on your way, re-routed as they move" : ""}
                 </span>
               </span>
+              {chasing === h.id ? (
+                <button type="button" onClick={onStop} className="pointer-events-auto h-10 shrink-0 rounded-xl bg-paper/15 px-3 text-sm font-extrabold text-paper ring-1 ring-paper/40 active:scale-95" aria-label={`Stop chasing ${h.name}`} data-chasing={h.id}>
+                  Stop
+                </button>
+              ) : (
+                <button type="button" onClick={() => onChase(h.id)} disabled={h.lng == null} className="pointer-events-auto h-10 shrink-0 rounded-xl bg-[#FF4D6D] px-3 text-sm font-extrabold text-white shadow active:scale-95 disabled:opacity-50" aria-label={`Chase ${h.name}`} data-chase={h.id}>
+                  🏃 Chase
+                </button>
+              )}
             </li>
           ))}
         </ul>

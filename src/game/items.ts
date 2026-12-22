@@ -17,7 +17,7 @@ export type RelicId =
   | "home_feather";
 
 export const RELICS: Record<RelicId, { name: string; colour: string; effect: string; rarity: "Common" | "Rare" | "Legendary" }> = {
-  shield: { name: "Shield", colour: "#3DD68C", effect: "Blocks one rain or storm (someone's Rain Charm or real weather) that would slow you. Works by itself.", rarity: "Common" },
+  shield: { name: "Shield", colour: "#3DD68C", effect: "For an hour from when you find it, no rain or storm (someone's Rain Charm or real weather) slows you. Works by itself.", rarity: "Common" },
   second_wind: { name: "Second Wind", colour: "#FF8A3D", effect: "Restores 50 energy.", rarity: "Common" },
   jerry_can: { name: "Jerry Can", colour: "#E5484D", effect: "A full jerry can: a motorbike or car's tank to 65%, even one that ran dry at the roadside (stand beside it).", rarity: "Common" },
   // Rain Charm, Tracker and Lockdown Orb touch other players: since 20 Dec 2026 they only fall from supply drops in a hunt.
@@ -30,7 +30,7 @@ export const RELICS: Record<RelicId, { name: string; colour: string; effect: str
   home_feather: { name: "Homeward Feather", colour: "#F1FAEE", effect: "Fly home in a blink, once. Free roam only (not during a hunt you've joined).", rarity: "Common" },
   fast_pass: { name: "Fast Pass", colour: "#C3A6FF", effect: "Skip the wait for one bus or train, or a plane's check-in queue.", rarity: "Rare" },
   // Showdowns (owner, 14 Nov 2026: "there as to be a relic, that shows people your location")
-  tracker: { name: "Tracker", colour: "#FF4D6D", effect: "For 10 minutes in a hunt: which way and how far every key holder is (exactly, within 300 m). Get within 50 m and challenge them to a showdown for a key.", rarity: "Legendary" },
+  tracker: { name: "Tracker", colour: "#FF4D6D", effect: "One use, in a hunt: for 10 minutes, which way and how far every key holder is (exactly, within 300 m). Get within 50 m and challenge one to a showdown for a key: the challenge spends it.", rarity: "Legendary" },
   lockdown_orb: {
     name: "Lockdown Orb",
     colour: "#9B5DE5",
@@ -38,6 +38,39 @@ export const RELICS: Record<RelicId, { name: string; colour: string; effect: str
     rarity: "Legendary",
   },
 };
+
+/**
+ * How long a relic lasts in the bag once found, in hours (owner, 22 Dec 2026: 7 days "is a lot"; must match
+ * public.relic_life). Won from a hunt's supply drop, the Tracker, Rain Charm and Lockdown Orb last until that hunt ends.
+ */
+export const RELIC_LIFE_H: Record<RelicId, number> = {
+  shield: 1,
+  radar: 6,
+  swift_sandals: 6,
+  tracker: 12,
+  rain_charm: 12,
+  lockdown_orb: 12,
+  second_wind: 24,
+  jerry_can: 24,
+  fast_pass: 24,
+  sands_of_time: 24,
+  owl_feather: 24,
+  home_feather: 24,
+};
+
+/** "an hour", "6 hours", "a day": how long a relic lasts, in words. */
+export function relicLife(relic: RelicId) {
+  const h = RELIC_LIFE_H[relic];
+  return h === 1 ? "an hour" : h === 24 ? "a day" : `${h} hours`;
+}
+
+/** Time left until `iso`, short: "45 min", "5 h", "2 days". */
+export function timeLeft(iso: string, now = Date.now()) {
+  const ms = Math.max(0, new Date(iso).getTime() - now);
+  if (ms < 3600e3) return `${Math.max(1, Math.ceil(ms / 60e3))} min`;
+  if (ms < 48 * 3600e3) return `${Math.ceil(ms / 3600e3)} h`;
+  return `${Math.ceil(ms / 86400e3)} days`;
+}
 
 /** Each relic's picture (the inventory, the strike when one is used on others). */
 export const RELIC_ICON: Record<RelicId, string> = {

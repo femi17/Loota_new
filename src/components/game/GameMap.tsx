@@ -10,7 +10,7 @@ import { keeperLook, lookForId, normalizeLook, type AvatarLook } from "@/lib/ava
 import { ClanChat } from "@/components/ClanChat";
 import type { LngLat } from "@/game/geo";
 import { MODES, canSprint, type Mode } from "@/game/movement";
-import { PICKUP_RADIUS_M, RELIC_ICON, RELICS, type Lead, type RelicId, type WorldItem } from "@/game/items";
+import { PICKUP_RADIUS_M, RELIC_ICON, RELICS, relicLife, type Lead, type RelicId, type WorldItem } from "@/game/items";
 import { ADDONS, ADDON_AT, CALL_OUT_PRICE, FLAT_FIX_PRICE, KEG_CAPACITY, KEG_PRICE, MEAL_ENERGY, MEAL_PRICE, NOT_PAPERS, SHOP, STRAND_FAR_M, VEHICLES, WHEEL_FIX_PRICE, WHEEL_FIX_SECONDS, type AddonId, type ShopKind, type VehicleKind } from "@/game/economy";
 import { cue, setSound, soundOn } from "@/game/sound";
 import { leaveFullscreen, playFullscreen, useCanFullscreen, useFullscreen } from "@/lib/fullscreen";
@@ -2587,7 +2587,7 @@ export function GameMap({
         } else if (result.kind === "relic") {
           const relic = RELICS[result.relic];
           setHud((h) => ({ ...h, relics: h.relics + 1 }));
-          say(`You found a ${relic.name}! ${relic.effect} It's in your bag for 7 days.`, true);
+          say(`You found a ${relic.name}! ${relic.effect} It's in your bag for ${relicLife(result.relic)}.`, true);
         } else if (result.kind === "intel" && result.lead) {
           const { lng, lat } = result.lead;
           addLead(`new:${id}`, lng, lat);
@@ -3662,7 +3662,7 @@ export function GameMap({
         if (r.relic === "tracker" && r.until) {
           trackerUntil = new Date(r.until).getTime();
           trackerAt = 0;
-          return "🎯 Tracker on for 10 minutes: the hunt's key holders, which way and how far (exactly, within 300 m). Get within 50 m of one and challenge them for a key. They'll know someone's tracking…";
+          return "🎯 Tracker on for 10 minutes: the hunt's key holders, which way and how far (exactly, within 300 m). Get within 50 m of one and challenge them for a key: the challenge spends it. They'll know someone's tracking…";
         }
         if (r.relic === "radar" && r.until) {
           radarUntil = new Date(r.until).getTime();
@@ -3829,6 +3829,10 @@ export function GameMap({
             sdShow();
             setChallengeable([]);
             targetsShown = false;
+            if (!atDrop) {
+              trackerUntil = 0; // the challenge spends the Tracker (owner, 22 Dec 2026)
+              setTracker(null);
+            }
             void coinsNow();
             cue("siren");
             return null;
@@ -3904,7 +3908,6 @@ export function GameMap({
         const effects = (data ?? []) as { id: string; kind: "rain"; endsAt: string; outcome: "slowed" | "shielded" | "limit" | "exempt"; mine: boolean; weather?: "rain" | "storm" | null }[];
         if (disposed) return;
         const rain = effects.filter((e) => e.kind === "rain");
-        if (rain.some((e) => e.outcome === "shielded" && !effectsSeen.has(e.id))) countRelics(); // a Shield was used up
         const slowed = rain.some((e) => e.outcome === "slowed");
         const storm = rain.some((e) => e.weather === "storm");
         // A real storm slows walkers and bikes by 30%; rain (real, or a Rain Charm's) by 20%
@@ -3920,7 +3923,7 @@ export function GameMap({
             // The real weather (MET Norway)
             const what = e.weather === "storm" ? "⛈️ A storm here" : "🌧️ It's raining here";
             if (e.outcome === "slowed") say(`${what}. Walkers and bikes are ${e.weather === "storm" ? 30 : 20}% slower in it: a car, bus or taxi isn't.`, true);
-            else if (e.outcome === "shielded") say(`${what}, but your Shield kept you at full speed (it's used up).`, true);
+            else if (e.outcome === "shielded") say(`${what}, but your Shield keeps you at full speed.`, true);
             else if (e.outcome === "limit") say(`${what}, but you've been slowed enough this hour: full speed for you.`);
             else say(`${what}, but effects don't apply near a hunt key: full speed.`);
             continue;
@@ -3929,7 +3932,7 @@ export function GameMap({
           const minutes = Math.max(1, Math.round((new Date(e.endsAt).getTime() - Date.now()) / 60000));
           const who = e.mine ? "Your Rain Charm" : "Someone's Rain Charm";
           if (e.outcome === "slowed") say(`${who}: rain here for ${minutes} more min. Walkers and bikes are 20% slower in it.`, true);
-          else if (e.outcome === "shielded") say(`${who}: rain here, but your Shield kept you at full speed (it's used up).`, true);
+          else if (e.outcome === "shielded") say(`${who}: rain here, but your Shield keeps you at full speed.`, true);
           else if (e.outcome === "limit") say("Rain here, but you've been slowed enough this hour: full speed for you.");
           else say("Rain here, but effects don't apply near a hunt key: full speed.");
         }
@@ -9935,7 +9938,7 @@ export function GameMap({
         }
         // Behind in a race
         if (hunt && (hunt.rank ?? 0) > 1 && has("tracker") && trackerUntil <= now)
-          return { relic: "tracker", title: "Someone's ahead of you", text: "Your Tracker shows where every key holder is for 10 minutes. Get close and challenge them for a key." };
+          return { relic: "tracker", title: "Someone's ahead of you", text: "Your Tracker shows where every key holder is for 10 minutes. Get close and challenge one for a key: that spends it." };
         // A long walk
         if (has("swift_sandals") && traveller.mode === "walk" && !sandalsOn && trip) {
           const end = trip.route.coords[trip.route.coords.length - 1];

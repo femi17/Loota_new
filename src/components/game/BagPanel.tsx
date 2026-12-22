@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { RELIC_ICON, RELICS, type RelicId } from "@/game/items";
+import { RELIC_ICON, RELICS, timeLeft, type RelicId } from "@/game/items";
 import { wonderOf } from "@/game/wonders";
 import { KEG_CAPACITY, VEHICLES, type AddonId, type ShopKind, type VehicleKind } from "@/game/economy";
 import { GearTiles, type AtShops, type OwnedVehicle } from "./VehiclePanel";
@@ -132,7 +132,6 @@ export function BagPanel({
     };
   }, [version]);
 
-  const daysLeft = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime() - now) / 86_400_000));
 
   async function addon(kind: VehicleKind, id: AddonId) {
     setBuying(true);
@@ -380,7 +379,7 @@ export function BagPanel({
                         </span>
                       </div>
                       <p className="flex-1 text-xs leading-snug text-muted">{info.effect}</p>
-                      <p className="text-[11px] text-muted">⏳ {daysLeft(r.expires_at) === 1 ? "1 day left" : `${daysLeft(r.expires_at)} days left`}</p>
+                      <p className="text-[11px] text-muted">⏳ {timeLeft(r.expires_at, now)} left</p>
                       {label ? (
                         <button
                           type="button"
@@ -401,7 +400,7 @@ export function BagPanel({
               </ul>
             ))}
           {tab === "relics" && (
-            <p className="mt-3 px-1 text-[11px] text-muted">Relics are found, never bought, and last 7 days. A Shield is used up by itself when it blocks rain or traffic.</p>
+            <p className="mt-3 px-1 text-[11px] text-muted">Relics are found, never bought, and don&apos;t keep: a Shield lasts an hour, a Radar or Swift Sandals 6 hours, the rest a day (one won from a supply drop, until that hunt ends). A Shield works by itself; a Tracker is spent on the challenge it leads to.</p>
           )}
 
           {tab === "wonders" &&
@@ -425,7 +424,7 @@ export function BagPanel({
                         </span>
                         <div className="min-w-0">
                           <p className="font-display text-lg font-extrabold leading-tight">{info.name.replace(/^the /, "The ")}</p>
-                          <p className="text-[11px] text-[#C3A6FF]">One in the world · fades in {daysLeft(w.expires_at)} days</p>
+                          <p className="text-[11px] text-[#C3A6FF]">One in the world · fades in {timeLeft(w.expires_at, now)}</p>
                         </div>
                       </div>
                       <p className="text-sm text-paper/85">{info.effect}</p>

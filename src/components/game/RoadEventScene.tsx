@@ -40,7 +40,7 @@ export type RoadEventResult = {
     | null;
 };
 
-const RELIC_GIFT: Record<string, string> = { jerry_can: "a Jerry Can relic: a full can of fuel, for when your tank runs dry", second_wind: "a Second Wind relic: 50 energy when you're tired", shield: "a Shield relic: it keeps the rain and traffic off you once" };
+const RELIC_GIFT: Record<string, string> = { jerry_can: "a Jerry Can relic: a full can of fuel, for when your tank runs dry", second_wind: "a Second Wind relic: 50 energy when you're tired", shield: "a Shield relic: for the next hour, rain and storms don't slow you" };
 
 export type RoadEventActions = {
   /**

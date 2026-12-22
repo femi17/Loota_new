@@ -51,12 +51,12 @@ const extras = [
   { icon: "🧑🏾‍🍳", title: "People on every corner", text: "The cook, the pump attendant, the mechanic, the ticket clerk: every stop is a little scene, with local names and talk." },
   { icon: "🚨", title: "Trouble on the road", text: "Checkpoints, police chases, flat tyres and an empty tank far from the pump. Bring your papers." },
   { icon: "🪔", title: "The Lamp", text: "Your guide in free roam. It glows when something's close (a detour, a relic, the Djinn) and points the way." },
-  { icon: "🧞", title: "The Djinn's Wager", text: "Once a week, without warning, the Djinn opens a wager. One winner takes a Wonder, a power nobody else has." },
+  { icon: "🧞", title: "The Djinn's Wager", text: "Once a week, without warning, the Djinn opens a wager. The winner takes a chest of coins and relics that help only them." },
   { icon: "📻", title: "Loota Radio", text: "Live stations from the country you're in while you travel, and Nigeria's from anywhere." },
 ];
 
 const promises = [
-  { title: "Every prize is paid for upfront", text: "You see the prize before you join." },
+  { title: "Every prize is shown before you join", text: "The hunt card shows the prize and how many winners there are." },
   { title: "Keys can't be bought", text: "Coins buy rides, fuel and food, never keys or answers." },
   { title: "Walking is always free", text: "No coins? You can still reach every key." },
   { title: "Hunts rest at night", text: "9 pm to 9 am Lagos time: nobody wins by skipping sleep." },

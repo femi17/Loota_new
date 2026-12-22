@@ -402,8 +402,9 @@ export function BagPanel({
               <div className="flex flex-col items-center gap-2 rounded-2xl bg-[#2A1747] p-5 text-center">
                 <span className="text-4xl" aria-hidden="true">🧞</span>
                 <p className="text-sm text-paper/80">
-                  No Wonders. Once a week the Djinn opens a Wager: win it and a one-of-a-kind Wonder is yours, held in secret.
+                  &ldquo;No Wonder in your bag yet, hunter. In a live hunt they fall from the sky in supply drops: reach the light first and a one-of-a-kind Wonder is yours, held in secret.&rdquo;
                 </p>
+                <p className="text-xs text-paper/60">The Djinn&apos;s Wager now holds a chest of coins and relics that help only you.</p>
               </div>
             ) : (
               <ul className="flex flex-col gap-2" aria-label="Your Wonders">

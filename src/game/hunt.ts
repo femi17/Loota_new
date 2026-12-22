@@ -149,7 +149,7 @@ export type AnswerResult =
   | { ok: true; result: "finished"; keysHeld: number; keys: number; place: number | null; winner: boolean; eligible?: boolean; bonuses?: Bonus[] }
   | { ok: false; reason: "no_trial" };
 
-/** A bonus for a key: first to it (+100), in golden minutes (+50), a showdown won (+50, against `rival`). */
+/** A bonus for a key: first to it (+100), in golden minutes (+50; switched off 22 Dec 2026, old medals still show), a showdown won (+50, against `rival`). */
 export type Bonus = { kind: "first" | "golden" | "showdown"; coins: number; rival?: string | null };
 
 /** The player's hunt in one card (hunt_recap). */
@@ -194,9 +194,6 @@ export type HuntFeed = {
   events: FeedEvent[];
   rivals: { name: string; lng: number; lat: number; metres: number }[];
   inMyArea: number;
-  /** Golden minutes: until when, if on; when the next begin. */
-  golden: string | null;
-  goldenNext: string | null;
   /** A tip for a hunter falling behind (once per key). */
   tip: { key: number; direction: string; band: string } | null;
 };

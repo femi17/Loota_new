@@ -20,14 +20,13 @@ const now = () => Math.floor(Date.now() / 1000);
 
 /**
  * The hunt's clock at the top of the map (owner, 25 Oct 2026: "in the center of the screen at the top, there are to be
- * a countdown for each hunt"): how long until it starts, how long it has left, or, in golden minutes, how long they last.
+ * a countdown for each hunt"): how long until it starts, or how long it has left.
  */
-export function HuntClock({ startsAt, endsAt, allDay = false, goldenUntil }: { startsAt: string; endsAt: string; allDay?: boolean; goldenUntil: number | null }) {
+export function HuntClock({ startsAt, endsAt, allDay = false }: { startsAt: string; endsAt: string; allDay?: boolean }) {
   const t = useSyncExternalStore(subscribe, now, () => null);
   if (t === null) return null;
   const start = Math.floor(Date.parse(startsAt) / 1000);
   const end = Math.floor(Date.parse(endsAt) / 1000);
-  const golden = goldenUntil !== null && goldenUntil / 1000 > t ? Math.floor(goldenUntil / 1000) : null;
   const [label, left, tone] =
     t < start
       ? ["Starts in", start - t, "text-paper"]
@@ -35,17 +34,15 @@ export function HuntClock({ startsAt, endsAt, allDay = false, goldenUntil }: { s
         ? ["Hunt over", 0, "text-muted"]
         : !allDay && huntResting(t * 1000)
           ? ["🌙 Back in", Math.floor(huntResumesAt(t * 1000) / 1000) - t, "text-[#C9D6FF]"]
-          : golden
-          ? ["✨ Golden", golden - t, "text-gold"]
           : end - t >= 86400
             ? [`${Math.floor((end - t) / 86400)} day${end - t >= 2 * 86400 ? "s" : ""} left`, end - t, "text-paper"]
             : ["Ends in", end - t, end - t < 3600 ? "text-danger-text" : "text-paper"];
   return (
     <div
-      className={`pointer-events-auto flex h-11 shrink-0 flex-col items-center justify-center rounded-xl px-2 leading-none ${golden ? "bg-[#3B2F0A] ring-1 ring-gold" : "bg-ink"}`}
+      className={`pointer-events-auto flex h-11 shrink-0 flex-col items-center justify-center rounded-xl bg-ink px-2 leading-none`}
       role="timer"
       aria-label={`${label} ${timeLeft(left)}`}
-      title={golden ? "Golden minutes: the detector reaches twice as far, and keys pay +50" : "The hunt's clock"}
+      title="The hunt's clock"
     >
       <span className="whitespace-nowrap text-[9px] font-extrabold uppercase tracking-wide text-muted">{label}</span>
       <span className={`mt-0.5 flex items-center gap-1 whitespace-nowrap font-display text-[15px] font-extrabold tabular-nums ${tone}`}>

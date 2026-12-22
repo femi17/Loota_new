@@ -1,6 +1,6 @@
-// The hunt, part 5 (phone), staged in a throwaway hunt that began 33 minutes ago (golden minutes on): a leader has
+// The hunt, part 5 (phone), staged in a throwaway hunt that began 33 minutes ago: a leader has
 // finished and the player has been stuck 20 minutes (a catch-up tip); a rival is already in the key's trial when the
-// player's begins (a showdown); answered right: first to the key, golden minutes and the showdown (+200), then the
+// player's begins (a showdown); answered right: first to the key and the showdown (+150; golden minutes are off since 22 Dec 2026), then the
 // recap card. The hunt and the test players are deleted.   SHOTS=<folder> node scripts/tests/hunt-drama-browser-test.mjs
 import { createRequire } from "node:module";
 import puppeteer from "puppeteer-core";
@@ -32,7 +32,7 @@ async function player(tag) {
   const email = `drama-${tag}-${Date.now()}@example.com`, password = `T3st-${Math.random().toString(36).slice(2)}!`;
   const { data } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   const id = data.user.id; ids.push(id);
-  await admin.from("profiles").update({ username: `${tag}_${Date.now() % 1000}`, home_lng: spot.lng, home_lat: spot.lat + 0.01, home_set_at: new Date().toISOString() }).eq("id", id);
+  await admin.from("profiles").update({ username: `${tag}_${Date.now() % 1000}`, home_lng: spot.lng, home_lat: spot.lat + 0.01, home_set_at: new Date().toISOString(), is_admin: true, prize_eligible: false }).eq("id", id); // test players: admins, never on a prize list
   await admin.from("player_positions").upsert({ user_id: id, lng: spot.lng, lat: spot.lat + 0.004, mode: "walk", energy: 90, updated_at: ago(20) });
   return { id, email, password };
 }
@@ -42,7 +42,7 @@ try {
   const rival = await player("Ada");
   const leader = await player("Tunde");
   const { data: hunt, error } = await admin.from("hunts")
-    .insert({ title: "Drama test (automated)", prize: "none", winners: 3, starts_at: ago(33 * 60), ends_at: soon(7200), published: true, all_day: true, questions_per_trial: 2, seconds_per_question: 15 })
+    .insert({ title: "Drama test (automated)", prize: "none", winners: 3, starts_at: ago(33 * 60), ends_at: soon(7200), published: true, test_only: true, all_day: true, questions_per_trial: 2, seconds_per_question: 15 })
     .select("id").single();
   if (error) throw error;
   huntId = hunt.id;
@@ -85,9 +85,9 @@ try {
 
   await page.goto(`http://localhost:3000/play?hunt=${huntId}`, { waitUntil: "domcontentloaded", timeout: 120000 });
   await wait(16000);
-  // Golden minutes show in the hunt's clock at the top (owner, 25 Oct 2026), not on the card.
-  const golden = await page.evaluate(() => document.querySelector('[role="timer"]')?.getAttribute("aria-label") ?? null);
-  check("golden minutes in the clock at the top", /^✨ Golden \d+:\d\d/.test(golden ?? ""), golden);
+  // Golden minutes are gone (owner, 22 Dec 2026): the clock at the top just counts down.
+  const clockLabel = await page.evaluate(() => document.querySelector('[role="timer"]')?.getAttribute("aria-label") ?? null);
+  check("no golden minutes in the clock at the top", !!clockLabel && !/Golden/.test(clockLabel), clockLabel);
   const tipLine = await text('[aria-label="A tip"]');
   check("a catch-up tip for the trailing hunter", /A tip: Key 1's area lies [a-z-]+ of where you were/.test(tipLine ?? ""), tipLine);
   check("…and its toast", (await page.evaluate(() => window.__toasts)).some((t) => /A tip for the chase/.test(t)));
@@ -106,15 +106,15 @@ try {
     await wait(2500);
   }
   const bonuses = await text('[aria-label="Bonuses"]');
-  check("finished: first to the key, golden minutes, the showdown", /First to this key: \+100/.test(bonuses ?? "") && /Golden minutes: \+50/.test(bonuses ?? "") && /Showdown won against Ada_\d+: \+50/.test(bonuses ?? ""), bonuses);
-  check("…+200 coins", (await coins()) === before + 200, String((await coins()) - before));
+  check("finished: first to the key, the showdown, no golden bonus", /First to this key: \+100/.test(bonuses ?? "") && !/Golden/.test(bonuses ?? "") && /Showdown won against Ada_\d+: \+50/.test(bonuses ?? ""), bonuses);
+  check("…+150 coins", (await coins()) === before + 150, String((await coins()) - before));
   await shot("3-bonuses");
 
   // ---- The recap
   await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Your hunt, in one card"))?.click());
   await wait(2500);
   const card = await text('[aria-label="Your hunt"]');
-  check("the recap: 2nd of 3, Key 1's time, medals, +200", /2nd/.test(card ?? "") && /of 3 hunters/.test(card ?? "") && /Key 1/.test(card ?? "") && /\+200 coins/.test(card ?? ""), card);
+  check("the recap: 2nd of 3, Key 1's time, medals, +150", /2nd/.test(card ?? "") && /of 3 hunters/.test(card ?? "") && /Key 1/.test(card ?? "") && /\+150 coins/.test(card ?? ""), card);
   await shot("4-recap");
   check("no page errors", problems.length === 0, problems.join(" / "));
 } catch (e) {

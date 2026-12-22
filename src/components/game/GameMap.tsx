@@ -150,6 +150,8 @@ type Hud = {
   actions: { id: LimitAction; icon: string; short: string; label: string }[];
   /** A warning that needs acting on (tired, fuel low, soft tyres, a worn engine), with the nearest place that helps. */
   advice: { key: string; title: string; text: string; where: string | null; place: { name: string; lng: number; lat: number } | null } | null;
+  /** A relic in the bag that would help right here (owner, 22 Dec 2026: "Some user collects relics and forget"), with one tap to use it. */
+  relicTip: { relic: RelicId; title: string; text: string } | null;
   /** Going nowhere (dead end after dead end, round in circles, shut in): the offer to be put on a road that leads out. */
   stuck: boolean;
   /** Being looked after: the ambulance, the hospital, a mechanic on the way. */
@@ -418,6 +420,10 @@ export function GameMap({
     eat: () => void;
     /** Use a relic from the bag; resolves to a message for the bag. */
     useRelic: (id: string) => Promise<string>;
+    /** The relic tip's button: use that relic now. */
+    takeRelicTip: () => void;
+    /** The relic tip's ✕: not now (it stays quiet for a while). */
+    skipRelicTip: () => void;
     /** Use a small item (the tyre kit). */
     useItem: (item: "tyre_kit") => Promise<string>;
     /** Use a Wonder from the bag (`to`: where the Carpet of Kings flies); resolves to a message. */
@@ -498,6 +504,7 @@ export function GameMap({
     ticketHere: null,
     actions: [],
     advice: null,
+    relicTip: null,
     stuck: false,
     care: null,
     keg: null,
@@ -612,13 +619,6 @@ export function GameMap({
    * 20 Oct 2026: "I clicked open chest nothings happens") it comes back first and searches once it's ready.
    */
   const chestAsked = useRef(false);
-  /** Golden minutes (when they end, this device's clock), as the hunt card hears of them. */
-  const [goldenUntil, setGoldenUntil] = useState<number | null>(null);
-  useEffect(() => {
-    const golden = (e: Event) => setGoldenUntil((e as CustomEvent<number | null>).detail);
-    window.addEventListener("loota:golden", golden);
-    return () => window.removeEventListener("loota:golden", golden);
-  }, []);
   /** The leaderboard lights up when another hunter takes a key (owner, 26 Oct 2026), until it's opened. */
   const [boardLit, setBoardLit] = useState(false);
   useEffect(() => {
@@ -636,6 +636,10 @@ export function GameMap({
     window.addEventListener("loota:hunt-hud", told);
     return () => window.removeEventListener("loota:hunt-hud", told);
   }, []);
+  const huntHudRef = useRef(huntHud); // for the relic tip, in the map's effect
+  useEffect(() => {
+    huntHudRef.current = huntHud;
+  }, [huntHud]);
   /** 🏆 on the right: the leaderboard, in the side drawer (owner, 21 Dec 2026: a left slide modal for every icon). */
   const [boardOpen, setBoardOpen] = useState(false);
   const openBoard = () => {
@@ -1795,11 +1799,15 @@ export function GameMap({
         applySpeed();
         if (!on) say("👟 Your Swift Sandals have worn off: back to your usual pace.");
       }
+      let sandsReady = false; // a Sands of Time readied for the next puzzle
+      let owlReady = false; // an Owl Feather readied
       /** The aids readied from the bag, and the Sandals' time (after a reload too). */
       async function refreshAids() {
         const { data } = await supabase.rpc("my_aids");
         const a = data as { now: string; sandalsUntil: string | null; sands: boolean; owl: boolean } | null;
         if (!a || disposed) return;
+        sandsReady = a.sands;
+        owlReady = a.owl;
         sandalsUntil = a.sandalsUntil ? Date.now() + (Date.parse(a.sandalsUntil) - Date.parse(a.now)) : 0;
         lastSandals = -Infinity;
       }
@@ -2507,6 +2515,7 @@ export function GameMap({
       let jerryRelicId: string | null = null;
       let fastPassRelicId: string | null = null; // one to use while waiting at a stop (the trip banner's button)
       let tyreKits = 0;
+      const relicHeld = new Map<RelicId, string>(); // relics in the bag: one of each kind (the soonest to expire), for the relic tip
       function countRelics() {
         void supabase
           .from("player_relics")
@@ -2516,6 +2525,10 @@ export function GameMap({
             if (disposed || !data) return;
             const now = Date.now();
             const live = data.filter((r) => new Date(r.expires_at).getTime() > now);
+            relicHeld.clear();
+            for (const r of [...live].sort((a, b) => Date.parse(a.expires_at) - Date.parse(b.expires_at))) {
+              if (!relicHeld.has(r.relic as RelicId)) relicHeld.set(r.relic as RelicId, r.id);
+            }
             jerryRelicId = live.find((r) => r.relic === "jerry_can")?.id ?? null;
             fastPassRelicId = live.find((r) => r.relic === "fast_pass")?.id ?? null;
             setHud((h) => ({ ...h, relics: live.length }));
@@ -2641,6 +2654,8 @@ export function GameMap({
           void act("eat");
         },
         useRelic: (id) => useRelic(id),
+        takeRelicTip: () => void takeRelicTip(),
+        skipRelicTip: () => skipRelicTip(),
         useItem: (item) => applyItem(item),
         useWonder: (id, to) => useWonder(id, to),
         attackDome: () => void attackDome(),
@@ -3487,7 +3502,7 @@ export function GameMap({
         if (!r.ok) {
           return (
             {
-              passive: "Shields work by themselves: the next rain or traffic effect that would slow you uses one up instead.",
+              passive: "Shields work by themselves: the next rain or storm that would slow you uses one up instead.",
               not_yet: "Use a Fast Pass while you're waiting for a bus, train, taxi or flight: book the ride (the bus button), then use it to skip the wait.",
               already: "This trip already has a Fast Pass on it.",
               no_vehicle: "Jerry Can fills your own motorbike or car. Get on it first (Vehicles), then use the can.",
@@ -3567,6 +3582,8 @@ export function GameMap({
           await refreshAids();
           return "👟 Swift Sandals on: you walk 50% faster for 10 minutes.";
         }
+        if (r.relic === "sands_of_time") sandsReady = true;
+        if (r.relic === "owl_feather") owlReady = true;
         if (r.relic === "sands_of_time") return "⏳ Sands of Time readied: your next puzzle (a key, a quarter, the Djinn or a supply drop; not a duel) gets 30 extra seconds.";
         if (r.relic === "owl_feather") return "🦉 Owl Feather readied: on your next grammar or Lost Vowels puzzle you get an extra heart; on flags, logos or acronyms, each answer's first letters show.";
         if (r.relic === "home_feather") {
@@ -9774,6 +9791,73 @@ export function GameMap({
         showHeat();
       }
 
+      // ---- Relic tips (owner, 22 Dec 2026: "Some user collects relics and forget. In a place where it is necessary or
+      // useful… drop like a thankful thought… with a one click tap to activate it"): when a relic in the bag would help
+      // right here, a card says so, with a button that uses it. Read from what the game already knows (no new requests).
+      // Not for the Shield (it works by itself), the Fast Pass (the trip card has its own button), the Rain Charm (it
+      // would rain on you too) or the Homeward Feather (home is the player's choice).
+      type RelicTip = { relic: RelicId; title: string; text: string };
+      let relicTip: RelicTip | null = null;
+      const relicQuiet = new Map<RelicId, number>(); // no tip for this relic before (Date.now())
+      let lastRelicTip = 0;
+      function relicTipNow(): RelicTip | null {
+        const now = Date.now();
+        const has = (r: RelicId) => relicHeld.has(r) && (relicQuiet.get(r) ?? 0) <= now;
+        const hunt = huntId ? huntHudRef.current : null;
+        const [held, total] = (hunt?.keys ?? "").split("/").map(Number);
+        const finalKey = !!total && held + 1 >= total;
+        const mine = ownInUse();
+        // Running low
+        if (has("second_wind") && traveller.energy < 30 && !restingNow())
+          return { relic: "second_wind", title: "Your Second Wind would help", text: `You're tired (${Math.round(traveller.energy)}% energy). Use it for +50 energy now.` };
+        if (has("jerry_can") && mine && mine.kind !== "bicycle" && mine.fuel < 12)
+          return { relic: "jerry_can", title: "Your Jerry Can would help", text: `Fuel almost gone (${Math.round(mine.fuel)}%). Pour it in: your tank goes to 65%.` };
+        // In a key's area
+        if (hunt && heat) {
+          if (has("lockdown_orb") && !finalKey)
+            return { relic: "lockdown_orb", title: "Use your Lockdown Orb here?", text: `You're in Key ${heat.key}'s area. Raise a dome over it: for 20 minutes other hunters can't get in.` };
+          if (has("radar") && !heat.exact && radarUntil <= now)
+            return { relic: "radar", title: "Your Radar would help", text: "Here it points straight at the key's chest for 5 minutes." };
+          if (has("sands_of_time") && !sandsReady)
+            return { relic: "sands_of_time", title: "A puzzle waits here", text: "Ready your Sands of Time: your next puzzle gets 30 extra seconds." };
+          if (has("owl_feather") && !owlReady)
+            return { relic: "owl_feather", title: "Puzzles ahead", text: "Ready your Owl Feather: an extra heart on grammar or Lost Vowels, first letters on flags, logos or acronyms." };
+        }
+        // Behind in a race
+        if (hunt && (hunt.rank ?? 0) > 1 && has("tracker") && trackerUntil <= now)
+          return { relic: "tracker", title: "Someone's ahead of you", text: "Your Tracker shows where every key holder is for 10 minutes. Get close and challenge them for a key." };
+        // A long walk
+        if (has("swift_sandals") && traveller.mode === "walk" && !sandalsOn && trip) {
+          const end = trip.route.coords[trip.route.coords.length - 1];
+          const away = geo.distanceM([traveller.pos.lng, traveller.pos.lat], end);
+          if (away > 1500) return { relic: "swift_sandals", title: "A long walk ahead", text: `${geo.formatDistance(away)} to go. Your Swift Sandals make you walk 50% faster for 10 minutes.` };
+        }
+        return null;
+      }
+      function showRelicTip(tip: RelicTip | null) {
+        if (tip?.relic === relicTip?.relic && tip?.text === relicTip?.text) return;
+        relicTip = tip;
+        setHud((h) => ({ ...h, relicTip: tip }));
+      }
+      /** Every second (not aboard, not inside a place): the tip for right here, if any. */
+      function relicTipTick(now: number) {
+        if (now - lastRelicTip < 2000) return;
+        lastRelicTip = now;
+        showRelicTip(visit || ride || arrestRide || !relicHeld.size ? null : relicTipNow());
+      }
+      async function takeRelicTip() {
+        const tip = relicTip;
+        if (!tip) return;
+        relicQuiet.set(tip.relic, Date.now() + 10 * 60_000); // not straight back (another of the same kind may be in the bag)
+        showRelicTip(null);
+        const id = relicHeld.get(tip.relic);
+        say(id ? await spendRelic(id) : "That relic isn't in your bag any more.", true);
+      }
+      function skipRelicTip() {
+        if (relicTip) relicQuiet.set(relicTip.relic, Date.now() + 30 * 60_000);
+        showRelicTip(null);
+      }
+
       /** Every frame: ask when it's time, raise and turn the chest, buzz with the heat. */
       function pulseTick(now: number, t: number) {
         if (!huntId) return;
@@ -10632,6 +10716,7 @@ export function GameMap({
           checkLimits();
           computeActions();
           detourTick();
+          relicTipTick(now);
         }
 
         announce(now, riding); // aboard: to the live show only (others just see the hunter leave and arrive)
@@ -10941,6 +11026,8 @@ export function GameMap({
       label: hud.pickup.title,
     });
   if (hud.advice && !inside && !hud.care) statusCards.push({ id: "advice", icon: "⚠", badge: null, tone: "bg-[#3B2F0A] ring-1 ring-gold text-gold", call: false, label: hud.advice.title });
+  if (hud.relicTip && !inside && !hud.care)
+    statusCards.push({ id: "relic-tip", icon: RELIC_ICON[hud.relicTip.relic], badge: "Use", tone: "bg-ink ring-1 ring-[#C3A6FF]", call: true, label: hud.relicTip.title });
   if (hud.stuck && !inside && !hud.ride) statusCards.push({ id: "stuck", icon: "🧭", badge: "Stuck?", tone: "bg-ink ring-1 ring-gold", call: false, label: "Going nowhere?" });
   if (hud.ride && !inside)
     statusCards.push({
@@ -11070,7 +11157,7 @@ export function GameMap({
                 </span>
               </div>
             )}
-            {huntClock && <HuntClock startsAt={huntClock.startsAt} endsAt={huntClock.endsAt} allDay={huntClock.allDay} goldenUntil={goldenUntil} />}
+            {huntClock && <HuntClock startsAt={huntClock.startsAt} endsAt={huntClock.endsAt} allDay={huntClock.allDay} />}
             {huntId && huntHud?.hunters != null && (
               <div className="pointer-events-auto hidden h-11 shrink-0 flex-col items-center justify-center rounded-xl bg-ink px-2 leading-none min-[560px]:flex" aria-label={`${huntHud.hunters} hunter${huntHud.hunters === 1 ? "" : "s"} in this hunt`} title="Hunters in this hunt" data-hud-hunters={huntHud.hunters}>
                 <span className="text-[9px] font-extrabold uppercase tracking-wide text-muted">Hunters</span>
@@ -11557,6 +11644,31 @@ export function GameMap({
                   </button>
                 )}
                 <button type="button" aria-label="Dismiss" onClick={() => actions.current?.dismissAdvice()} className="flex size-9 shrink-0 items-center justify-center rounded-lg text-paper/70">
+                  <CloseIcon />
+                </button>
+              </div>
+            )}
+
+            {/* A relic in the bag that would help right here: one tap uses it. */}
+            {hud.relicTip && !inside && !hud.care && cardShown("relic-tip") && (
+              <div className="pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-2xl bg-ink p-2.5 text-sm text-paper ring-1 ring-[#C3A6FF]" role="status" aria-label="Relic tip" data-relic-tip={hud.relicTip.relic}>
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl text-2xl" style={{ background: `${RELICS[hud.relicTip.relic].colour}33` }} aria-hidden="true">
+                  {RELIC_ICON[hud.relicTip.relic]}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="font-bold text-[#C3A6FF]">{hud.relicTip.title}</span>
+                  <span className="text-xs text-paper/85">{hud.relicTip.text}</span>
+                </span>
+                <button
+                  type="button"
+                  disabled={hud.busy}
+                  onClick={() => actions.current?.takeRelicTip()}
+                  aria-label={`Use your ${RELICS[hud.relicTip.relic].name}`}
+                  className="h-10 shrink-0 rounded-xl bg-gold px-3 text-sm font-bold text-ink disabled:opacity-50"
+                >
+                  Use
+                </button>
+                <button type="button" aria-label="Not now" onClick={() => actions.current?.skipRelicTip()} className="flex size-9 shrink-0 items-center justify-center rounded-lg text-paper/70">
                   <CloseIcon />
                 </button>
               </div>

@@ -17,7 +17,7 @@ export type RelicId =
   | "home_feather";
 
 export const RELICS: Record<RelicId, { name: string; colour: string; effect: string; rarity: "Common" | "Rare" | "Legendary" }> = {
-  shield: { name: "Shield", colour: "#3DD68C", effect: "Blocks one weather or traffic effect.", rarity: "Common" },
+  shield: { name: "Shield", colour: "#3DD68C", effect: "Blocks one rain or storm (someone's Rain Charm or real weather) that would slow you. Works by itself.", rarity: "Common" },
   second_wind: { name: "Second Wind", colour: "#FF8A3D", effect: "Restores 50 energy.", rarity: "Common" },
   jerry_can: { name: "Jerry Can", colour: "#E5484D", effect: "A full jerry can: a motorbike or car's tank to 65%, even one that ran dry at the roadside (stand beside it).", rarity: "Common" },
   // Rain Charm, Tracker and Lockdown Orb touch other players: since 20 Dec 2026 they only fall from supply drops in a hunt.

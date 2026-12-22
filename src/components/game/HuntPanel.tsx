@@ -173,7 +173,6 @@ export function HuntPanel({
   const [rival, setRival] = useState<string | null>(null); // a showdown: someone else in this key's trial
   const [recap, setRecap] = useState<HuntRecap | null>(null);
   const recentTrials = useRef<{ who: string; key: number; at: number }[]>([]);
-  const wasGolden = useRef(false);
   const skew = useRef(0); // the server's clock minus this device's
   // A story hunt (owner, 1 Nov 2026): the story is on the scroll, so no Masquerade, no sealed first riddle, no clock.
   const storyRef = useRef(storyHunt);
@@ -337,9 +336,6 @@ export function HuntPanel({
           window.dispatchEvent(new Event("loota:key-news")); // the 🏆 on the map lights up
         }
       }
-      window.dispatchEvent(new CustomEvent("loota:golden", { detail: f.golden ? Date.parse(f.golden) - skew.current : null }));
-      if (f.golden && !wasGolden.current && !first) toast("✨ Golden minutes! For 10 minutes the detector reaches twice as far, and every key pays +50.");
-      wasGolden.current = !!f.golden;
       if (f.tip) {
         setTip(f.tip);
         toast(`🧭 A tip for the chase: Key ${f.tip.key}'s area lies ${f.tip.direction} of you, ${f.tip.band}.`);

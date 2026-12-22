@@ -31,10 +31,15 @@ export const REPAIR: Record<VehicleKind, { price: number; waitS: number }> = {
 };
 
 /**
- * A vehicle's gear and papers (owner, 19 Oct 2026). Bought once: the light, helmet, registration and insurance with
- * the vehicle, the licences with the player. Must match addon_price() in the database. Police checkpoints fine
+ * A vehicle's gear and papers (owner, 19 Oct 2026). Bought once: the light, helmet, registration and insurance for
+ * the vehicle, the licences for the player. Must match addon_price() in the database. Police checkpoints fine
  * whatever papers are missing (20 coins each; not the jack); a bicycle without a light crawls after dark. Rentals and
  * taxis have their own.
+ *
+ * Never with the vehicle (owner, 22 Dec 2026: "We sell the vehicle alone… then need to get to a location on the map, to
+ * get it. Like go to the license office to register their car, and get driver's license, go to store to buy helmet or
+ * flashlight… Getting these should not be automatic"): each is got in person, where ADDON_AT says. Must match
+ * addon_place() in the database.
  */
 export type AddonId = "light" | "helmet" | "rider_licence" | "driver_licence" | "registration" | "insurance" | "jack";
 /** Gear the police don't ask for: the jack (owner, 22 Oct 2026: a flat changed by the roadside). */
@@ -54,6 +59,23 @@ export const ADDONS: Record<VehicleKind, { id: AddonId; name: string; price: num
     { id: "jack", name: "Jack & spare tyre", price: 120, why: "Change a flat yourself by the roadside, free (otherwise a vulcanizer has to be found)." },
   ],
 };
+/** Where each is got: a licensing office (papers) or a shop (gear; a mechanic sells the jack too). */
+export type ShopKind = "office" | "store";
+export const ADDON_AT: Record<AddonId, ShopKind> = {
+  light: "store",
+  helmet: "store",
+  jack: "store",
+  rider_licence: "office",
+  driver_licence: "office",
+  registration: "office",
+  insurance: "office",
+};
+export const SHOP: Record<ShopKind, { name: string; short: string; icon: string; sells: string }> = {
+  office: { name: "licensing office", short: "Office", icon: "🏛", sells: "licences, registration and insurance" },
+  store: { name: "shop", short: "Shop", icon: "🏪", sells: "helmets, bicycle lights, jacks and spare tyres" },
+};
+/** Within this of one (by its own place, as the server checks: 80 m), its counter opens. */
+export const SHOP_HERE_M = 70;
 /** Each piece of gear and papers' picture (the inventory). */
 export const PAPER_ICON: Record<AddonId, string> = {
   light: "🔦",

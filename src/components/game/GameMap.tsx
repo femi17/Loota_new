@@ -11,7 +11,7 @@ import { ClanChat } from "@/components/ClanChat";
 import type { LngLat } from "@/game/geo";
 import { MODES, canSprint, type Mode } from "@/game/movement";
 import { PICKUP_RADIUS_M, RELIC_ICON, RELICS, type Lead, type RelicId, type WorldItem } from "@/game/items";
-import { ADDONS, CALL_OUT_PRICE, FLAT_FIX_PRICE, KEG_CAPACITY, KEG_PRICE, MEAL_ENERGY, MEAL_PRICE, NOT_PAPERS, STRAND_FAR_M, VEHICLES, WHEEL_FIX_PRICE, WHEEL_FIX_SECONDS, type AddonId, type VehicleKind } from "@/game/economy";
+import { ADDONS, ADDON_AT, CALL_OUT_PRICE, FLAT_FIX_PRICE, KEG_CAPACITY, KEG_PRICE, MEAL_ENERGY, MEAL_PRICE, NOT_PAPERS, SHOP, STRAND_FAR_M, VEHICLES, WHEEL_FIX_PRICE, WHEEL_FIX_SECONDS, type AddonId, type ShopKind, type VehicleKind } from "@/game/economy";
 import { cue, setSound, soundOn } from "@/game/sound";
 import { leaveFullscreen, playFullscreen, useCanFullscreen, useFullscreen } from "@/lib/fullscreen";
 import { SideDrawer } from "./SideDrawer";
@@ -148,6 +148,8 @@ type Hud = {
   ticketHere: { kind: "train" | "plane" | "bus"; name: string; away: number } | null;
   /** What can be done where the player stands: eat, rest, refuel, kegs, tyres, repairs. */
   actions: { id: LimitAction; icon: string; short: string; label: string }[];
+  /** The licensing office and shop the player stands at (by name), and whether at a mechanic (who sells jacks too). */
+  atShops: { office: string | null; store: string | null; mechanic: boolean };
   /** A warning that needs acting on (tired, fuel low, soft tyres, a worn engine), with the nearest place that helps. */
   advice: { key: string; title: string; text: string; where: string | null; place: { name: string; lng: number; lat: number } | null } | null;
   /** A relic in the bag that would help right here (owner, 22 Dec 2026: "Some user collects relics and forget"), with one tap to use it. */
@@ -230,7 +232,7 @@ type Hud = {
 };
 
 /** Things a player can do at a place or by their vehicle (see computeActions in GameMap). */
-type LimitAction = "get_back_on" | "eat" | "rest" | "rest_here" | "refuel" | "buy_keg" | "fill_keg" | "pour_keg" | "pump" | "service" | "mechanic" | "jerry_relic" | "tyre_kit" | "flat" | "wheel_off" | "fix_wheel" | "wheel_on" | "bring_vulcanizer";
+type LimitAction = "counter" | "get_back_on" | "eat" | "rest" | "rest_here" | "refuel" | "buy_keg" | "fill_keg" | "pour_keg" | "pump" | "service" | "mechanic" | "jerry_relic" | "tyre_kit" | "flat" | "wheel_off" | "fix_wheel" | "wheel_on" | "bring_vulcanizer";
 
 /** A direction and rough distance (bearing: compass degrees). */
 type Pointer = { bearing: number; metres: number };
@@ -389,9 +391,11 @@ export function GameMap({
   }, []);
   const actions = useRef<{
     vehicles: () => OwnedVehicle[];
-    ride: (kind: VehicleKind, how: "own" | "rent" | "buy", addons?: AddonId[]) => void;
-    /** Buy a vehicle's gear or a licence; resolves when done (the vehicles list is fresh). */
+    ride: (kind: VehicleKind, how: "own" | "rent" | "buy") => void;
+    /** Buy a vehicle's gear or a licence, at a licensing office or a shop; resolves when done (the vehicles list is fresh). */
     buyAddon: (kind: VehicleKind, id: AddonId) => Promise<void>;
+    /** The way to the nearest licensing office or shop. */
+    findShop: (where: ShopKind) => void;
     /** The repair shop for a broken-down vehicle: found (or recalled), with the way there. */
     findRepairShop: (kind: VehicleKind) => void;
     /** The way by road to a vehicle parked at the roadside (out of fuel). */
@@ -490,6 +494,7 @@ export function GameMap({
     turn: 0,
     vehicle: null,
     services: { fuel: null, food: null },
+    atShops: { office: null, store: null, mechanic: false },
     street: null,
     busy: false,
     guide: null,
@@ -2125,23 +2130,105 @@ export function GameMap({
         return id === "light" ? v.light : id === "helmet" ? v.helmet : id === "registration" ? v.registered : id === "jack" ? v.jack : v.insured;
       }
 
-      /** Buy a vehicle's gear or a licence (buy_addon). */
-      async function buyAddon(kind: VehicleKind, id: AddonId, quiet = false) {
+      /**
+       * Buy a vehicle's gear or a licence (buy_addon): in person, at a licensing office or a shop (owner, 22 Dec 2026:
+       * "Getting these should not be automatic"; the server checks the player is there).
+       */
+      async function buyAddon(kind: VehicleKind, id: AddonId) {
+        await savePosition(); // the server checks where the player is
         const { data } = await supabase.rpc("buy_addon", { p_addon: id, p_kind: kind });
-        const r = data as { ok: boolean; reason?: string; price?: number; balance?: number } | null;
+        const r = data as { ok: boolean; reason?: string; price?: number; balance?: number; place?: string } | null;
         const name = ADDONS[kind].find((a) => a.id === id)?.name ?? id;
+        const papers = ADDON_AT[id] === "office";
         if (r?.ok) {
           const balance = r.balance;
           if (balance != null) setHud((h) => ({ ...h, coins: balance }));
-          if (!quiet) say(`${name} bought for your ${vehicleName(kind)}.`);
-        } else if (!quiet || r?.reason === "coins") {
-          say(r?.reason === "coins" ? `Not enough coins for the ${name.toLowerCase()} (${r.price} coins).` : `Couldn't buy the ${name.toLowerCase()} just now.`, true);
+          say(
+            id === "rider_licence" || id === "driver_licence"
+              ? `🪪 Your ${name.toLowerCase()}, issued at ${r.place ?? "the licensing office"}: yours for any ${id === "rider_licence" ? "motorbike" : "car"}.`
+              : `${papers ? "📄" : "🛍"} ${name} ${papers ? "done" : "bought"} for your ${vehicleName(kind)}${r.place ? ` at ${r.place}` : ""}.`,
+          );
+        } else if (r?.reason === "not_here") {
+          const where = SHOP[ADDON_AT[id]];
+          say(`The ${name.toLowerCase()} is got in person, at a ${where.name} ${where.icon}. Tap it in your bag for the way.`, true);
+        } else {
+          say(r?.reason === "coins" ? `Not enough coins for the ${name.toLowerCase()} (${r.price} coins).` : `Couldn't get the ${name.toLowerCase()} just now.`, true);
         }
         await refreshVehicles();
         lastDark = -Infinity; // a light changes riding after dark
       }
 
-      async function chooseVehicle(kind: VehicleKind, how: "own" | "rent" | "buy", addons: AddonId[] = []): Promise<string> {
+      /** What the player's own vehicles still need (licences counted once), by where it's got. */
+      function stillNeeded(only?: VehicleKind) {
+        const need: { kind: VehicleKind; id: AddonId; name: string; price: number; at: ShopKind }[] = [];
+        for (const v of owned) {
+          if (only && v.kind !== only) continue;
+          for (const a of ADDONS[v.kind]) if (!hasPaper(v, a.id)) need.push({ kind: v.kind, id: a.id, name: a.name, price: a.price, at: ADDON_AT[a.id] });
+        }
+        return need;
+      }
+
+      /**
+       * The licensing offices and shops around the hunter, brought in from the map the first time (once a square of
+       * ~11 km a session, one at a time; only while something is still needed): then the counter opens on arrival.
+       */
+      const shopSquares = new Set<string>();
+      let shopsAsking = false;
+      async function shopsAround(force = false): Promise<void> {
+        if (shopsAsking || (!force && !stillNeeded().length)) return;
+        const at = { ...traveller.pos };
+        const cell = `${Math.floor(at.lng / 0.1)}_${Math.floor(at.lat / 0.1)}`;
+        if (shopSquares.has(cell)) return;
+        shopsAsking = true;
+        try {
+          const res = await fetch(`/api/world/shops?kind=office&lng=${at.lng}&lat=${at.lat}`);
+          if (res.ok) shopSquares.add(cell);
+        } catch {
+          // (asked again later)
+        } finally {
+          shopsAsking = false;
+        }
+        if (!disposed) void refreshSpots();
+      }
+
+      /** The way to the nearest licensing office or shop (brought in from the map if none is known here yet). */
+      async function findShop(where: ShopKind) {
+        const at = { ...traveller.pos };
+        const shop = SHOP[where];
+        say(`Looking for the nearest ${shop.name}…`);
+        type Found = { name: string; lng: number; lat: number; metres: number };
+        let place: Found | null = null;
+        try {
+          const res = await fetch(`/api/world/shops?kind=${where}&lng=${at.lng}&lat=${at.lat}`);
+          if (res.ok) place = ((await res.json()) as { place: Found | null }).place;
+          if (res.ok) shopSquares.add(`${Math.floor(at.lng / 0.1)}_${Math.floor(at.lat / 0.1)}`);
+        } catch {
+          // (none found this time)
+        }
+        if (disposed) return;
+        void refreshSpots();
+        const need = stillNeeded().filter((n) => n.at === where || (where === "store" && n.id === "jack"));
+        const list = need.length ? ` for your ${[...new Set(need.map((n) => n.name.toLowerCase()))].join(", ")}` : "";
+        if (!place) {
+          say(`No ${shop.name} found near here. Try in a town: ${shop.sells} are got there.`, true);
+          return;
+        }
+        adviceKey = "shop";
+        advicePlace = { name: place.name, lng: place.lng, lat: place.lat };
+        setHud((h) => ({
+          ...h,
+          advice: {
+            key: "shop",
+            title: `${shop.icon} To the ${shop.name}`,
+            where: `${place.name} · ${geo.formatDistance(place.metres)}`,
+            text: `${place.name} (${shop.sells})${list}: ${geo.formatDistance(place.metres)} away. Follow the blue line; at the door, the counter opens.`,
+            place: advicePlace,
+          },
+        }));
+        void planDirections({ lng: place.lng, lat: place.lat }, place.name, true, false);
+      }
+
+      async function chooseVehicle(kind: VehicleKind, how: "own" | "rent" | "buy"): Promise<string> {
         if (busy || traveller.phase !== "idle") return "busy";
         if (how === "rent") {
           if (kind === "car") {
@@ -2177,10 +2264,13 @@ export function GameMap({
             const balance = bought.balance;
             if (balance != null) setHud((h) => ({ ...h, coins: balance }));
             await refreshVehicles();
-            // Its gear and papers, ticked with it.
-            for (const id of addons) await buyAddon(kind, id, true);
-            const missing = ADDONS[kind].filter((a) => !addons.includes(a.id) && !NOT_PAPERS.includes(a.id)).map((a) => a.name.toLowerCase());
-            if (missing.length) say(`No ${missing.join(" or ")} yet: police checkpoints fine what's missing. Get them in the vehicle panel.`, true);
+            // Sold alone (owner, 22 Dec 2026): its papers at a licensing office, its gear at a shop, in person.
+            const need = stillNeeded(kind).filter((n) => !NOT_PAPERS.includes(n.id));
+            const papers = need.filter((n) => n.at === "office").map((n) => n.name.toLowerCase());
+            const gear = need.filter((n) => n.at === "store").map((n) => n.name.toLowerCase());
+            const parts = [papers.length ? `your ${papers.join(", ")} at a licensing office 🏛` : "", gear.length ? `a ${gear.join(", ")} at a shop 🏪` : ""].filter(Boolean);
+            if (parts.length) say(`Your ${vehicleName(kind)} is yours, on its own. Get ${parts.join(", and ")}: the police fine what's missing at checkpoints${kind === "bicycle" ? " after dark" : ""}. Your bag 🎒 shows the way.`, true);
+            void shopsAround(true);
           }
 
           const wasLeft = how === "own" && owned.some((v) => v.kind === kind && isLeft(v)); // parked at the roadside, here
@@ -2588,8 +2678,9 @@ export function GameMap({
             readyAt: v.recovery_ready_at,
             papers: ADDONS[v.kind].map((a) => ({ ...a, have: hasPaper(v, a.id) })),
           })),
-        ride: (kind, how, addons) => void chooseVehicle(kind, how, addons),
+        ride: (kind, how) => void chooseVehicle(kind, how),
         buyAddon: (kind, id) => buyAddon(kind, id),
+        findShop: (where) => void findShop(where),
         findRepairShop: (kind) => void findRepairShop(kind, true),
         recover: async (kind) => {
           if (busy) return;
@@ -5484,7 +5575,7 @@ export function GameMap({
       // The server keeps the truth (save_position counts energy and wear; see the
       // travel_restraints migration). The game warns early, points to the nearest
       // place that helps, and offers what can be done where the player stands.
-      type Spot = { id: number; kind: "fuel" | "hospital" | "eat" | "rest" | "tyres" | "mechanic"; name: string; lng: number; lat: number; metres: number };
+      type Spot = { id: number; kind: "fuel" | "hospital" | "eat" | "rest" | "tyres" | "mechanic" | "office" | "store"; name: string; lng: number; lat: number; metres: number };
       const SPOT_HERE_M = 60; // the server allows 80
       let spots: Spot[] = [];
       let spotsAt = -Infinity;
@@ -5506,7 +5597,7 @@ export function GameMap({
         spotsAt = performance.now();
         spotsFrom = from;
         const { data } = await supabase.rpc("places_near", {
-          p_kinds: ["fuel", "eat", "rest", "tyres", "mechanic", "hospital"],
+          p_kinds: ["fuel", "eat", "rest", "tyres", "mechanic", "hospital", "office", "store"],
           p_lng: from.lng,
           p_lat: from.lat,
           p_limit: 20,
@@ -5516,6 +5607,7 @@ export function GameMap({
         spots = data as Spot[];
         spotsReachM = spots.length >= 20 ? Math.max(...spots.map((sp) => sp.metres)) : 30_000;
         computeActions();
+        void shopsAround(); // (something still needed: this square's licensing offices and shops, once)
       }
       function spotsTick(now: number) {
         if (ride || visit || now - spotsAt < 3000) return;
@@ -5855,6 +5947,17 @@ export function GameMap({
               list.push({ id: "bring_vulcanizer", icon: "🧰", short: `Vulcanizer · ${FLAT_FIX_PRICE}`, label: `Bring the vulcanizer back to your ${name}: ${FLAT_FIX_PRICE} coins when it's done` });
             }
           }
+          // At a licensing office or a shop with something still needed: its counter (owner, 22 Dec 2026)
+          const office = spotHere(["office"]);
+          const store = spotHere(["store"]);
+          const mechanic = !!spotHere(["mechanic"]);
+          const atShops = { office: office?.name ?? null, store: store?.name ?? null, mechanic };
+          setHud((h) => (h.atShops.office === atShops.office && h.atShops.store === atShops.store && h.atShops.mechanic === mechanic ? h : { ...h, atShops }));
+          const need = stillNeeded();
+          if (office && need.some((n) => n.at === "office")) list.push({ id: "counter", icon: "🏛", short: "Papers", label: `Get your papers at ${office.name}` });
+          else if ((store && need.some((n) => n.at === "store")) || (mechanic && need.some((n) => n.id === "jack"))) {
+            list.push({ id: "counter", icon: "🏪", short: "Shop", label: `Buy your gear at ${store?.name ?? "the mechanic"}` });
+          }
           const eatSpot = spotHere(["eat"]);
           if (eatSpot && traveller.energy < 95) list.push({ id: "eat", icon: "🍲", short: `Eat · ${MEAL_PRICE}`, label: `Eat at ${eatSpot.name} · ${MEAL_PRICE} coins` });
           const chill = spotHere(["rest", "eat"]);
@@ -6043,6 +6146,13 @@ export function GameMap({
       let lastPour: { tank: number; can: number; usesLeft: number; spoilt: boolean } | null = null;
       async function act(id: LimitAction, direct = false): Promise<boolean> {
         if (busy) return false;
+        if (id === "counter") {
+          // The counter: the bag's gear and papers, with "+ Buy here" on what this place sells
+          setBagOwned(actions.current?.vehicles() ?? []);
+          setBagOpen(true);
+          clearAdvice("shop");
+          return true;
+        }
         if (id === "get_back_on") {
           const v = underArrest ? null : leftVehicle();
           if (v) await chooseVehicle(v.kind, "own");
@@ -6164,7 +6274,7 @@ export function GameMap({
         setBusy(true);
         try {
           await savePosition(); // the server checks where the player is
-          const rpc: Record<Exclude<LimitAction, "get_back_on" | "eat" | "refuel" | "jerry_relic" | "tyre_kit" | "flat" | "wheel_off" | "fix_wheel" | "wheel_on" | "bring_vulcanizer">, string> = {
+          const rpc: Record<Exclude<LimitAction, "counter" | "get_back_on" | "eat" | "refuel" | "jerry_relic" | "tyre_kit" | "flat" | "wheel_off" | "fix_wheel" | "wheel_on" | "bring_vulcanizer">, string> = {
             rest: "start_rest",
             rest_here: "rest_here",
             buy_keg: "buy_keg",
@@ -12260,6 +12370,11 @@ export function GameMap({
             await actions.current?.buyAddon(kind, id);
             setBagOwned(actions.current?.vehicles() ?? []);
           }}
+          at={hud.atShops}
+          onFind={(where) => {
+            actions.current?.findShop(where);
+            setBagOpen(false);
+          }}
           onUse={(id) => actions.current?.useRelic(id) ?? Promise.resolve("The map isn't ready yet.")}
           onWonder={async (id, wonder) => {
             if (wonder === "carpet_of_kings") {
@@ -12278,12 +12393,17 @@ export function GameMap({
           riding={hud.vehicle ? { kind: hud.vehicle.kind, source: hud.vehicle.source } : null}
           coins={hud.coins}
           busy={hud.busy}
-          onRide={(kind, how, addons) => {
-            actions.current?.ride(kind, how, addons);
+          onRide={(kind, how) => {
+            actions.current?.ride(kind, how);
             setGarage(null);
           }}
           onAddon={(kind, id) => {
             void actions.current?.buyAddon(kind, id).then(() => setGarage(actions.current?.vehicles() ?? []));
+          }}
+          at={hud.atShops}
+          onFind={(where) => {
+            actions.current?.findShop(where);
+            setGarage(null);
           }}
           onGetOff={() => {
             actions.current?.getOff();

@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import { SideDrawer } from "./SideDrawer";
-import { ADDONS, CALL_OUT_PRICE, FLAT_FIX_PRICE, KEG_CAPACITY, PAPER_ICON, RECOVERY_MIN_M, REPAIR, STRAND_FAR_M, VEHICLE_KINDS, VEHICLES, WHEEL_FIX_PRICE, recoveryQuote, type AddonId, type VehicleKind } from "@/game/economy";
+import { ADDONS, ADDON_AT, SHOP, CALL_OUT_PRICE, FLAT_FIX_PRICE, KEG_CAPACITY, PAPER_ICON, RECOVERY_MIN_M, REPAIR, STRAND_FAR_M, VEHICLE_KINDS, VEHICLES, WHEEL_FIX_PRICE, recoveryQuote, type AddonId, type ShopKind, type VehicleKind } from "@/game/economy";
 import { formatDistance } from "@/game/geo";
 import { CloseIcon, VehicleIcon } from "./HudIcons";
 
@@ -27,19 +26,34 @@ export type OwnedVehicle = {
 };
 export type Riding = { kind: VehicleKind; source: "owned" | "rented" } | null;
 
-/** A vehicle's gear and papers as tiles: ✓ Got it, or "+ Buy · price" (police checkpoints fine what's missing). */
+/** The licensing office and the shop the player stands at, by name (null: not at one). */
+export type AtShops = Record<ShopKind, string | null>;
+
+/** Whether this piece can be bought where the player stands (a mechanic sells the jack too). */
+export const buyableAt = (id: AddonId, at: AtShops, atMechanic = false) => !!at[ADDON_AT[id]] || (id === "jack" && atMechanic);
+
+/**
+ * A vehicle's gear and papers as tiles: ✓ Got it; missing, got in person (owner, 22 Dec 2026): where it's sold,
+ * "+ Buy here · price"; anywhere else, the way to the nearest licensing office or shop (police checkpoints fine
+ * what's missing).
+ */
 export function GearTiles({
   kind,
   papers,
   coins,
   busy,
+  at,
   onAddon,
+  onFind,
 }: {
   kind: VehicleKind;
   papers: OwnedVehicle["papers"];
   coins: number;
   busy: boolean;
+  at: AtShops & { mechanic?: boolean };
   onAddon: (kind: VehicleKind, id: AddonId) => void;
+  /** The way to the nearest licensing office or shop. */
+  onFind: (where: ShopKind) => void;
 }) {
   return (
     <div className="grid grid-cols-2 gap-1.5" aria-label={`${VEHICLES[kind].name}: gear and papers`}>
@@ -52,18 +66,37 @@ export function GearTiles({
               <span className="text-[10px] font-semibold">✓ Got it</span>
             </span>
           </span>
-        ) : (
+        ) : buyableAt(p.id, at, at.mechanic) ? (
           <button
             key={p.id}
             type="button"
             disabled={busy || coins < p.price}
             onClick={() => onAddon(kind, p.id)}
+            data-addon={p.id}
+            className="flex h-12 items-center gap-2 rounded-xl bg-gold/15 px-2.5 text-left text-paper ring-[1.5px] ring-gold disabled:opacity-40"
+          >
+            <span className="text-lg" aria-hidden="true">{PAPER_ICON[p.id]}</span>
+            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+              <span className="truncate text-xs font-bold">{p.name}</span>
+              <span className="text-[10px] font-bold text-gold">+ Buy here · {p.price} coins</span>
+            </span>
+          </button>
+        ) : (
+          <button
+            key={p.id}
+            type="button"
+            disabled={busy}
+            onClick={() => onFind(ADDON_AT[p.id])}
+            data-find={ADDON_AT[p.id]}
+            aria-label={`${p.name}: get it at a ${SHOP[ADDON_AT[p.id]].name} (${p.price} coins). Show the way`}
             className="flex h-12 items-center gap-2 rounded-xl border-[1.5px] border-dashed border-gold/70 px-2.5 text-left text-paper disabled:opacity-40"
           >
             <span className="text-lg grayscale" aria-hidden="true">{PAPER_ICON[p.id]}</span>
             <span className="flex min-w-0 flex-1 flex-col leading-tight">
               <span className="truncate text-xs font-bold">{p.name}</span>
-              <span className="text-[10px] font-bold text-gold">+ Buy · {p.price} coins</span>
+              <span className="truncate text-[10px] font-bold text-gold">
+                {SHOP[ADDON_AT[p.id]].icon} {SHOP[ADDON_AT[p.id]].short} · {p.price}
+              </span>
             </span>
           </button>
         ),
@@ -117,6 +150,8 @@ export function VehiclePanel({
   busy,
   onRide,
   onAddon,
+  onFind,
+  at,
   onGetOff,
   onMechanic,
   onRepairShop,
@@ -129,10 +164,12 @@ export function VehiclePanel({
   riding: Riding;
   coins: number;
   busy: boolean;
-  /** `addons`: with a new vehicle, its gear and papers to buy too. */
-  onRide: (kind: VehicleKind, how: "own" | "rent" | "buy", addons?: AddonId[]) => void;
-  /** Buy a missing piece of gear or a licence for a vehicle you own. */
+  onRide: (kind: VehicleKind, how: "own" | "rent" | "buy") => void;
+  /** Buy a missing piece of gear or a licence for a vehicle you own (at a licensing office or a shop). */
   onAddon: (kind: VehicleKind, id: AddonId) => void;
+  /** The way to the nearest licensing office or shop. */
+  onFind: (where: ShopKind) => void;
+  at: AtShops & { mechanic?: boolean };
   onGetOff: () => void;
   /** Call out a mechanic to a broken-down vehicle: they come to the player, wherever they are. */
   onMechanic: () => void;
@@ -148,9 +185,6 @@ export function VehiclePanel({
 }) {
   const primary = "h-11 flex-1 whitespace-nowrap rounded-xl bg-gold px-2 text-sm font-bold text-ink disabled:cursor-not-allowed disabled:opacity-40";
   const secondary = "h-11 flex-1 whitespace-nowrap rounded-xl border-[1.5px] border-line px-2 text-sm font-bold text-paper disabled:cursor-not-allowed disabled:opacity-40";
-  // With a new vehicle: its gear and papers, ticked to buy along with it.
-  const [extras, setExtras] = useState<Record<string, boolean>>({});
-  const ticked = (kind: VehicleKind, id: AddonId) => extras[`${kind}:${id}`] ?? true;
   const parked = owned.find((v) => v.state === "stranded" || v.state === "flat" || v.state === "parked") ?? null;
 
   return (
@@ -237,7 +271,6 @@ export function VehiclePanel({
               const info = VEHICLES[kind];
               const mine = owned.find((v) => v.kind === kind);
               const onIt = riding?.kind === kind;
-              const extrasTotal = ADDONS[kind].filter((a) => ticked(kind, a.id)).reduce((s, a) => s + a.price, 0);
               const chip = onIt
                 ? { text: "Riding", style: "bg-[#1E9E62]/25 text-[#3DD68C]" }
                 : !mine
@@ -281,33 +314,21 @@ export function VehiclePanel({
                   </div>
 
                   {mine ? (
-                    <GearTiles kind={kind} papers={mine.papers} coins={coins} busy={busy} onAddon={onAddon} />
+                    <GearTiles kind={kind} papers={mine.papers} coins={coins} busy={busy} at={at} onAddon={onAddon} onFind={onFind} />
                   ) : (
-                    // To buy with it: tap a tile to leave it out.
-                    <div className="grid grid-cols-2 gap-1.5" aria-label={`${info.name}: gear and papers to buy with it`}>
-                      {ADDONS[kind].map((a) => {
-                        const on = ticked(kind, a.id);
-                        return (
-                          <button
-                            key={a.id}
-                            type="button"
-                            role="checkbox"
-                            aria-checked={on}
-                            title={a.why}
-                            onClick={() => setExtras((x) => ({ ...x, [`${kind}:${a.id}`]: !on }))}
-                            className={`flex h-12 items-center gap-2 rounded-xl px-2.5 text-left ${on ? "bg-gold/15 ring-[1.5px] ring-gold" : "bg-ink ring-1 ring-line"}`}
-                          >
-                            <span className={`text-lg ${on ? "" : "grayscale"}`} aria-hidden="true">{PAPER_ICON[a.id]}</span>
-                            <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                              <span className="truncate text-xs font-bold">{a.name}</span>
-                              <span className={`text-[10px] font-bold ${on ? "text-gold" : "text-muted"}`}>
-                                {on ? "✓ " : ""}
-                                {a.price} coins
-                              </span>
-                            </span>
-                          </button>
-                        );
-                      })}
+                    // Sold alone (owner, 22 Dec 2026): what it needs after, got in person.
+                    <div className="flex flex-col gap-1.5" aria-label={`${info.name}: sold alone`}>
+                      <p className="text-xs text-muted">
+                        Sold alone. {kind === "bicycle" ? "After dark it needs a light" : "On the road it needs its papers and gear"}: get {kind === "bicycle" ? "one" : "them"} in person, or the police fine you at checkpoints.
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {ADDONS[kind].map((a) => (
+                          <span key={a.id} title={a.why} className="flex items-center gap-1 rounded-full bg-ink px-2 py-1 text-[11px] text-paper/80 ring-1 ring-line">
+                            <span aria-hidden="true">{PAPER_ICON[a.id]}</span>
+                            {a.name} · {SHOP[ADDON_AT[a.id]].icon} {SHOP[ADDON_AT[a.id]].name}
+                          </span>
+                        ))}
+                      </div>
                     </div>
                   )}
 
@@ -357,10 +378,10 @@ export function VehiclePanel({
                         <button
                           type="button"
                           disabled={busy || coins < info.price}
-                          onClick={() => onRide(kind, "buy", ADDONS[kind].filter((a) => ticked(kind, a.id)).map((a) => a.id))}
+                          onClick={() => onRide(kind, "buy")}
                           className={primary}
                         >
-                          Buy · {(info.price + extrasTotal).toLocaleString("en-NG")} coins
+                          Buy · {info.price.toLocaleString("en-NG")} coins
                         </button>
                       )}
                       {kind === "car" ? (
@@ -377,12 +398,10 @@ export function VehiclePanel({
                       )}
                     </div>
                   )}
-                  {/* Why Buy is greyed out (or would leave gear behind): how far short the coins are. */}
-                  {!onIt && !mine && coins < info.price + extrasTotal && (
+                  {/* Why Buy is greyed out: how far short the coins are. */}
+                  {!onIt && !mine && coins < info.price && (
                     <p className="text-xs text-muted">
-                      {coins < info.price
-                        ? `${(info.price - coins).toLocaleString("en-NG")} coins short to buy one.${kind === "car" ? " A taxi takes you meanwhile." : " Rent one meanwhile."}`
-                        : `${(info.price + extrasTotal - coins).toLocaleString("en-NG")} coins short with the gear ticked: untick some to buy it now.`}
+                      {`${(info.price - coins).toLocaleString("en-NG")} coins short to buy one.${kind === "car" ? " A taxi takes you meanwhile." : " Rent one meanwhile."}`}
                     </p>
                   )}
                 </li>
@@ -392,6 +411,7 @@ export function VehiclePanel({
           <p className="mt-4 px-1 text-[11px] leading-relaxed text-muted">
             🛵 Rent a bicycle or motorbike from the renter at a nearby bus stop; the meter runs per started minute until you get off. Cars come as taxis.
             Your own vehicles go everywhere with you, in your pocket, until a tank runs dry: then the vehicle waits at the roadside for a jerry can.
+            Licences, registration and insurance are issued at a licensing office 🏛; helmets, bicycle lights and jacks are sold at shops 🏪.
           </p>
         </div>
       </div>

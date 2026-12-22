@@ -428,3 +428,69 @@ export async function policeFromTiles(lng: number, lat: number, radiusM: number)
   }
   return found;
 }
+
+/**
+ * Licensing offices and shops in a box, from the map's own tiles (owner, 22 Dec 2026: "go to the license office to
+ * register their car, and get driver's license, go to store to buy helmet or flashlight"). A licensing office: a
+ * government office or a town hall (a place papers are issued); a shop: a supermarket, a department store, a mall, a
+ * hardware, car-parts, motorbike or bicycle shop, or a car dealer.
+ */
+const OFFICE_SUBS = new Set(["government", "townhall", "public_building"]);
+const STORE_SUBS = new Set(["supermarket", "department_store", "mall", "hardware", "doityourself", "car_parts", "motorcycle", "bicycle", "car", "sports"]);
+const SHOP_NAME: Record<string, string> = {
+  government: "Government office",
+  townhall: "Town hall",
+  public_building: "Public office",
+  supermarket: "Supermarket",
+  department_store: "Department store",
+  mall: "Shopping mall",
+  hardware: "Hardware shop",
+  doityourself: "Hardware shop",
+  car_parts: "Car parts shop",
+  motorcycle: "Motorbike shop",
+  bicycle: "Bicycle shop",
+  car: "Car dealer",
+  sports: "Sports shop",
+};
+export async function shopsFromTiles(box: { w: number; s: number; e: number; n: number }) {
+  const n = 2 ** TILE_Z;
+  const tx = (x: number) => Math.floor(((x + 180) / 360) * n);
+  const ty = (y: number) => Math.floor(((1 - Math.log(Math.tan((y * Math.PI) / 180) + 1 / Math.cos((y * Math.PI) / 180)) / Math.PI) / 2) * n);
+  const template = await tileTemplate();
+  const jobs: Promise<{ x: number; y: number; tile: VectorTile | null }>[] = [];
+  for (let x = tx(box.w); x <= tx(box.e - 1e-9); x++)
+    for (let y = ty(box.n); y <= ty(box.s + 1e-9); y++) {
+      if (jobs.length >= 64) break;
+      const url = template.replace("{z}", String(TILE_Z)).replace("{x}", String(x)).replace("{y}", String(y));
+      jobs.push(
+        fetch(url, { signal: AbortSignal.timeout(15_000) })
+          .then(async (res) => ({ x, y, tile: res.ok && res.status !== 204 ? new VectorTile(new PbfReader(new Uint8Array(await res.arrayBuffer()))) : null }))
+          .catch(() => ({ x, y, tile: null })),
+      );
+    }
+  const found: { kind: "office" | "store"; name: string; lng: number; lat: number }[] = [];
+  const seen = new Set<string>();
+  let reached = 0; // tiles that answered (none: the tiles unreachable, so nothing is remembered as looked up)
+  for (const { x, y, tile } of await Promise.all(jobs)) {
+    if (!tile) continue;
+    reached++;
+    const poi = tile.layers.poi;
+    for (let i = 0; i < (poi?.length ?? 0); i++) {
+      const f = poi!.feature(i);
+      const p = f.properties as Record<string, string | number | boolean | undefined>;
+      const sub = String(p.subclass ?? "");
+      const kind = OFFICE_SUBS.has(sub) ? "office" : STORE_SUBS.has(sub) ? "store" : null;
+      if (!kind) continue;
+      const g = f.toGeoJSON(x, y, TILE_Z).geometry;
+      if (g.type !== "Point") continue;
+      const [plng, plat] = g.coordinates;
+      if (plng < box.w || plng >= box.e || plat < box.s || plat >= box.n) continue;
+      const key = `${kind}:${plng.toFixed(4)}:${plat.toFixed(4)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const name = typeof p.name === "string" && p.name.trim() ? p.name.trim() : SHOP_NAME[sub];
+      found.push({ kind, name, lng: +plng.toFixed(6), lat: +plat.toFixed(6) });
+    }
+  }
+  return { found, reached };
+}

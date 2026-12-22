@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { RELIC_ICON, RELICS, type RelicId } from "@/game/items";
 import { wonderOf } from "@/game/wonders";
-import { KEG_CAPACITY, VEHICLES, type AddonId, type VehicleKind } from "@/game/economy";
-import { GearTiles, type OwnedVehicle } from "./VehiclePanel";
+import { KEG_CAPACITY, VEHICLES, type AddonId, type ShopKind, type VehicleKind } from "@/game/economy";
+import { GearTiles, type AtShops, type OwnedVehicle } from "./VehiclePanel";
 import { BagIcon, CloseIcon, VehicleIcon } from "./HudIcons";
 
 type Relic = { id: string; relic: RelicId; charges: number; expires_at: string };
@@ -68,6 +68,8 @@ export function BagPanel({
   tyreKits,
   onUseItem,
   onAddon,
+  onFind,
+  at,
   onUse,
   onWonder,
   onClose,
@@ -84,8 +86,12 @@ export function BagPanel({
   /** Tyre kits (pump and patches): a bicycle's flat fixed anywhere. */
   tyreKits: number;
   onUseItem: (item: "tyre_kit") => Promise<string>;
-  /** Buy a missing piece of gear or a licence. */
+  /** Buy a missing piece of gear or a licence (at a licensing office or a shop). */
   onAddon: (kind: VehicleKind, id: AddonId) => Promise<void>;
+  /** The way to the nearest licensing office or shop. */
+  onFind: (where: ShopKind) => void;
+  /** The licensing office and shop (and mechanic) the player stands at. */
+  at: AtShops & { mechanic?: boolean };
   onUse: (id: string) => Promise<string>;
   /** Use a Wonder; null when the map takes over (the Carpet asks where to). */
   onWonder: (id: string, wonder: string) => Promise<string | null>;
@@ -230,8 +236,8 @@ export function BagPanel({
                 <div className="flex flex-col items-center gap-2 rounded-2xl bg-ink-2 p-5 text-center">
                   <span className="text-4xl" aria-hidden="true">🛵</span>
                   <p className="text-sm text-muted">
-                    No vehicle of your own yet. Buy one with the vehicle button on the right: its gear and papers (a light, a helmet, your licence,
-                    registration, insurance) are offered with it, and anything missing can be got here later.
+                    No vehicle of your own yet. Buy one with the vehicle button on the right. It comes alone: its papers (your licence,
+                    registration, insurance) are issued at a licensing office 🏛, its gear (a helmet, a light, a jack) is sold at shops 🏪.
                   </p>
                 </div>
               )}
@@ -256,7 +262,7 @@ export function BagPanel({
                       </div>
                       <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${chip.style}`}>{chip.text}</span>
                     </div>
-                    <GearTiles kind={v.kind} papers={v.papers} coins={coins} busy={buying} onAddon={(k, id) => void addon(k, id)} />
+                    <GearTiles kind={v.kind} papers={v.papers} coins={coins} busy={buying} at={at} onAddon={(k, id) => void addon(k, id)} onFind={onFind} />
                   </div>
                 );
               })}
@@ -335,7 +341,8 @@ export function BagPanel({
               {owned.length > 0 && (
                 <p className="px-1 text-[11px] leading-relaxed text-muted">
                   🚔 Police checkpoints fine 20 coins for each thing missing. Licences are yours (one covers every motorbike, or every car); a helmet,
-                  registration and insurance belong to each vehicle. Rented vehicles come with everything.
+                  registration and insurance belong to each vehicle. Papers are issued at a licensing office 🏛 and gear is sold at shops 🏪: tap a
+                  missing one for the way, and buy it there. Rented vehicles come with everything.
                 </p>
               )}
             </section>

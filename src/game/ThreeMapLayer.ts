@@ -72,6 +72,11 @@ export class ThreeMapLayer implements CustomLayerInterface {
     return object;
   }
 
+  /** Stop turning a billboard (taken off its entity). */
+  unbillboard(object: THREE.Object3D) {
+    this.billboards.delete(object);
+  }
+
   /** How much to enlarge avatars so they stay about `avatarPx` tall on screen. */
   enlargement(): number {
     if (!this.map) return 1;

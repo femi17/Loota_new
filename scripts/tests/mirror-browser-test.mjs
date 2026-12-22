@@ -206,6 +206,9 @@ try {
   await click("[data-mirror-chip]");
   await wait(600);
   check("the chip opens the copies, each with Become", (await page.$$("[data-mirror-list] [data-mirror-become]")).length === 2);
+  const listText = await text("[data-mirror-list]");
+  const walked = Number(/Copy 1[^🛣]*🛣\s*(\d+) m travelled/u.exec(listText ?? "")?.[1] ?? 0);
+  check("…each showing how far it has travelled", walked > 20 && /Copy 2[\s\S]*travelled/.test(listText), listText);
   await shot("5a-list");
   await click('[data-mirror-become="1"]');
   await wait(5000);

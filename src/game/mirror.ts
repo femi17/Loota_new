@@ -30,6 +30,8 @@ export type MirrorCopy = {
   note: string | null;
   energyUsed: number;
   coinsUsed: number;
+  /** Metres it has travelled in all, over every trip (as of its last settling: add what it went since). */
+  travelledM: number;
 };
 
 export type MirrorVehicle = { kind: Exclude<MirrorMode, "walk">; fuel: number; why: string | null };
@@ -75,6 +77,12 @@ export function copyAt(c: MirrorCopy, untilMs: number, serverMs: number) {
   const arrived = gone >= c.pathM - 0.5;
   return { ...pointAlong(c.path, gone), gone, arrived, moving: going && !arrived && gone < Math.max(c.legEndM, c.goneM) - 0.5 && serverMs < untilMs };
 }
+
+/** How far a copy has travelled in all, now (`gone`: where copyAt has it along its path). */
+export const copyTravelled = (c: MirrorCopy, gone: number) => (c.travelledM ?? 0) + Math.max(0, gone - (c.goneM ?? 0));
+
+/** "340 m" / "1.2 km" / "24 km": a copy's distance, in steps that don't flicker. */
+export const travelledText = (m: number) => (m < 1000 ? `${Math.floor(m / 10) * 10} m` : `${(Math.floor(m / 100) / 10).toFixed(m < 100_000 ? 1 : 0)} km`);
 
 /** A route thinned to at most `max` points for sending (keeps the ends; the length stays about the same on roads). */
 export function thinMirrorPath(coords: [number, number][], max = 1500): [number, number][] {

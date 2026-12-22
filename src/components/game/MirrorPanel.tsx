@@ -11,7 +11,7 @@ import { MIRROR_MODE_ICON, MIRROR_MODE_NAME, MIRROR_VEHICLE_WHY, sendCost, type 
 
 export type MirrorView = {
   secondsLeft: number;
-  copies: { n: 1 | 2; mode: MirrorMode; metres: number; moving: boolean; etaS: number; shattered: boolean; status: "rest" | "fuel" | "stuck" | null }[];
+  copies: { n: 1 | 2; mode: MirrorMode; metres: number; moving: boolean; etaS: number; shattered: boolean; status: "rest" | "fuel" | "stuck" | null; travelled: string }[];
   /** A place entered: who goes there (the copy picked, and how far it is by road from that copy). */
   ask: { name: string; picked: 1 | 2 | null; metres: number | null; finding: boolean } | null;
   vehicles: MirrorVehicle[];
@@ -86,6 +86,11 @@ function CopyButton({ look, copy, chosen, disabled, onClick, data }: { look: Ava
       <span className="flex flex-col items-center text-xs font-extrabold short:items-start">
         Copy {copy.n}
         <span className="text-[11px] font-semibold text-paper/75">{copyLine(copy, "")}</span>
+        {!copy.shattered && (
+          <span className="text-[10px] font-semibold text-[#C3A6FF]" data-mirror-travelled={copy.n}>
+            🛣 {copy.travelled} travelled
+          </span>
+        )}
       </span>
     </button>
   );
@@ -179,6 +184,7 @@ export function MirrorOverlays({ view, api, look }: { view: MirrorView; api: Mir
               <span className="min-w-0 flex-1 text-xs font-extrabold">
                 Copy {c.n}{" "}
                 <span className="font-semibold text-paper/75">· {copyLine(c, "there in ")}</span>
+                {!c.shattered && <span className="block text-[10px] font-semibold text-[#C3A6FF]">🛣 {c.travelled} travelled</span>}
               </span>
               {!c.shattered && (
                 <button type="button" disabled={view.busy} onClick={() => api.become(c.n)} className="h-8 rounded-lg bg-[#9B5DE5] px-3 text-xs font-extrabold text-white active:scale-95 disabled:opacity-50" data-mirror-become={c.n}>

@@ -61,7 +61,7 @@ import { JailCard } from "./JailCard";
 import { ChallengeBar, ShowdownPanel, TrackerCard, type ShowdownApi, type ShowdownTarget, type ShowdownView, type TrackedHolder } from "./ShowdownPanel";
 import { SupplyDrop, type DropApi, type DropNews } from "./SupplyDrop";
 import { MirrorChip, MirrorOverlays, type MirrorApi, type MirrorView } from "./MirrorPanel";
-import { MIRROR_REFUSED, copyAt, thinMirrorPath, type MirrorMode, type MirrorState } from "@/game/mirror";
+import { MIRROR_REFUSED, copyAt, copyTravelled, thinMirrorPath, travelledText, type MirrorMode, type MirrorState } from "@/game/mirror";
 import { UpdateBanner } from "./UpdateBanner";
 import { ScrollIcon, StoryScroll, useHuntStory } from "./StoryScroll";
 import { DETOUR_REACH_M, LampPanel, type LampActions, type LampDetour, type LampItem, type LampQuestion, type LampResult, type LampState } from "./LampPanel";
@@ -2893,7 +2893,7 @@ export function GameMap({
       let endChoices: { n: 1 | 2; metres: number }[] | null = null;
       let mirrorViewAt = 0;
       let copyAnnounceAt = 0;
-      const copyBodies = new Map<number, { entity: import("@/game/ThreeMapLayer").MapEntity; avatar: ReturnType<typeof models.buildAvatar> }>();
+      const copyBodies = new Map<number, { entity: import("@/game/ThreeMapLayer").MapEntity; avatar: ReturnType<typeof models.buildAvatar>; road?: { plate: import("three").Object3D; text: string; at: number } }>();
       /** Live channels of areas a copy is in that the hunter's own nine don't cover (only sent on). */
       const copyChannels = new Map<string, import("@supabase/supabase-js").RealtimeChannel>();
       type MirrorSwap = { ok: boolean; reason?: string; lng?: number; lat?: number; mode?: MirrorMode; energy?: number; left?: { lng: number; lat: number; mode: MirrorMode } };
@@ -2941,6 +2941,7 @@ export function GameMap({
         const live = (mirror?.state.copies ?? []).filter((c) => !c.shattered);
         for (const [n, body] of copyBodies) {
           if (live.some((c) => c.n === n)) continue;
+          copyRoad(body, null);
           layer.remove(body.entity);
           copyBodies.delete(n);
         }
@@ -2952,10 +2953,35 @@ export function GameMap({
         }
       }
 
+      /** Under a copy's name on the map: how far it has travelled ("can the km travel by a copy shown under the copy icon"). Drawn again only when the shown distance changes. */
+      function copyRoad(body: { avatar: ReturnType<typeof models.buildAvatar>; road?: { plate: import("three").Object3D; text: string; at: number } }, text: string | null) {
+        if (body.road?.text === text) return;
+        if (text !== null && body.road && performance.now() - body.road.at < 2000) return; // (a new picture at most every 2 s: cheap phones)
+        if (body.road) {
+          const old = body.road.plate as import("three").Mesh;
+          body.avatar.root.remove(old);
+          layer.unbillboard(old);
+          old.geometry.dispose();
+          const mat = old.material as import("three").MeshBasicMaterial;
+          mat.map?.dispose();
+          mat.dispose();
+          body.road = undefined;
+        }
+        if (text === null) return;
+        const plate = models.makeNameplate(`🛣 ${text}`, "#2A1747");
+        plate.position.y = 2.5;
+        plate.scale.setScalar(0.75);
+        body.avatar.root.add(layer.billboard(plate));
+        body.road = { plate, text, at: performance.now() };
+      }
+
       /** The Mirror's gone: the copies off the map and off everyone else's. */
       function mirrorGone() {
         for (const c of mirror?.state.copies ?? []) if (!c.shattered) copyBye(c);
-        for (const body of copyBodies.values()) layer.remove(body.entity);
+        for (const body of copyBodies.values()) {
+          copyRoad(body, null);
+          layer.remove(body.entity);
+        }
         copyBodies.clear();
         for (const ch of copyChannels.values()) void supabase.removeChannel(ch);
         copyChannels.clear();
@@ -2982,6 +3008,7 @@ export function GameMap({
           body.entity.lat = p.lat;
           if (p.moving) body.entity.heading = geo.turnTowards(body.entity.heading ?? p.heading, p.heading, Math.min(1, 6 * dt));
           models.animateAvatar(body.avatar, { mode: c.mode, phase: "idle", moving: p.moving ? 1 : 0, distance: moved < 50 ? moved / layer.enlargement() : 0 }, dt, t);
+          copyRoad(body, travelledText(copyTravelled(c, p.gone)));
         }
         announceCopies(now, sNow);
         if (sNow >= mirror.untilMs && !mirrorEnding) mirrorEnds();
@@ -3007,6 +3034,7 @@ export function GameMap({
               etaS: Math.ceil((c.pathM - p.gone) / c.speed),
               shattered: c.shattered,
               status: !c.shattered && !p.arrived && c.state !== "go" ? c.state : null,
+              travelled: travelledText(copyTravelled(c, p.gone)),
             };
           }),
           ask: mirrorAsk ? { name: mirrorAsk.name, picked: mirrorAsk.picked, metres: mirrorAsk.metres === null ? null : Math.round(mirrorAsk.metres), finding: mirrorAsk.finding } : null,
@@ -3185,7 +3213,7 @@ export function GameMap({
           if (r?.ok) {
             // The body left behind stands there as that copy (until the server's word comes back)
             const c = mirror?.state.copies?.find((x) => x.n === n);
-            if (c && r.left) Object.assign(c, { path: [[r.left.lng, r.left.lat]], pathM: 0, mode: r.left.mode, departedAt: new Date(serverMs()).toISOString(), lng: r.left.lng, lat: r.left.lat, arrived: true, goneM: 0, legEndM: 0, state: "go", stateUntil: null, note: null });
+            if (c && r.left) Object.assign(c, { path: [[r.left.lng, r.left.lat]], pathM: 0, mode: r.left.mode, departedAt: new Date(serverMs()).toISOString(), lng: r.left.lng, lat: r.left.lat, arrived: true, goneM: 0, legEndM: 0, state: "go", stateUntil: null, note: null, travelledM: 0 });
             await tookBody(r);
             say(`🪞 You're Copy ${n} now. The body you left stands where you were, as Copy ${n}.`);
             mirrorAt = 0;

@@ -127,6 +127,7 @@ try {
   const spent = usedBy(st) - usedBy(st0); // (Copy 1's 10 s, and the rest of Copy 2's bicycle ride)
   check("…A's one energy paid for the metres its copies went", Math.abs(eWalk - eWalked - spent) < 0.05 && spent >= step1 * WALK_E - 0.05 && Math.abs(c1.energyUsed - c1.goneM * WALK_E) < 0.05 && st.energy === Math.round(eWalked * 10) / 10,
     `${eWalk} → ${eWalked}, copies used ${spent.toFixed(2)}`);
+  check("…and counts how far it has travelled", Math.abs(c1.travelledM - c1.goneM) <= 1, `${c1.travelledM} m, at ${c1.goneM.toFixed(0)} m`);
   await freeze(A.id, c1);
   const s1c = await A.rpc("mirror_send", { p_n: 1, p_path: [[c1.lng, c1.lat], [north(100, c1).lng, north(100, c1).lat]], p_mode: "walk" });
   const eSent = (await posOf(A)).energy;
@@ -232,6 +233,7 @@ try {
   st = await A.rpc("mirror_state");
   const c2 = st.copies.find((c) => c.n === 2);
   check("Copy 2 now stands where A was, on foot", metres(c2, aWas) < 2 && c2.mode === "walk" && c2.arrived);
+  check("…its distance back to 0 (a new body)", c2.travelledM === 0, String(c2.travelledM));
   await admin.from("player_positions").update({ updated_at: ago(3) }).eq("user_id", A.id);
   const step = await A.rpc("save_position", { p_lng: north(410).lng, p_lat: north(410).lat, p_mode: "bicycle" });
   check("A rides on from the new spot", step?.ok === true, JSON.stringify(step));

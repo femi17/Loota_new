@@ -26,6 +26,7 @@ import { BroadcastShowdown, type BroadcastShowdownData } from "@/components/game
 import { wonderOf } from "@/game/wonders";
 import { Celebration } from "@/components/game/Celebration";
 import { Narrator } from "./narrator";
+import { HuntClock } from "@/components/game/HuntClock";
 
 type Hunter = {
   id: string;
@@ -2485,7 +2486,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
   const following = view.kind === "follow" ? state?.hunters.find((h) => h.id === view.id) : null;
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-map">
+    <div className="relative h-dvh w-full overflow-hidden bg-map" data-crawl={riddleShown ? "" : undefined}>
       {cheer && (
         <Celebration
           key={cheer.id}
@@ -2519,12 +2520,10 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           </div>
         </>
       )}
-      {(riddleShown || state?.drop) && (
-        <div className="pointer-events-none absolute left-4 top-44 z-20 flex flex-col items-start gap-2">
-          {riddleShown && hunt && <RiddleCard who={riddleShown.who} n={riddleShown.n} of={hunt.keys} title={riddleShown.title} paragraphs={riddleShown.paragraphs} fresh={riddleNew} />}
-          {state?.drop && <BroadcastDropCard drop={state.drop} skew={srvSkew} />}
-        </div>
-      )}
+      {/* The riddle as a crawl along the very bottom (owner, 22 Dec 2026: "Should it be a scrolling marquee at the
+          bottom of the page instead of the left it is placed covering other bottom notifications"); everything else at
+          the bottom sits above it */}
+      {riddleShown && hunt && <RiddleCrawl who={riddleShown.who} n={riddleShown.n} of={hunt.keys} title={riddleShown.title} paragraphs={riddleShown.paragraphs} fresh={riddleNew} />}
       {/* The followed hunter fainted: the ambulance, the ride, the ward (owner, 9 Nov 2026) */}
       {/* A showdown (owner, 14 Nov 2026): the followed hunter's, or any going on when watching the whole field */}
       {(() => {
@@ -2668,7 +2667,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
       {/* At the bottom, one after the other (owner, 12 Nov 2026: "the conversation box, plus the interaction box, is mixed
           up together"): the replies on offer and the one picked, then the caption below it, like TV's lower third */}
       {caption && sceneCard?.kind !== "game" && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-5 z-20 flex flex-col items-center gap-3 px-4" data-lower-third>
+        <div className={`pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center gap-3 px-4 ${riddleShown ? "bottom-16" : "bottom-5"}`} data-lower-third>
           {sceneCard?.kind === "ask" ? (
             <div ref={captionBox} className="w-full max-w-2xl rounded-2xl bg-ink/92 px-4 py-3 text-paper shadow-2xl ring-2 ring-gold/70" role="status" aria-label="Scene card">
               <p className="mb-1 text-xs font-extrabold uppercase tracking-widest text-gold">
@@ -2735,7 +2734,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
       {/* The title strip: small chips, icon-first (owner, 3 Nov 2026: "the screen is practically cover… we can use
           icons or make the font size small") */}
       {hunt && (
-        <div className="pointer-events-none absolute left-3 top-3 flex max-w-[calc(100%-5rem)] flex-col items-start gap-1 sm:max-w-[min(32rem,calc(100%-17rem))]">
+        <div className="pointer-events-none absolute left-3 top-3 flex max-w-[calc(100%-5rem)] flex-col items-start gap-1 sm:max-w-[min(32rem,calc(50%-9rem))]">
           <div className="flex max-w-full items-center gap-2 rounded-xl bg-ink/85 px-2.5 py-1.5 text-paper shadow">
             {hunt.phase === "live" ? (
               <span className="flex shrink-0 items-center gap-1 rounded bg-danger px-1.5 py-0.5 text-[10px] font-extrabold tracking-widest text-white">
@@ -2748,9 +2747,10 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
             <h1 className="truncate font-display text-sm font-extrabold">{hunt.title}</h1>
           </div>
           <div className="flex max-w-full flex-wrap items-center gap-1 text-[11px] font-bold text-paper">
-            <span className="rounded-lg bg-ink/80 px-2 py-0.5" title="Keys">🗝 {hunt.keys}</span>
-            <span className="rounded-lg bg-ink/80 px-2 py-0.5" title="Hunters">👥 {state?.hunters.length ?? 0}</span>
-            {hunt.phase === "live" && <span className="rounded-lg bg-ink/80 px-2 py-0.5" title="Time left">⏱ {timeLeft(hunt.endsAt, now)}</span>}
+            {/* On a narrow screen there's no room for the clock in the middle: these stay in the strip */}
+            <span className="rounded-lg bg-ink/80 px-2 py-0.5 sm:hidden" title="Keys">🗝 {hunt.keys}</span>
+            <span className="rounded-lg bg-ink/80 px-2 py-0.5 sm:hidden" title="Hunters">👥 {state?.hunters.length ?? 0}</span>
+            {hunt.phase === "live" && <span className="rounded-lg bg-ink/80 px-2 py-0.5 sm:hidden" title="Time left">⏱ {timeLeft(hunt.endsAt, now)}</span>}
             <span className="max-w-[14rem] truncate rounded-lg bg-ink/80 px-2 py-0.5" title={`Prize: ${hunt.prize} · ${hunt.winners} ${hunt.winners === 1 ? "winner" : "winners"}`}>
               🏆 {hunt.prize}
             </span>
@@ -2759,6 +2759,22 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
                 🔒 Key {d.key} · {timeLeft(d.endsAt, now)} · {d.attackers}/{d.needed}
               </span>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* The hunt's clock at the top in the middle, as on the play page (owner, 22 Dec 2026: "the hunt countdown timer
+          should be placed at the top center like the play page"): the keys on its left, the hunters on its right */}
+      {hunt && (
+        <div className="pointer-events-none absolute left-1/2 top-3 z-20 hidden -translate-x-1/2 items-center gap-1.5 text-paper sm:flex" data-broadcast-clock>
+          <div className="flex h-11 shrink-0 flex-col items-center justify-center rounded-xl bg-ink px-2 leading-none shadow" aria-label={`${hunt.keys} keys`} title="Keys in this hunt">
+            <span className="text-[9px] font-extrabold uppercase tracking-wide text-muted">Keys</span>
+            <span className="mt-0.5 font-display text-[15px] font-extrabold tabular-nums text-gold">🗝 {hunt.keys}</span>
+          </div>
+          <HuntClock startsAt={hunt.startsAt} endsAt={hunt.endsAt} />
+          <div className="flex h-11 shrink-0 flex-col items-center justify-center rounded-xl bg-ink px-2 leading-none shadow" aria-label={`${state?.hunters.length ?? 0} hunters`} title="Hunters in this hunt">
+            <span className="text-[9px] font-extrabold uppercase tracking-wide text-muted">Hunters</span>
+            <span className="mt-0.5 font-display text-[15px] font-extrabold tabular-nums">👥 {state?.hunters.length ?? 0}</span>
           </div>
         </div>
       )}
@@ -2805,6 +2821,9 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
               )}
             </ol>
           )}
+          {/* The supply drop as a notice under the board (owner, 22 Dec 2026: "it can also be a notification and have an
+              icon that shows its countdown"), clear of the moments at the bottom */}
+          {state.drop && <BroadcastDropCard drop={state.drop} skew={srvSkew} />}
         </div>
       )}
 
@@ -2819,7 +2838,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
 
       {/* Ticker: the last few moments, small */}
       {state && state.events.length > 0 && (
-        <div className="pointer-events-none absolute bottom-10 left-3 right-28 flex flex-col items-start gap-0.5 sm:right-auto sm:max-w-[60%]">
+        <div className={`pointer-events-none absolute left-3 right-28 flex flex-col items-start gap-0.5 sm:right-auto sm:max-w-[60%] ${riddleShown ? "bottom-[5.5rem]" : "bottom-10"}`} data-ticker>
           {state.events.slice(0, 3).map((e, i) => (
             <p key={eventKey(e)} className={`max-w-full truncate rounded-lg px-2.5 py-1 text-paper ${i === 0 ? "bg-ink/90 text-xs font-bold sm:text-sm" : "bg-ink/70 text-[11px]"}`}>
               <span className="mr-1.5 text-paper/60">{ago(e.at, now)}</span>
@@ -2831,7 +2850,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
 
       {/* Controls: icons (H hides them) */}
       {controls && (
-        <div className="absolute bottom-10 right-3 flex flex-col items-end gap-1.5">
+        <div className={`absolute right-3 flex flex-col items-end gap-1.5 ${riddleShown ? "bottom-[5.5rem]" : "bottom-10"}`}>
           {following && <span className="max-w-[12rem] truncate rounded-lg bg-ink/85 px-2 py-0.5 text-[11px] font-bold text-paper">Following {following.name}</span>}
           <div className="flex gap-1.5">
             <button
@@ -2882,27 +2901,70 @@ function riddleSubject(s: State | null, v: View): Hunter | null {
   return s.hunters.filter((h) => h.place == null).reduce<Hunter | null>((best, h) => (!best || h.keysHeld > best.keysHeld ? h : best), null);
 }
 
-/** The chapter riddle the hunter on camera is solving (owner, 20 Dec 2026): the riddle only, never its hint or answer. */
-function RiddleCard({ who, n, of, title, paragraphs, fresh }: { who: string; n: number; of: number; title: string; paragraphs: string[]; fresh: boolean }) {
+/** How fast the riddle crawls, in pixels a second: slow enough to read on a TV. */
+const CRAWL_PX_PER_S = 80;
+
+/**
+ * The chapter riddle the hunter on camera is solving (owner, 20 Dec 2026): the riddle only, never its hint or answer.
+ * A news-style crawl along the very bottom (owner, 22 Dec 2026), whose label says whose riddle and which key, so it no
+ * longer stands over the moments and captions on the left.
+ */
+function RiddleCrawl({ who, n, of, title, paragraphs, fresh }: { who: string; n: number; of: number; title: string; paragraphs: string[]; fresh: boolean }) {
+  const track = useRef<HTMLDivElement>(null);
+  const [secs, setSecs] = useState(60);
+  const text = paragraphs.join("  ·  ");
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    // The track holds the riddle twice: one copy's width a loop, at an even speed however long the riddle is
+    const measure = () => setSecs(Math.max(20, Math.round(el.scrollWidth / 2 / CRAWL_PX_PER_S)));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, title]);
+  const piece = (copy: boolean) => (
+    <span className="flex shrink-0 items-center gap-5 pr-16" aria-hidden={copy || undefined}>
+      <b className="font-display font-extrabold text-gold">📜 {title}</b>
+      <span>{text}</span>
+      <span className="font-bold text-gold">✦ Can you solve it from home? Play the next hunt: playloota.com ✦</span>
+    </span>
+  );
   return (
-    <div className={`w-80 rounded-2xl bg-ink/92 px-4 py-3 text-paper shadow-2xl ${fresh ? "ring-4 ring-gold" : "ring-2 ring-paper/25"}`} role="status" aria-label="Chapter riddle" data-riddle={n} data-riddle-new={fresh ? "" : undefined}>
-      <p className="flex items-center justify-between gap-2 text-xs font-extrabold uppercase tracking-widest text-gold">
-        <span className="truncate">📜 {title}</span>
-        <span className="shrink-0 text-paper/70">🗝 Key {n} of {of}</span>
-      </p>
-      {fresh && <p className="mt-1 inline-block rounded bg-gold px-1.5 py-0.5 text-[11px] font-extrabold uppercase tracking-widest text-ink">New chapter opened</p>}
-      <p className="mt-1 text-sm font-bold">🔎 {who} is solving this riddle</p>
-      <div className="mt-1.5 flex flex-col gap-1.5 text-[15px] leading-snug text-paper/95">
-        {paragraphs.map((p, i) => (
-          <p key={i}>{p}</p>
-        ))}
+    <div
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex h-12 items-stretch bg-ink/95 text-paper shadow-[0_-4px_18px_rgba(0,0,0,0.35)]"
+      role="status"
+      aria-label="Chapter riddle"
+      data-riddle={n}
+      data-riddle-new={fresh ? "" : undefined}
+    >
+      <div className={`flex max-w-[16rem] shrink-0 flex-col justify-center bg-gold px-4 leading-tight text-ink ${fresh ? "animate-pulse" : ""}`}>
+        <span className="text-[11px] font-extrabold uppercase tracking-widest">
+          {fresh ? "New chapter · " : ""}🗝 Key {n} of {of}
+        </span>
+        <span className="truncate text-sm font-extrabold">🔎 {who} is solving</span>
       </div>
-      <p className="mt-2 text-xs font-bold text-gold">Can you solve it from home? Play the next hunt: playloota.com</p>
+      <div className="relative min-w-0 flex-1 overflow-hidden" style={{ maskImage: "linear-gradient(90deg, transparent, #000 2%, #000 98%, transparent)" }}>
+        <div
+          key={`${n}:${title}`}
+          ref={track}
+          className="absolute inset-y-0 left-0 flex w-max items-center whitespace-nowrap pl-4 text-xl"
+          style={{ animation: `loota-crawl ${secs}s linear infinite` }}
+          data-crawl-secs={secs}
+        >
+          {piece(false)}
+          {piece(true)}
+        </div>
+      </div>
     </div>
   );
 }
 
-/** The supply drop as the viewers see it (owner, 20 Dec 2026): what it holds, where, its clock, who's cracking it. */
+/**
+ * The supply drop as the viewers see it (owner, 20 Dec 2026): what it holds, where, its clock, who's cracking it.
+ * A compact notice under the leaderboard (owner, 22 Dec 2026: "it can also be a notification and have an icon that
+ * shows its countdown"): a ring round the Wonder's icon empties as its time runs out.
+ */
 function BroadcastDropCard({ drop, skew }: { drop: BroadcastDrop; skew: number }) {
   const [now, setNow] = useState(() => Date.now() + skew);
   useEffect(() => {
@@ -2912,39 +2974,71 @@ function BroadcastDropCard({ drop, skew }: { drop: BroadcastDrop; skew: number }
   const w = wonderOf(drop.wonder);
   const lands = Date.parse(drop.landsAt);
   const ends = Date.parse(drop.endsAt);
+  if (!drop.claimedBy && now > ends) return null;
   const clock = (ms: number) => {
     const s = Math.max(0, Math.ceil(ms / 1000));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   };
-  if (!drop.claimedBy && now > ends) return null;
+  const falling = !drop.claimedBy && now < lands;
+  const leftMs = falling ? lands - now : ends - now;
+  // Falling: a full blue ring; open: gold, emptying, red in the last minute; cracked: green
+  const share = drop.claimedBy || falling ? 1 : Math.max(0, Math.min(1, leftMs / Math.max(1, ends - lands)));
+  const colour = drop.claimedBy ? "#3DD68C" : falling ? "#7FD1FF" : leftMs <= 60_000 ? "#FF4D4D" : "#F4B41A";
+  const r = 19;
+  const round = 2 * Math.PI * r;
   return (
-    <div className="w-72 rounded-2xl bg-ink/92 px-4 py-3 text-paper shadow-2xl ring-2 ring-gold" role="status" aria-label="Supply drop" data-drop-shown={drop.id}>
-      <p className="flex items-center justify-between text-sm font-extrabold uppercase tracking-widest text-gold">
-        <span>📦 Supply drop</span>
-        <span className="tabular-nums text-paper/80">{drop.claimedBy ? "" : now < lands ? `lands ${clock(lands - now)}` : `${clock(ends - now)} left`}</span>
-      </p>
-      <p className="mt-1 flex items-center gap-2 text-lg font-extrabold">
-        <span aria-hidden="true">{w.icon}</span>
-        <span className="min-w-0 leading-tight">
-          {w.name.replace(/^the /, "The ")}
-          {drop.place && <span className="block truncate text-sm font-normal text-paper/70">near {drop.place}</span>}
+    <div
+      className="pointer-events-none flex w-full items-center gap-2.5 rounded-xl bg-ink/90 p-2 text-paper shadow-xl ring-1 ring-gold/60"
+      style={{ animation: "loota-rise-in 450ms ease-out" }}
+      role="status"
+      aria-label={`Supply drop: ${w.name}${drop.claimedBy ? `, cracked by ${drop.claimedBy}` : falling ? `, lands in ${clock(leftMs)}` : `, ${clock(leftMs)} left`}`}
+      data-drop-shown={drop.id}
+    >
+      <div className={`relative flex size-12 shrink-0 items-center justify-center ${falling ? "animate-pulse" : ""}`}>
+        <svg viewBox="0 0 48 48" className="absolute inset-0 size-full -rotate-90" aria-hidden="true">
+          <circle cx="24" cy="24" r={r} fill="#141B2D" stroke="#29324A" strokeWidth="4" />
+          <circle
+            cx="24"
+            cy="24"
+            r={r}
+            fill="none"
+            stroke={colour}
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeDasharray={`${round * share} ${round}`}
+            className="transition-[stroke-dasharray] duration-500"
+          />
+        </svg>
+        <span className="relative text-xl" aria-hidden="true">
+          {w.icon}
         </span>
-      </p>
-      {w.effect && <p className="mt-1 text-sm leading-snug text-paper/90">{w.effect}</p>}
-      {drop.claimedBy ? (
-        <p className="mt-1 text-base font-extrabold text-gold">🏆 {drop.claimedBy} cracked it!</p>
-      ) : drop.racers.length ? (
-        <ul className="mt-1.5 flex flex-col gap-0.5 text-sm">
-          {drop.racers.slice(0, 4).map((r) => (
-            <li key={r.name} className="flex items-center justify-between gap-2">
-              <span className="truncate font-bold">{r.name}</span>
-              <span className="tabular-nums text-gold">{"●".repeat(r.solved)}{"○".repeat(Math.max(0, 3 - r.solved))}</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-1 text-sm text-paper/75">{now < lands ? "Falling now: who gets there first?" : "Waiting: first to solve 3 puzzles takes it."}</p>
-      )}
+        {!drop.claimedBy && (
+          <span
+            className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-1.5 text-[10px] font-extrabold leading-4 tabular-nums ring-2 ring-ink ${falling ? "bg-[#7FD1FF] text-ink" : leftMs <= 60_000 ? "bg-danger text-white" : "bg-gold text-ink"}`}
+            data-drop-left
+          >
+            {clock(leftMs)}
+          </span>
+        )}
+      </div>
+      <div className="min-w-0 flex-1 leading-tight">
+        <p className="text-[10px] font-extrabold uppercase tracking-widest text-gold">📦 Supply drop{falling ? " · falling" : ""}</p>
+        <p className="truncate text-sm font-extrabold">{w.name.replace(/^the /, "The ")}</p>
+        {drop.claimedBy ? (
+          <p className="truncate text-xs font-extrabold text-[#3DD68C]">🏆 {drop.claimedBy} cracked it!</p>
+        ) : drop.racers.length ? (
+          <p className="truncate text-xs" data-drop-racers>
+            {drop.racers.slice(0, 3).map((x, i) => (
+              <span key={x.name}>
+                {i > 0 && <span className="text-paper/40"> · </span>}
+                <b>{x.name}</b> <span className="tracking-tighter text-gold">{"●".repeat(x.solved)}{"○".repeat(Math.max(0, 3 - x.solved))}</span>
+              </span>
+            ))}
+          </p>
+        ) : (
+          <p className="truncate text-xs text-paper/70">{drop.place ? `near ${drop.place}` : falling ? "Who gets there first?" : "First to 3 puzzles takes it"}</p>
+        )}
+      </div>
     </div>
   );
 }

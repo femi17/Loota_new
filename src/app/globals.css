@@ -253,6 +253,10 @@ body {
 /* The broadcast's cut to another hunter (BroadcastMap) */
 @keyframes loota-cover-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes loota-cover-bar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+/* The broadcast's riddle crawl (22 Dec 2026): a track holding the riddle twice slides one copy's width a loop */
+@keyframes loota-crawl { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+/* …and the map's credits (the ⓘ) sit above it */
+[data-crawl] .maplibregl-ctrl-bottom-right, [data-crawl] .maplibregl-ctrl-bottom-left { bottom: 3rem; }
 @keyframes loota-rise-in { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
 [role="dialog"] { animation: loota-rise-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes loota-confetti-fly {

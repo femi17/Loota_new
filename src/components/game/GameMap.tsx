@@ -952,8 +952,8 @@ export function GameMap({
       const say = (hint: string, alert = false, stay = false) => {
         setHud((h) => ({ ...h, hint, alert }));
         window.clearTimeout(hintTimer);
-        if (stay) return; // e.g. "Finding a route…" until the route arrives
-        hintTimer = window.setTimeout(() => setHud((h) => (h.hint === hint ? { ...h, hint: "" } : h)), alert ? 9000 : 5000);
+        // "Finding a route…" waits for the route, but nothing stays for good (owner, 22 Dec 2026): 30 s at most.
+        hintTimer = window.setTimeout(() => setHud((h) => (h.hint === hint ? { ...h, hint: "" } : h)), stay ? 30_000 : alert ? 9000 : 5000);
       };
       const showRoute = (coords: [number, number][] | null) => {
         const source = map.getSource("route") as import("maplibre-gl").GeoJSONSource | undefined;

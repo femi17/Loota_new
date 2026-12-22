@@ -397,6 +397,19 @@ export function HuntPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadClock reads the latest hunt
   }, [huntId]);
 
+  // Nothing stays on the card for good (owner, 22 Dec 2026: "No notification should remain on the screen
+  // permanently"; a wrong place's "Nothing here" stayed): a message fades after 10 s, a tip after 30 s.
+  useEffect(() => {
+    if (!feedback) return;
+    const t = window.setTimeout(() => setFeedback((f) => (f === feedback ? null : f)), 10_000);
+    return () => window.clearTimeout(t);
+  }, [feedback]);
+  useEffect(() => {
+    if (!tip) return;
+    const t = window.setTimeout(() => setTip((x) => (x === tip ? null : x)), 30_000);
+    return () => window.clearTimeout(t);
+  }, [tip]);
+
   const trialKeyRef = useRef<number | null>(null);
   useEffect(() => {
     trialKeyRef.current = trial?.key ?? null;
@@ -879,9 +892,12 @@ export function HuntPanel({
               </p>
             )}
             {racing && tip && tip.key === state.keysHeld + 1 && (
-              <p className="rounded-xl bg-[#14324A] p-2 text-xs font-bold text-paper" aria-label="A tip">
-                🧭 A tip: Key {tip.key}&apos;s area lies {tip.direction} of where you were, {tip.band}.
-              </p>
+              <div className="flex items-start gap-2 rounded-xl bg-[#14324A] p-2 text-xs font-bold text-paper" aria-label="A tip">
+                <p className="min-w-0 flex-1">
+                  🧭 A tip: Key {tip.key}&apos;s area lies {tip.direction} of where you were, {tip.band}.
+                </p>
+                <CloseX label="Close the tip" onClose={() => setTip(null)} />
+              </div>
             )}
             {done && (
               <button type="button" onClick={() => void openRecap()} className="h-10 rounded-xl bg-gold font-bold text-ink">
@@ -890,9 +906,10 @@ export function HuntPanel({
             )}
             {state.phase === "ended" && !done && <p className="text-muted">This hunt is over. {state.winnersFound} hunters finished.</p>}
             {feedback && (inArea || !feedback.hot) && (
-              <p role="status" className={`rounded-xl p-2 font-bold ${feedback.hot ? "bg-[#7a2e12] text-paper" : "bg-[#173b5c] text-paper"}`}>
-                {feedback.text}
-              </p>
+              <div role="status" data-feedback="" className={`flex items-start gap-2 rounded-xl p-2 font-bold ${feedback.hot ? "bg-[#7a2e12] text-paper" : "bg-[#173b5c] text-paper"}`}>
+                <p className="min-w-0 flex-1">{feedback.text}</p>
+                <CloseX label="Close this message" onClose={() => setFeedback(null)} />
+              </div>
             )}
           </div>
         )}
@@ -1401,5 +1418,22 @@ function RecapCard({ recap, huntId, username, onClose }: { recap: HuntRecap; hun
         </div>
       </div>
     </div>
+  );
+}
+
+/** A small ✕ for a message on the card: nothing stays there for good (owner, 22 Dec 2026). */
+function CloseX({ label, onClose }: { label: string; onClose: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClose}
+      aria-label={label}
+      title="Close"
+      className="-m-1 flex size-8 shrink-0 items-center justify-center rounded-lg text-paper/70 hover:bg-ink"
+    >
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+        <path d="M6 6l12 12M18 6L6 18" />
+      </svg>
+    </button>
   );
 }

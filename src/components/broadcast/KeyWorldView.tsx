@@ -67,13 +67,13 @@ export function KeyWorldView({
     const day = daylight(elevation);
     sky.copy(new THREE.Color("#0B1330")).lerp(new THREE.Color(kw.sky), day);
     fog.color.copy(sky);
-    hemi.intensity = 0.35 + 1.65 * day;
-    sun.intensity = 1.3 * day;
+    // The sky darkens and the street lamps glow at night, but the light on the people and things stays the day's, so
+    // clothes keep their colours (owner, 22 Dec 2026: "D cloth should remain the same no matter the daytime"); the
+    // warm lamp light round the hunter went too, as it tinted them
     const el2 = Math.max(8, elevation) * (Math.PI / 180), az = azimuth * (Math.PI / 180);
     sun.position.set(Math.sin(az) * Math.cos(el2) * 50, Math.sin(el2) * 50, -Math.cos(az) * Math.cos(el2) * 50);
     kw.setNight(1 - day);
-    const glow = new THREE.PointLight("#FFE2A8", 1.6 * (1 - day), 10, 1.5);
-    world.add(glow);
+    el.setAttribute("data-light", `${hemi.intensity}:${sun.intensity}`); // tests read it
 
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
     const fit = () => {
@@ -136,7 +136,6 @@ export function KeyWorldView({
       const shown = `${at.x.toFixed(1)},${at.z.toFixed(1)}`;
       if (el.dataset.at !== shown) el.dataset.at = shown; // where they stand (for the tests)
       animateAvatar(av, { mode: "walk", phase: "idle", moving: step > 0.002 ? 1 : 0, distance: step / AVATAR }, dt, now / 1000);
-      glow.position.set(at.x, 2.6, at.z);
       // The camera: behind them, a little above, swinging round as they turn (as their screen's)
       let d = av.root.rotation.y - yaw;
       d = Math.atan2(Math.sin(d), Math.cos(d));

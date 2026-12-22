@@ -32,6 +32,8 @@ const user = async (tag) => {
   const email = `weather-${tag}-${Date.now()}@example.com`, password = `T3st-${Math.random().toString(36).slice(2)}!`;
   const { data } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   ids.push(data.user.id);
+  // Test players are admins (a test_only hunt is theirs alone) and never prize winners
+  await admin.from("profiles").update({ is_admin: true, prize_eligible: false }).eq("id", data.user.id);
   return { id: data.user.id, email, password };
 };
 const signedIn = async (u) => {
@@ -54,7 +56,7 @@ try {
   const name = `Wet${Date.now() % 1000}`;
   await admin.from("profiles").update({ username: name, home_lng: PLACE.lng, home_lat: PLACE.lat, home_set_at: new Date().toISOString() }).eq("id", hunter.id);
   await admin.from("player_positions").upsert({ user_id: hunter.id, lng: PLACE.lng, lat: PLACE.lat, mode: "walk", energy: 100, updated_at: ago(20) });
-  const { data: hunt, error } = await admin.from("hunts").insert({ title: "Weather test (automated)", prize: "Nothing", winners: 1, starts_at: ago(3600), ends_at: new Date(Date.now() + 3600e3).toISOString(), published: true, all_day: true }).select("id").single();
+  const { data: hunt, error } = await admin.from("hunts").insert({ title: "Weather test (automated)", prize: "Nothing", winners: 1, starts_at: ago(3600), ends_at: new Date(Date.now() + 3600e3).toISOString(), published: true, test_only: true, all_day: true }).select("id").single();
   if (error) throw error;
   huntId = hunt.id;
   await admin.from("hunt_keys").insert({ hunt_id: huntId, n: 1, riddle: "Where?", category: "general", trial_kind: "sentries", area_lng: 139.2, area_lat: 35.2, area_radius_m: 500, spot_lng: 139.2, spot_lat: 35.2 });
@@ -80,7 +82,7 @@ try {
   const kept = await until(async () => (await admin.from("weather_cells").select("kind, symbol, temp, checked_at, expires_at").eq("cell", CELL).maybeSingle()).data, 60000);
   const mins = kept ? Math.round((Date.parse(kept.expires_at) - Date.now()) / 60000) : null;
   check("the game opens: the square's real weather looked up from MET Norway, and kept", !!kept?.symbol && !kept.symbol.startsWith("test_") && mins >= 10 && mins <= 60, kept && `${kept.symbol} → ${kept.kind}, ${kept.temp}°C, looked at again in ${mins} min`);
-  const chip = () => game.evaluate((nl) => [...document.querySelectorAll('[aria-label^="Weather"], [aria-label="Rain"], [aria-label="Storm"]')].map((e) => e.innerText.split(nl).join(" ")).join(" | "), NL);
+  const chip = () => game.evaluate((nl) => [...document.querySelectorAll("[data-weather]")].map((e) => e.innerText.split(nl).join(" ")).join(" | "), NL);
   const shown = await until(async () => { const c = await chip(); return c && c; });
   check("…shown on their screen with the temperature", !!shown && /°/.test(shown), shown);
 

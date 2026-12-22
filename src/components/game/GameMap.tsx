@@ -11152,17 +11152,41 @@ export function GameMap({
               hud.heat ||
               hud.lounge) && (
               <div className="flex flex-wrap items-center gap-1.5">
-                {hud.clock && (
-                  <div
-                    className={`${chip} ${hud.clock.night ? "bg-[#0B1630] text-[#C9D6FF]" : "bg-ink"}`}
-                    aria-label={`${hud.clock.text}${hud.clock.night ? ", night" : ""}${hud.clock.rush ? ", rush hour" : ""}`}
-                    title={hud.clock.night ? "Night: taxis charge a night fare, buses come less often" : "Local time"}
-                  >
-                    <span aria-hidden="true">{hud.clock.night ? "🌙" : "☀️"}</span>
-                    {hud.clock.text}
-                    {hud.clock.rush && <span className="text-[#F28C28]">· rush hour</span>}
-                  </div>
-                )}
+                {/* The time and the weather in one (owner, 22 Dec 2026: "the time already shows the weather icon, so
+                    having a separate one do not make sense"): the sky's icon (rain or a storm, real or a Rain Charm's,
+                    first), the local time, the temperature, how much the rain slows them, rush hour. */}
+                {(hud.clock || hud.weather || hud.rain) &&
+                  (() => {
+                    const night = !!hud.clock?.night;
+                    const rain = hud.rain;
+                    const icon = rain ? (rain.storm ? "⛈️" : "🌧") : hud.weather ? weatherIcon(hud.weather, night) : night ? "🌙" : "☀️";
+                    const sky = rain ? (rain.storm ? "A storm" : "Rain") : hud.weather ? weatherWords(hud.weather) : null;
+                    const temp = hud.weather?.temp != null ? `${Math.round(hud.weather.temp)}°` : null;
+                    const slow = rain?.slowed ? (rain.storm ? "−30%" : "−20%") : null;
+                    const label = [
+                      hud.clock && `${hud.clock.text}${night ? ", night" : ""}${hud.clock.rush ? ", rush hour" : ""}`,
+                      sky && `${sky}${temp ? `, ${temp}` : ""}${slow ? `, ${rain?.storm ? 30 : 20}% slower on foot or bike` : ""}`,
+                    ].filter(Boolean).join(". ");
+                    const title = [
+                      hud.clock && (night ? "Night: taxis charge a night fare, buses come less often" : "Local time"),
+                      rain?.slowed ? `${rain.storm ? "A storm" : "Rain"}: ${rain.storm ? 30 : 20}% slower on foot or bike` : sky && hud.weather ? `${sky} (MET Norway)` : sky,
+                    ].filter(Boolean).join(" · ");
+                    return (
+                      <div
+                        className={`${chip} ${rain ? (rain.storm ? "bg-[#2A1F4A]" : "bg-[#173B5C]") : night ? "bg-[#0B1630] text-[#C9D6FF]" : "bg-ink"}`}
+                        aria-label={label}
+                        title={title}
+                        data-clock={hud.clock?.text ?? ""}
+                        data-weather={rain ? (rain.storm ? "storm" : "rain") : (hud.weather?.kind ?? "")}
+                      >
+                        <span aria-hidden="true">{icon}</span>
+                        {hud.clock ? hud.clock.text : !temp && sky}
+                        {temp && <span className={hud.clock ? "text-paper/70" : ""}>{temp}</span>}
+                        {slow && <span className="text-[#F28C28]">{slow}</span>}
+                        {hud.clock?.rush && <span className="text-[#F28C28]">· rush hour</span>}
+                      </div>
+                    );
+                  })()}
                 {hud.redLight !== null && (
                   <div className={`${chip} bg-danger`} aria-label={`Red light: green in ${hud.redLight} seconds`} title="Stopped at a red light">
                     <span aria-hidden="true">🚦</span>
@@ -11318,24 +11342,6 @@ export function GameMap({
                     <span aria-hidden="true">🔒</span>
                     Key {hud.dome.key} · {hud.dome.minutesLeft} min
                   </div>
-                )}
-                {hud.rain ? (
-                  <div
-                    className={`${chip} ${hud.rain.storm ? "bg-[#2A1F4A]" : "bg-[#173B5C]"}`}
-                    aria-label={hud.rain.storm ? "Storm" : "Rain"}
-                    title={hud.rain.slowed ? `${hud.rain.storm ? "A storm" : "Rain"}: ${hud.rain.storm ? 30 : 20}% slower on foot or bike` : hud.rain.storm ? "A storm" : "Rain"}
-                  >
-                    <span aria-hidden="true">{hud.rain.storm ? "⛈️" : "🌧"}</span>
-                    {hud.rain.slowed ? (hud.rain.storm ? "−30%" : "−20%") : hud.rain.storm ? "Storm" : "Rain"}
-                    {hud.weather?.temp != null && <span className="text-paper/70">{Math.round(hud.weather.temp)}°</span>}
-                  </div>
-                ) : (
-                  hud.weather && (
-                    <div className={`${chip} bg-ink`} aria-label={`Weather: ${weatherWords(hud.weather)}`} title={`${weatherWords(hud.weather)} (MET Norway)`} data-weather={hud.weather.kind}>
-                      <span aria-hidden="true">{weatherIcon(hud.weather, !!hud.clock?.night)}</span>
-                      {hud.weather.temp != null ? `${Math.round(hud.weather.temp)}°` : weatherWords(hud.weather)}
-                    </div>
-                  )
                 )}
                 {hud.hunters > 0 && (
                   <div className={`${chip} bg-ink`} aria-label={hud.hunters > hud.huntersShown ? `${hud.hunters} other hunters nearby, the nearest ${hud.huntersShown} on the map` : `${hud.hunters} other hunters nearby`} title={hud.hunters > hud.huntersShown ? `Hunters nearby: the nearest ${hud.huntersShown} on the map, ${hud.hunters - hud.huntersShown} more around` : "Hunters nearby"} data-hunters={hud.hunters} data-hunters-shown={hud.huntersShown}>

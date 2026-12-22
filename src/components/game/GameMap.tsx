@@ -100,7 +100,7 @@ type Hud = {
   leads: number;
   /** Turn waiting for the next junction: −1 left, +1 right. */
   turn: -1 | 0 | 1;
-  /** What you're riding: fuel and engine (motor vehicles you own), tyres (your bicycle), and the rental meter. */
+  /** What you're riding: fuel and engine (motor vehicles you own), tyres (any vehicle you own), and the rental meter. */
   vehicle: { kind: VehicleKind; source: "owned" | "rented"; fuel: number | null; tyre: number | null; engine: number | null; meter: string | null } | null;
   /** Names of the petrol station and place to eat within reach, if any. */
   services: { fuel: string | null; food: string | null };
@@ -1771,11 +1771,13 @@ export function GameMap({
         const engine = mine && mine.kind !== "bicycle" ? mine.engine : null;
         // A flat tyre: pushing the bicycle at walking pace; soft tyres: a little slower.
         vehicleFactor = tyre === null ? 1 : tyre <= 0 ? movement.MODES.walk.kmh / movement.MODES.bicycle.kmh : tyre < 20 ? 0.85 : 1;
+        // On the chip, every vehicle of yours shows its tyres, and a motorbike or car its engine, all the time like the
+        // fuel (owner, 22 Dec 2026: "It says tyres worn out. but no maintance icon on the screen like the fuel icon")
         applySpeed();
         setHud((h) => ({
           ...h,
           mode: traveller.mode,
-          vehicle: kind ? { kind, source: rental ? "rented" : "owned", fuel, tyre, engine, meter: meterText() } : null,
+          vehicle: kind ? { kind, source: rental ? "rented" : "owned", fuel, tyre: mine ? mine.tyre : null, engine, meter: meterText() } : null,
         }));
       }
 
@@ -11502,10 +11504,10 @@ export function GameMap({
                       <span className={hud.vehicle.fuel < 15 ? "text-danger" : ""} title="Fuel">⛽ {Math.round(hud.vehicle.fuel)}%</span>
                     )}
                     {hud.vehicle.tyre != null && (
-                      <span className={hud.vehicle.tyre < 40 ? "text-danger" : ""} title="Tyres">{hud.vehicle.tyre <= 0 ? "🛞 flat" : `🛞 ${Math.round(hud.vehicle.tyre)}%`}</span>
+                      <span className={hud.vehicle.tyre < 40 ? "text-danger" : ""} title="Tyres" data-hud-tyre={Math.round(hud.vehicle.tyre)}>{hud.vehicle.tyre <= 0 ? "🛞 flat" : `🛞 ${Math.round(hud.vehicle.tyre)}%`}</span>
                     )}
-                    {hud.vehicle.engine != null && hud.vehicle.engine < 50 && (
-                      <span className={hud.vehicle.engine < 30 ? "text-danger" : ""} title="Engine">🔧 {Math.round(hud.vehicle.engine)}%</span>
+                    {hud.vehicle.engine != null && (
+                      <span className={hud.vehicle.engine < 30 ? "text-danger" : ""} title="Engine" data-hud-engine={Math.round(hud.vehicle.engine)}>🔧 {Math.round(hud.vehicle.engine)}%</span>
                     )}
                     {hud.vehicle.meter && <span className="font-semibold text-muted" title="Rental meter">{hud.vehicle.meter}</span>}
                   </div>

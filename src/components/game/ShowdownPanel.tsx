@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { PUZZLE_NAMES, type PuzzleKind } from "@/game/puzzles/names";
 import { PuzzleBoard, preloadWords } from "./puzzles/lazy";
 import { GameKeys } from "./puzzles/GameKeys";
+import { BigClock } from "./puzzles/RiddleStage";
 import { cue } from "@/game/sound";
 
 /**
@@ -136,6 +138,7 @@ export function ShowdownPanel({ view, skew, api }: { view: ShowdownView; skew: n
     const t = window.setInterval(() => setNow(Date.now() + skew), 200);
     return () => window.clearInterval(t);
   }, [skew]);
+  const here = useSyncExternalStore(noChange, () => true, () => false);
   const [busy, setBusy] = useState(false);
   const [board, setBoard] = useState<{ kind: string; puzzle: unknown } | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -202,7 +205,17 @@ export function ShowdownPanel({ view, skew, api }: { view: ShowdownView; skew: n
     [api, busy],
   );
 
-  let body: React.ReactNode;
+  const [myShare, setMyShare] = useState(0);
+  const progress = useCallback(
+    (share: number) => {
+      setMyShare(share);
+      api.progress(share);
+    },
+    [api],
+  );
+
+  let body: React.ReactNode = null;
+  let fight: React.ReactNode = null;
   if (view.status === "challenged") {
     const left = secs(Date.parse(view.createdAt) + 20_000 - now);
     body =
@@ -214,13 +227,13 @@ export function ShowdownPanel({ view, skew, api }: { view: ShowdownView; skew: n
               ? "A duel at the supply drop. Pick your battle: you both get the same puzzle, and the first right answer wins. Lose, and your drop puzzles are wiped and you're thrown 2 km away."
               : `They want your Key ${view.keyN}. Pick your battle: you both get the same puzzle, and the first right answer wins. Lose, and they take the key.`}
           </p>
-          <div className="grid w-full gap-2">
+          <div className="grid w-full gap-2 short:grid-cols-2">
             {view.offered.map((k) => (
               <button key={k} type="button" disabled={busy} onClick={() => void pick(k)} className="flex h-12 items-center gap-3 rounded-xl bg-gold px-4 text-left text-base font-extrabold text-ink active:scale-95 disabled:opacity-50" data-showdown-pick={k}>
                 <span aria-hidden="true">{KIND_ICON[k] ?? "🧩"}</span> {kindName(k)}
               </button>
             ))}
-            <button type="button" disabled={busy} onClick={() => void pick("run")} className="h-12 rounded-xl border-[1.5px] border-paper/40 px-4 text-base font-bold text-paper active:scale-95 disabled:opacity-50" data-showdown-run>
+            <button type="button" disabled={busy} onClick={() => void pick("run")} className="h-12 rounded-xl border-[1.5px] border-paper/40 px-4 text-base font-bold text-paper active:scale-95 disabled:opacity-50 short:col-span-2" data-showdown-run>
               🏃 Run: get 300 m away in 30 s
             </button>
           </div>
@@ -253,46 +266,77 @@ export function ShowdownPanel({ view, skew, api }: { view: ShowdownView; skew: n
       );
   } else if (view.status === "fight") {
     const toGo = secs(starts - now);
-    const left = secs(ends - now);
-    body = (
-      <>
-        <div className="flex w-full items-center justify-between gap-2 text-sm font-extrabold">
-          <span className="truncate text-gold">{me.name} (you)</span>
-          <span className="text-paper/60">vs</span>
-          <span className="truncate text-[#FF8FA3]">{them.name}</span>
+    const left = live ? Math.max(0, (ends - now) / 1000) : null;
+    const total = Math.max(1, Math.round((ends - starts) / 1000));
+    const mine = board ? myShare : 0;
+    // Its own page, like every other puzzle (owner, 22 Dec 2026: "I just had a showdown with someone. IT was nice, can you
+    // make it a full screen like the others"): the clock big on the right, the race under it, then the board alone
+    fight = (
+      <div className="flex min-h-full flex-col" data-keys-scope="">
+        <div className="sticky top-0 z-10 flex items-center gap-3 bg-ink/95 px-4 pb-2 pt-3 backdrop-blur-sm [--top:0.75rem] short:pb-1 short:[--top:0.375rem]" style={{ paddingTop: "max(var(--top), env(safe-area-inset-top))" }}>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#FF8FA3]">⚔️ {atDrop ? "Duel · Supply drop" : `Showdown · Key ${view.keyN}`}</p>
+            <p className="truncate font-display text-xl font-extrabold leading-tight min-[420px]:text-2xl short:text-xl">
+              <span aria-hidden="true">{KIND_ICON[view.kind ?? ""] ?? "🧩"}</span> {kindName(view.kind ?? "")}
+            </p>
+          </div>
+          <BigClock left={left} seconds={total} />
         </div>
-        <div className="flex w-full items-center gap-2" aria-label={`${them.name}'s progress`}>
-          <span className="text-xs text-paper/70">{them.name}</span>
-          <div className="h-2 flex-1 overflow-hidden rounded-full bg-ink-2">
-            <div className="h-full rounded-full bg-[#FF4D6D] transition-[width] duration-500" style={{ width: `${Math.round(view.theirProgress * 100)}%` }} />
+        <div className="h-2 w-full bg-line short:h-1.5" aria-hidden="true">
+          <div
+            className={`h-full transition-[width] duration-200 ${left !== null && left <= 10 ? "bg-danger" : "bg-[#FF4D6D]"}`}
+            style={{ width: `${left === null ? 100 : Math.max(0, Math.min(1, left / total)) * 100}%` }}
+          />
+        </div>
+        {/* The race: you and them, the same puzzle (sideways, one line) */}
+        <div className="loota-keys-hide-tiny grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-4 pt-3 short:pt-1.5" data-showdown-race="">
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="truncate text-sm font-extrabold text-gold short:text-xs">{me.name} (you)</span>
+            <div className="h-2 overflow-hidden rounded-full bg-ink-2" aria-label="Your progress">
+              <div className="h-full rounded-full bg-gold transition-[width] duration-500" style={{ width: `${Math.round(mine * 100)}%` }} />
+            </div>
+          </div>
+          <span className="font-display text-lg font-extrabold text-paper/50 short:text-sm">vs</span>
+          <div className="flex min-w-0 flex-col gap-1 text-right">
+            <span className="truncate text-sm font-extrabold text-[#FF8FA3] short:text-xs">{them.name}</span>
+            <div className="h-2 overflow-hidden rounded-full bg-ink-2" aria-label={`${them.name}'s progress`}>
+              <div className="ml-auto h-full rounded-full bg-[#FF4D6D] transition-[width] duration-500" style={{ width: `${Math.round(view.theirProgress * 100)}%` }} />
+            </div>
           </div>
         </div>
         {!live ? (
-          <p className="py-6 text-6xl font-extrabold tabular-nums text-gold" data-showdown-countdown>
-            {toGo || "GO!"}
-          </p>
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 py-8 text-center short:flex-row short:gap-10 short:py-3">
+            <div className="flex flex-col items-center gap-2">
+              <p className="text-sm font-bold uppercase tracking-widest text-muted">The same puzzle for both</p>
+              <p className="max-w-sm text-base font-bold text-paper/85">{PUZZLE_NAMES[view.kind as PuzzleKind]?.rule}</p>
+              <p className="text-xs text-paper/60">First right answer wins · 2 tries each</p>
+            </div>
+            <p className="font-display text-[7rem] font-extrabold leading-none tabular-nums text-gold short:text-8xl" data-showdown-countdown>
+              {toGo || "GO!"}
+            </p>
+          </div>
         ) : (
           <>
-            <p className="flex w-full items-center justify-between text-xs font-bold">
-              <span>
-                {KIND_ICON[view.kind ?? ""] ?? "🧩"} {kindName(view.kind ?? "")} · {PUZZLE_NAMES[view.kind as PuzzleKind]?.rule}
-              </span>
-              <span className={`tabular-nums ${left <= 10 ? "text-danger-text" : "text-gold"}`}>{left}s</span>
-            </p>
-            {note && <p className="text-xs font-bold text-gold">{note}</p>}
-            <div className="w-full" data-showdown-board={view.kind ?? ""} data-keys-scope="">
+            <div className="flex flex-1 flex-col items-center px-4 pb-4 pt-4 short:pb-2 short:pt-2 [@media(max-height:340px)]:py-1" data-showdown-board={view.kind ?? ""}>
               {board ? (
-                <PuzzleBoard kind={board.kind} puzzle={board.puzzle} warn={false} disabled={busy || view.myTries >= 2} onDone={(a) => void done(a)} onProgress={api.progress} />
+                <PuzzleBoard kind={board.kind} puzzle={board.puzzle} warn={false} disabled={busy || view.myTries >= 2} onDone={(a) => void done(a)} onProgress={progress} />
               ) : (
                 <p className="text-sm text-paper/70">…</p>
               )}
-              {/* Loota's own keyboard (touch screens), so the phone's doesn't cover the duel (owner, 22 Dec 2026) */}
-              <GameKeys className="-mx-2 mt-2 rounded-xl" />
             </div>
-            <p className="text-[11px] text-paper/60">{2 - view.myTries} {2 - view.myTries === 1 ? "try" : "tries"} left</p>
+            {note && (
+              <p role="status" className="mx-4 mb-2 rounded-lg bg-danger/20 px-2 py-1.5 text-center text-sm font-bold text-paper">
+                {note}
+              </p>
+            )}
+            <p className="loota-keys-hide-short pb-2 text-center text-[11px] text-paper/60">
+              {2 - view.myTries} {2 - view.myTries === 1 ? "try" : "tries"} left
+            </p>
           </>
         )}
-      </>
+        {/* Loota's own keyboard (touch screens), so the phone's doesn't cover the duel (owner, 22 Dec 2026) */}
+        {live && <GameKeys />}
+      </div>
     );
   } else {
     const won = view.winner === me.id;
@@ -319,26 +363,40 @@ export function ShowdownPanel({ view, skew, api }: { view: ShowdownView; skew: n
             : `${them.name} won and kept the key. You lost your ${view.stake} coins and were thrown 2 km away.`;
     body = (
       <>
-        <h2 className="font-display text-3xl font-extrabold">{view.status === "escaped" ? "🏃" : won ? "🏆" : "💀"} {view.status === "escaped" ? "Got away" : won ? "You win!" : "You lose"}</h2>
+        <h2 className="font-display text-5xl font-extrabold short:text-4xl">{view.status === "escaped" ? "🏃" : won ? "🏆" : "💀"} {view.status === "escaped" ? "Got away" : won ? "You win!" : "You lose"}</h2>
         <p className="text-base text-paper/90" data-showdown-result={view.status}>
           {text}
         </p>
-        <button type="button" onClick={api.dismiss} className="h-11 w-full rounded-xl bg-gold text-base font-extrabold text-ink">
+        <button type="button" onClick={api.dismiss} className="h-12 w-full max-w-xs rounded-xl bg-gold text-base font-extrabold text-ink">
           OK
         </button>
       </>
     );
   }
 
-  return (
-    <div className="pointer-events-auto fixed inset-0 z-40 flex items-end justify-center bg-ink/60 sm:items-center" role="dialog" aria-label="Showdown" data-showdown={view.status}>
-      <div className="flex max-h-[92dvh] w-full flex-col items-center gap-3 overflow-y-auto rounded-t-3xl bg-ink p-4 text-center text-paper ring-2 ring-[#FF4D6D] sm:max-w-md sm:rounded-3xl" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
-        <p className="text-xs font-extrabold uppercase tracking-[0.25em] text-[#FF8FA3]">⚔️ {atDrop ? "Duel · Supply drop" : `Showdown · Key ${view.keyN}`}</p>
-        {body}
-      </div>
-    </div>
+  if (!here) return null;
+  // The whole page, above the map and the 3D world, like a key's puzzle (not the browser's full screen: iPhones can't)
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Showdown"
+      data-showdown={view.status}
+      className="pointer-events-auto fixed inset-0 z-[65] overflow-y-auto overscroll-contain bg-ink text-paper"
+      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+    >
+      {fight ?? (
+        <div className="flex min-h-full flex-col items-center justify-center gap-4 px-5 py-8 text-center short:gap-2.5 short:py-3">
+          <p className="text-xs font-extrabold uppercase tracking-[0.25em] text-[#FF8FA3]">⚔️ {atDrop ? "Duel · Supply drop" : `Showdown · Key ${view.keyN}`}</p>
+          <div className="flex w-full max-w-md flex-col items-center gap-3 short:max-w-2xl short:gap-2">{body}</div>
+        </div>
+      )}
+    </div>,
+    document.body,
   );
 }
+
+const noChange = () => () => {};
 
 /** A showdown as the broadcast's viewers see it: who against whom, for which key, both their progress, how it ended. */
 export type BroadcastShowdownData = {

@@ -262,7 +262,7 @@ try {
   const port = async (code) => (await admin.from("transit_stops").select("id, name, code, lng, lat").eq("kind", "plane").eq("code", code).single()).data;
   const LOS = await port("LOS"), ABV = await port("ABV");
   const abuja = { lng: 7.4951, lat: 9.0579 };
-  const atPort = (n, p) => admin.from("mirror_copies").update({ path: [[p.lng, p.lat]], path_m: 0, gone_m: 0, leg_end_m: 0, mode: "walk", state: "go", state_until: null, note: null, departed_at: ago(0), settled_at: ago(0) }).eq("user_id", A.id).eq("n", n);
+  const atPort = (n, p) => admin.from("mirror_copies").update({ path: [[p.lng, p.lat]], path_m: 0, gone_m: 0, leg_end_m: 0, mode: "walk", state: "go", state_until: null, note: null, plan: null, ride_mps: null, departed_at: ago(0), settled_at: ago(0) }).eq("user_id", A.id).eq("n", n);
   await atPort(1, LOS);
   await admin.from("player_positions").update({ energy: 100 }).eq("user_id", A.id);
   const near1 = await A.rpc("mirror_flight", { p_n: 1, p_to_lng: north(300).lng, p_to_lat: north(300).lat });
@@ -280,7 +280,7 @@ try {
   st = await A.rpc("mirror_state");
   c1 = st.copies.find((c) => c.n === 1);
   check("at the airport: checking in, the fare paid from A's coins", c1.state === "checkin" && c1.note === `fare:${fl.fare}` && st.coins === coins0 - fl.fare && metres(c1, LOS) < 5, `${c1.state} ${c1.note} 🪙${coins0} → ${st.coins}`);
-  check("…the trip ahead: fly, then walk", JSON.stringify(c1.trip?.map((l) => l.k)) === '["fly","walk"]', JSON.stringify(c1.trip));
+  check("…the trip ahead: the flight, then walk", JSON.stringify(c1.trip?.map((l) => [l.k, l.mode])) === '[["ride","plane"],["walk",null]]', JSON.stringify(c1.trip));
   const { data: ticket } = await admin.from("coin_transactions").select("amount, kind, reason").eq("user_id", A.id).ilike("reason", "Plane ticket%");
   check("…a ticket on A's coin record", ticket?.length === 1 && ticket[0].amount === -fl.fare && ticket[0].kind === "spend", JSON.stringify(ticket));
   const { data: motoRow } = await admin.from("player_vehicles").select("in_use, stranded_at, lng, lat").eq("user_id", A.id).eq("kind", "motorbike").single();
@@ -317,6 +317,67 @@ try {
   await admin.rpc("apply_coin_change", { p_user: A.id, p_amount: 1000, p_kind: "admin", p_reason: "Mirror test", p_reference: null });
   c2f = (await A.rpc("mirror_state")).copies.find((c) => c.n === 2);
   check("…coins in: it checks in", c2f.state === "checkin" && c2f.note === `fare:${fl2.fare}`, `${c2f.state} ${c2f.note}`);
+
+  // ---- A train (owner, 22 Dec 2026: "build the buses and trains too"): Yaba station → Ikeja on the Lagos Red Line
+  const yabaStn = { lng: 3.3699982, lat: 6.5114693 }, ikejaStn = { lng: 3.3373455, lat: 6.5919092 };
+  const nearIkeja = { lng: 3.3380, lat: 6.5925 };
+  await atPort(1, yabaStn);
+  const coinsT = (await A.rpc("mirror_state")).coins;
+  const tr = await A.rpc("mirror_trips", { p_n: 1, p_to_lng: nearIkeja.lng, p_to_lat: nearIkeja.lat });
+  const trainT = tr?.trips?.find((t) => t.kind === "train"), busT = tr?.trips?.find((t) => t.kind === "bus");
+  check("to Ikeja: a train from Yaba to Ikeja on the Red Line (11 coins, 30 s wait, the game's ride time)", trainT?.from.name === "Yaba" && trainT.to.name === "Ikeja" && trainT.line === "Lagos Red Line" && Math.abs(trainT.rideM - 10676) < 5 && trainT.fare === 11 && trainT.waitS === 30 && trainT.rideS === 95, JSON.stringify(trainT));
+  check("…and a bus; no flight across town", !!busT && busT.waitS === 20 && !tr.trips.some((t) => t.kind === "plane"), JSON.stringify(tr?.trips?.map((t) => t.kind)));
+  const st1 = await A.rpc("mirror_send_trip", { p_n: 1, p_kind: "train", p_path: [[yabaStn.lng, yabaStn.lat], [yabaStn.lng + 0.001, yabaStn.lat]], p_mode: "walk", p_from: trainT.from.id, p_to: trainT.to.id, p_ride: null, p_after: [[ikejaStn.lng, ikejaStn.lat], [nearIkeja.lng, nearIkeja.lat]] });
+  check("Copy 1 sent by train", st1?.ok && st1.trip === "train" && st1.fare === 11, JSON.stringify(st1));
+  const wrongLine = await A.rpc("mirror_send_trip", { p_n: 2, p_kind: "train", p_path: [[LOS.lng, LOS.lat], [yabaStn.lng, yabaStn.lat]], p_mode: "walk", p_from: trainT.from.id, p_to: 306101, p_ride: null, p_after: [[3.3737104, 6.5017742], [3.374, 6.502]] });
+  check("…a train between two lines: refused", wrongLine?.ok === false && wrongLine.reason === "route", JSON.stringify(wrongLine));
+  await wind(A.id, 1, 15);
+  st = await A.rpc("mirror_state");
+  c1 = st.copies.find((c) => c.n === 1);
+  check("at Yaba station: ticket bought, waiting for the train", c1.state === "checkin" && c1.note === "fare:11" && st.coins === coinsT - 11 && JSON.stringify(c1.trip?.map((l) => [l.k, l.mode])) === '[["ride","train"],["walk",null]]', `${c1.state} ${c1.note} 🪙${coinsT} → ${st.coins}`);
+  const { data: tTicket } = await admin.from("coin_transactions").select("amount, reason").eq("user_id", A.id).ilike("reason", "Train ticket%");
+  check("…a train ticket on A's coin record", tTicket?.length === 1 && tTicket[0].amount === -11 && /Ikeja/.test(tTicket[0].reason), JSON.stringify(tTicket));
+  await wind(A.id, 1, 0, { state_until: ago(1) });
+  st = await A.rpc("mirror_state");
+  c1 = st.copies.find((c) => c.n === 1);
+  check("on the train: along the line's own track, at the game's pace (95 s)", c1.mode === "train" && c1.note === "riding" && Math.abs(c1.pathM - 10676) < 1500 && c1.path.length > 5 && Math.abs(c1.pathM / c1.speed - 95) < 1, `${c1.mode} ${c1.note} ${c1.pathM.toFixed(0)} m, ${c1.path.length} points, ${(c1.pathM / c1.speed).toFixed(1)} s`);
+  await admin.from("player_positions").update({ lng: yabaStn.lng, lat: yabaStn.lat + 0.0003, updated_at: ago(60) }).eq("user_id", B.id);
+  check("…no one sees a copy on the train", !(await B.rpc("hunters_near")).hunters.some((h) => h.id === `${A.id}:m1`));
+  const posT = await posOf(A);
+  check("…can't become it", (await A.rpc("mirror_become", { p_n: 1, p_lng: posT.lng, p_lat: posT.lat }))?.reason === "riding");
+  await wind(A.id, 1, 120);
+  st = await A.rpc("mirror_state");
+  c1 = st.copies.find((c) => c.n === 1);
+  check("got off at Ikeja and walked to the place", c1.mode === "walk" && c1.note === "alighted" && metres(c1, nearIkeja) < 30 && !c1.trip, `${c1.mode} ${c1.note} ${metres(c1, nearIkeja).toFixed(0)} m off`);
+
+  // ---- A bus across town (its own road, given by the phone), and long buses from motor park to motor park
+  await atPort(2, yaba);
+  const tb = await A.rpc("mirror_trips", { p_n: 2, p_to_lng: nearIkeja.lng, p_to_lat: nearIkeja.lat });
+  const bus = tb.trips.find((t) => t.kind === "bus");
+  const road = [[bus.from.lng, bus.from.lat], [bus.from.lng, bus.to.lat], [bus.to.lng, bus.to.lat]];
+  const roadM = metres({ lng: road[0][0], lat: road[0][1] }, { lng: road[1][0], lat: road[1][1] }) + metres({ lng: road[1][0], lat: road[1][1] }, { lng: road[2][0], lat: road[2][1] });
+  const busFare = 3 + Math.ceil(roadM / 1000), busS = Math.min(210, 45 + (roadM / 1000) * 4);
+  const coinsB = (await A.rpc("mirror_state")).coins;
+  const sb = await A.rpc("mirror_send_trip", { p_n: 2, p_kind: "bus", p_path: [[yaba.lng, yaba.lat], [bus.from.lng, bus.from.lat]], p_mode: "walk", p_from: bus.from.id, p_to: bus.to.id, p_ride: road, p_after: [[bus.to.lng, bus.to.lat], [nearIkeja.lng, nearIkeja.lat]] });
+  check("Copy 2 sent by bus, the fare on the bus's road", sb?.ok && sb.trip === "bus" && sb.fare === busFare, `${JSON.stringify(sb)} want 🎫${busFare}`);
+  await wind(A.id, 2, Math.ceil(bus.from.metres / WALK) + 3);
+  st = await A.rpc("mirror_state");
+  let c2b = st.copies.find((c) => c.n === 2);
+  check("at the bus stop: fare paid, waiting for the bus", c2b.state === "checkin" && c2b.note === `fare:${busFare}` && st.coins === coinsB - busFare, `${c2b.state} ${c2b.note}`);
+  const { data: bTicket } = await admin.from("coin_transactions").select("amount, reason").eq("user_id", A.id).ilike("reason", "Bus fare%");
+  check("…a bus fare on A's coin record", bTicket?.length === 1 && bTicket[0].amount === -busFare, JSON.stringify(bTicket));
+  await wind(A.id, 2, 0, { state_until: ago(1) });
+  st = await A.rpc("mirror_state");
+  c2b = st.copies.find((c) => c.n === 2);
+  check("on the bus, along its road, at the game's pace", c2b.mode === "bus" && c2b.note === "riding" && Math.abs(c2b.pathM - roadM) < 5 && Math.abs(c2b.pathM / c2b.speed - busS) < 1, `${c2b.pathM.toFixed(0)} m, ${(c2b.pathM / c2b.speed).toFixed(1)} s, want ${roadM.toFixed(0)} m ${busS.toFixed(1)} s`);
+  check("…can't be challenged", !(await B.rpc("showdown_targets")).some((t) => t.id === `copy:${A.id}:2`));
+  check("…nor sent elsewhere", (await A.rpc("mirror_send", { p_n: 2, p_path: [[c2b.lng, c2b.lat], [c2b.lng + 0.001, c2b.lat]], p_mode: "walk" }))?.reason === "riding");
+  await wind(A.id, 2, Math.ceil(busS) + 5);
+  c2b = (await A.rpc("mirror_state")).copies.find((c) => c.n === 2);
+  check("got off the bus and walks on", c2b.mode === "walk" && c2b.note === "alighted", `${c2b.mode} ${c2b.note}`);
+  const tl = await A.rpc("mirror_trips", { p_n: 1, p_to_lng: abuja.lng, p_to_lat: abuja.lat });
+  const longBus = tl.trips.find((t) => t.kind === "bus");
+  check("to Abuja: a long bus between motor parks (at most 10 min), a flight, no train (its last station is 110 km off)", !tl.trips.some((t) => t.kind === "train") && longBus && longBus.rideM > 400000 && longBus.rideS <= 600 && longBus.fare === 20 + Math.ceil((longBus.rideM / 1000) * 0.4) && tl.trips.some((t) => t.kind === "plane"), JSON.stringify(tl.trips.map((t) => [t.kind, t.from.name, t.to.name, t.rideM, t.rideS])));
 } catch (e) {
   fails++;
   console.log("ERROR", e.message);

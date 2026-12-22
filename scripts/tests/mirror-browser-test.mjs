@@ -199,11 +199,33 @@ try {
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await wait(2500);
 
-  // ---- Far away: Copy 1 stands in Abuja; a spot in Lagos offers a flight (✈️ ABV → LOS), and a tap sends it
+  // ---- Across town: Copy 1 stands at Ikeja station; a spot in Yaba offers a bus and a train (Red Line), and a tap sends it
   const { data: before } = await admin.from("mirror_copies").select("path, path_m, gone_m, leg_end_m, mode, state, note, departed_at, settled_at").eq("user_id", me.id).eq("n", 1).single();
+  const ikeja = { lng: 3.3373455, lat: 6.5919092 };
+  const atIkeja = new Date().toISOString();
+  await admin.from("mirror_copies").update({ path: [[ikeja.lng, ikeja.lat]], path_m: 0, gone_m: 0, leg_end_m: 0, mode: "walk", state: "go", note: null, departed_at: atIkeja, settled_at: atIkeja }).eq("user_id", me.id).eq("n", 1);
+  await wait(11000);
+  await tapMap(70, 260);
+  await wait(800);
+  await click('[data-mirror-copy="1"]');
+  let rides = [];
+  for (let i = 0; i < 20 && rides.length < 2; i++) {
+    await wait(1000);
+    rides = await page.evaluate(() => [...document.querySelectorAll("[data-mirror-trip]")].map((b) => `${b.dataset.mirrorTrip}|${b.textContent}`));
+  }
+  const trainBtn = rides.find((r) => r.startsWith("train|")) ?? "";
+  check("a spot 10 km from Copy 1: a bus and a train (Ikeja → Yaba, Red Line) with the fare, no flight", rides.some((r) => /^bus\|.*Bus: Ikeja/u.test(r)) && /Train: Ikeja → (Yaba|Mobolaji)/.test(trainBtn) && /Lagos Red Line/.test(trainBtn) && /🎫 \d+ coins/u.test(trainBtn) && !rides.some((r) => r.startsWith("plane")), rides.join(" / "));
+  await shot("4d-bus-train");
+  await click('[data-mirror-trip="train"]');
+  await wait(6000);
+  const { data: byTrain } = await admin.from("mirror_copies").select("plan").eq("user_id", me.id).eq("n", 1).single();
+  check("…tapped: Copy 1 goes for the train (Red Line), then walks on", byTrain?.plan?.map((l) => `${l.k}:${l.mode ?? ""}`).join(",") === "checkin:train,ride:train,walk:", JSON.stringify(byTrain?.plan?.map((l) => [l.k, l.mode])));
+  check("…the window closed", !(await page.$("[data-mirror-ask]")));
+
+  // ---- Far away: Copy 1 stands in Abuja; a spot in Lagos offers a flight (✈️ ABV → LOS), and a tap sends it
   const abuja = { lng: 7.4951, lat: 9.0579 };
   const nowIso = new Date().toISOString();
-  await admin.from("mirror_copies").update({ path: [[abuja.lng, abuja.lat]], path_m: 0, gone_m: 0, leg_end_m: 0, mode: "walk", state: "go", note: null, departed_at: nowIso, settled_at: nowIso }).eq("user_id", me.id).eq("n", 1);
+  await admin.from("mirror_copies").update({ path: [[abuja.lng, abuja.lat]], path_m: 0, gone_m: 0, leg_end_m: 0, mode: "walk", state: "go", state_until: null, note: null, plan: null, ride_mps: null, departed_at: nowIso, settled_at: nowIso }).eq("user_id", me.id).eq("n", 1);
   await wait(11000); // (the phone's next word from the server)
   await tapMap(70, 260);
   await wait(800);
@@ -218,7 +240,7 @@ try {
   await click("[data-mirror-fly]");
   await wait(6000);
   const { data: flown } = await admin.from("mirror_copies").select("plan, mode, path_m, state").eq("user_id", me.id).eq("n", 1).single();
-  check("…tapped: Copy 1 heads for Abuja airport, then check-in, flight and walk", flown?.plan?.length === 3 && flown.plan.map((l) => l.k).join(",") === "checkin,fly,walk" && flown.path_m > 1000, JSON.stringify({ ...flown, plan: flown?.plan?.map((l) => l.k) }));
+  check("…tapped: Copy 1 heads for Abuja airport, then check-in, flight and walk", flown?.plan?.length === 3 && flown.plan.map((l) => `${l.k}:${l.mode ?? ""}`).join(",") === "checkin:plane,ride:plane,walk:" && flown.path_m > 1000, JSON.stringify({ ...flown, plan: flown?.plan?.map((l) => l.k) }));
   check("…the window closed", !(await page.$("[data-mirror-ask]")));
   // (back where it was, for the rest of the test)
   const back = new Date().toISOString();

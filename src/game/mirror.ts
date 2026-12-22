@@ -6,8 +6,11 @@
 import { distanceM, headingOf } from "./geo";
 
 export type MirrorMode = "walk" | "bicycle" | "motorbike" | "car";
-/** How a copy is going right now: a ground mode, or in the air on a flight (mirror_send_fly). */
-export type CopyMode = MirrorMode | "plane";
+/** A ride a copy can take (mirror_send_trip): to the stop, wait and pay, ride, walk on. */
+export type RideKind = "bus" | "train" | "plane";
+/** How a copy is going right now: a ground mode, or on a ride. */
+export type CopyMode = MirrorMode | RideKind;
+export const isRide = (mode: CopyMode | null | undefined): mode is RideKind => mode === "bus" || mode === "train" || mode === "plane";
 
 export type MirrorCopy = {
   n: 1 | 2;
@@ -34,16 +37,19 @@ export type MirrorCopy = {
   coinsUsed: number;
   /** Metres it has travelled in all, over every trip (as of its last settling: add what it went since). */
   travelledM: number;
-  /** The legs of a far trip still to come, e.g. [{k:"fly", to:"Nnamdi Azikiwe…"}, {k:"walk"}] (null: none). */
-  trip?: { k: "checkin" | "fly" | "walk"; to: string | null; fare: number | null }[] | null;
+  /** The legs of a ride still to come, e.g. [{k:"ride", mode:"plane", to:"Nnamdi Azikiwe…"}, {k:"walk"}] (null: none). */
+  trip?: { k: "checkin" | "fly" | "ride" | "walk"; mode: RideKind | null; to: string | null; fare: number | null }[] | null;
 };
 
-/** A flight a copy could take to a far place (mirror_flight): the airport nearest it, the one nearest the place. */
-export type MirrorAirport = { id: number; name: string; code: string | null; lng: number; lat: number; metres: number };
-export type MirrorFlight = { ok: boolean; reason?: string; from: MirrorAirport; to: MirrorAirport; flightM: number; fare: number; checkinS: number; flyS: number; coins: number };
+/** A ride a copy could take to a place (mirror_trips): the stop nearest it, the one nearest the place (metres: the walk
+ * to it / from it), the fare, the wait and the ride's time. */
+export type MirrorStop = { id: number; name: string; code?: string | null; lng: number; lat: number; metres: number };
+export type MirrorTrip = { kind: RideKind; line?: string | null; from: MirrorStop; to: MirrorStop; rideM: number; fare: number; waitS: number; rideS: number };
 
-/** Further than this in a straight line, a copy is offered a flight. */
+/** Further than this in a straight line, a copy is offered a flight; a bus or a train, further than TRIP_FROM_M. */
 export const FLY_FROM_M = 40_000;
+export const TRIP_FROM_M = 1_500;
+export const RIDE_ICON: Record<RideKind, string> = { bus: "🚌", train: "🚆", plane: "✈️" };
 
 /** The ground mode a copy takes to the airport: the fastest of the hunter's vehicles it can take, else on foot. */
 export const groundFor = (vehicles: MirrorVehicle[]): MirrorMode =>
@@ -129,7 +135,7 @@ export function sendCost(mode: MirrorMode, metres: number, secondsLeft: number) 
 
 export const MIRROR_MODE_NAME: Record<MirrorMode, string> = { walk: "Walk", bicycle: "Bicycle", motorbike: "Motorbike", car: "Car" };
 export const MIRROR_MODE_ICON: Record<MirrorMode, string> = { walk: "🚶", bicycle: "🚲", motorbike: "🏍️", car: "🚗" };
-export const COPY_MODE_ICON: Record<CopyMode, string> = { ...MIRROR_MODE_ICON, plane: "✈️" };
+export const COPY_MODE_ICON: Record<CopyMode, string> = { ...MIRROR_MODE_ICON, ...RIDE_ICON };
 
 /** Why one of the hunter's vehicles can't go with a copy. */
 export const MIRROR_VEHICLE_WHY: Record<string, string> = {
@@ -158,7 +164,10 @@ export const MIRROR_REFUSED: Record<string, string> = {
   rental: "Return your rented vehicle first.",
   not_over: "The Mirror hasn't broken yet.",
   flying: "That copy is in the air: wait till it lands.",
-  checkin: "That copy is checking in for its flight.",
+  checkin: "That copy is waiting to board.",
+  riding: "That copy is on a bus or train: wait till it gets off.",
+  stop: "Couldn't find a stop for that trip.",
+  route: "No bus or train goes that way from there.",
   airport: "Couldn't find an airport for that trip.",
   same_airport: "That's near the same airport: no flight needed. Send it by road.",
 };

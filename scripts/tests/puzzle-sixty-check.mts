@@ -12,12 +12,13 @@
 // Each kind and level now has its own time (owner, 8 Nov 2026: "add the right time to solving this if 60 secs is not
 // right"): the hand may take at most half of it. With DB=1, the database's puzzle_seconds() must give the same times.
 import { checkPuzzle, makePuzzle, puzzleSeconds, PUZZLE_SECONDS, type PuzzleKind } from "../../src/game/puzzles/index.ts";
+import { acronymMeaning } from "../../src/game/puzzles/acronyms.ts";
 import { flagName } from "../../src/game/puzzles/flags.ts";
 import { brandName } from "../../src/game/puzzles/brands.ts";
 
 const SEEDS = Number(process.argv[2] ?? 40);
 // Every kind the game picks now (owner, 4 Nov 2026: no more Sentries; the quick ones in)
-const KINDS: Exclude<PuzzleKind, "tornmap">[] = ["route", "adire", "sudoku", "threads", "plots", "patchwork", "vowels", "grammar", "algebra", "countries", "flags", "brands", "chain", "ladder"];
+const KINDS: Exclude<PuzzleKind, "tornmap">[] = ["route", "adire", "sudoku", "threads", "plots", "patchwork", "vowels", "grammar", "algebra", "countries", "flags", "brands", "acronyms", "chain", "ladder"];
 let fails = 0;
 const check = (label: string, ok: boolean, extra = "") => {
   if (!ok) fails++;
@@ -34,7 +35,10 @@ function inputs(kind: string, puzzle: unknown, answer: unknown): number {
   if (kind === "threads") return (answer as number[][]).reduce((n, t) => n + t.length, 0);
   if (kind === "plots") return Object.keys((p.clues as object) ?? {}).length * 2;
   if (kind === "patchwork") return ((p.pieces as unknown[]) ?? []).length * 2;
-  if (kind === "vowels") return (answer as string[]).reduce((n, w) => n + w.length, 0);
+  // Only the gaps are typed (22 Dec 2026), and Submit for each word
+  if (kind === "vowels") return (answer as string[]).reduce((n, w) => n + (w.match(/[AEIOU]/g) ?? []).length + 1, 0);
+  // Acronyms: the meaning typed out, and Submit for each
+  if (kind === "acronyms") return (answer as string[]).reduce((n, a) => n + (acronymMeaning(a) ?? "").length + 1, 0);
   if (kind === "grammar") return (answer as number[]).length + 1; // a tap each, and Check
   // Flags and logos typed (owner, 21 Dec 2026): the name's letters, and Send for each
   if (kind === "flags") return (answer as string[]).reduce((n, c) => n + flagName(c).length + 1, 0);
@@ -48,7 +52,7 @@ function inputs(kind: string, puzzle: unknown, answer: unknown): number {
 }
 
 /** Seconds the hand needs for that many inputs (no thinking): see the top. */
-const HAND: Record<string, number> = { sentries: 0.6, route: 0.3, adire: 0.6, sudoku: 1.2, threads: 0.3, plots: 0.6, patchwork: 0.6, vowels: 0.35, grammar: 0.6, flags: 0.35, brands: 0.35, algebra: 0.6, countries: 0.35, chain: 0.35, ladder: 0.6 };
+const HAND: Record<string, number> = { sentries: 0.6, route: 0.3, adire: 0.6, sudoku: 1.2, threads: 0.3, plots: 0.6, patchwork: 0.6, vowels: 0.35, grammar: 0.6, flags: 0.35, brands: 0.35, algebra: 0.6, countries: 0.35, acronyms: 0.35, chain: 0.35, ladder: 0.6 };
 const handMax = (kind: PuzzleKind, level: number) => puzzleSeconds(kind, level) / 2;
 
 /** Sudoku by plain deduction: fill any square with only one possible number, again and again; stuck = guessing. */
@@ -96,7 +100,9 @@ for (const kind of KINDS) {
             ? (out.answer as string[]).map(flagName) // typed names (21 Dec 2026)
             : kind === "brands"
               ? (out.answer as string[]).map(brandName)
-              : out.answer;
+              : kind === "acronyms"
+                ? (out.answer as string[]).map((a) => acronymMeaning(a))
+                : out.answer;
       if (checkPuzzle(kind, out.puzzle as never, handed, out.answer)) right++;
       most = Math.max(most, inputs(kind, out.puzzle, out.answer));
       if (kind === "sudoku" && singlesSolve((out.puzzle as { given: number[] }).given)) plain++;

@@ -52,7 +52,7 @@ export type ShowdownApi = {
   dismiss: () => void;
 };
 
-export const KIND_ICON: Record<string, string> = { flags: "🏳️", brands: "🏷️", grammar: "✍️", algebra: "➗", countries: "🌍", vowels: "🔤", chain: "🔗", ladder: "🪜" };
+export const KIND_ICON: Record<string, string> = { flags: "🏳️", brands: "🏷️", grammar: "✍️", algebra: "➗", countries: "🌍", vowels: "🔤", acronyms: "🔠", chain: "🔗", ladder: "🪜" };
 const kindName = (k: string) => PUZZLE_NAMES[k as PuzzleKind]?.name ?? k;
 const secs = (ms: number) => Math.max(0, Math.ceil(ms / 1000));
 

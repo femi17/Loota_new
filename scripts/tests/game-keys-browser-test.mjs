@@ -8,6 +8,7 @@
 // player (an admin who can't win prizes) are deleted.
 //   SHOTS=<folder> node scripts/tests/game-keys-browser-test.mjs
 import { createRequire } from "node:module";
+import { acronymMeaning } from "../../src/game/puzzles/acronyms.ts";
 import puppeteer from "puppeteer-core";
 const app = createRequire(new URL("../../package.json", import.meta.url));
 const { createClient } = app("@supabase/supabase-js");
@@ -173,15 +174,31 @@ try {
   check("flags named with the game's keys: the vowels come", await until(page, () => /Puzzle 3 of 3/.test(document.querySelector("[data-riddle-stage]")?.getAttribute("aria-label") ?? "") && !!document.querySelector("[data-answer]"), 60000));
   await wait(800);
 
-  // 3. Hidden vowels: letters, the vowels lit
+  // 3. Lost Vowels (owner, 22 Dec 2026): every letter key, none lit; only the gaps are typed; 3 hearts
   l = await layout();
   const lit = await page.evaluate(() => [...document.querySelectorAll('[data-game-keys] [data-key]')].filter((k) => k.className.includes("ring-gold")).map((k) => k.getAttribute("data-key")).join(""));
-  check("vowels: letter keys, the vowels lit", l.mode === "vowels" && lit === "EUIOA", `${l.mode} lit ${lit}`);
+  check("vowels: the whole letter keyboard, nothing lit", l.mode === "vowels" && lit === "" && l.nKeys === 27, `${l.mode} lit "${lit}" ${l.nKeys} keys`);
   fitCheck("vowels, 844×390", l);
-  await page.screenshot({ path: `${OUT}/keys-vowels-844x390.png` });
   r = await run();
+  const gapsOf = (w) => w.toUpperCase().replace(/[^A-Z]/g, "").replace(/[^AEIOU]/g, "");
+  const shownNow = () => page.evaluate(() => document.querySelector("[data-gap-show]")?.textContent ?? null);
+  const hearts = () => page.evaluate(() => document.querySelector("[data-step-tight] [aria-label*='hearts']")?.getAttribute("aria-label") ?? "");
+  check("vowels: 3 hearts", /^3 of 3 hearts/.test(await hearts()), await hearts());
+  // A wrong word first: consonants in the gaps (any key may be typed), then one too many is ignored
+  const first = r.solution[0];
+  await tapWord("B".repeat(gapsOf(first).length + 1));
+  check("vowels: only as many letters as gaps", (await value()) === "B".repeat(gapsOf(first).length), `${await value()}`);
+  check("vowels: the word shows with the letters in its gaps", (await shownNow())?.replace(/[^A-Z]/g, "") === first.toUpperCase().replace(/[^A-Z]/g, "").replace(/[AEIOU]/g, "B"), `${await shownNow()} for ${first}`);
+  await page.screenshot({ path: `${OUT}/keys-vowels-844x390.png` });
+  await send(false);
+  check("vowels: a wrong word costs a heart", /^2 of 3 hearts/.test(await hearts()), await hearts());
+  const ph = await page.evaluate(() => document.querySelector("[data-answer]")?.getAttribute("placeholder") ?? "");
+  check("vowels: the box says which word was wrong", ph.includes("is not right") && !(await shownNow()), `${ph}`);
+  await tapKey(gapsOf(first)[0]);
+  check("vowels: typing again shows the word", (await shownNow())?.replace(/[^A-Z_]/g, "").includes(gapsOf(first)[0]), `${await shownNow()}`);
+  await tapKey("back");
   for (let i = 0; i < r.solution.length; i++) {
-    await tapWord(r.solution[i]);
+    await tapWord(gapsOf(r.solution[i]));
     await send(true);
   }
   const won = await until(page, () => !document.querySelector("[data-answer]") && !document.querySelector("[data-game-keys]"), 60000);
@@ -192,10 +209,37 @@ try {
 
   // 4. Countries: several boxes on one page; the keys type into the one tapped
   await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "OK")?.click());
-  const { error: d2Err } = await admin.from("hunt_drops").insert({ hunt_id: huntId, wonder: "master_key", kinds: ["countries", "grammar", "algebra"], lng: HOME.lng + 0.0001, lat: HOME.lat + 0.0001, place_name: "Test Road", announced_at: ago(20), lands_at: ago(10), ends_at: ahead(900), made_by: "admin" });
+  const { error: d2Err } = await admin.from("hunt_drops").insert({ hunt_id: huntId, wonder: "master_key", kinds: ["acronyms", "countries", "algebra"], lng: HOME.lng + 0.0001, lat: HOME.lat + 0.0001, place_name: "Test Road", announced_at: ago(20), lands_at: ago(10), ends_at: ahead(900), made_by: "admin" });
   if (d2Err) throw d2Err;
   await until(page, () => !!document.querySelector("[data-drop-open-map]"), 60000);
   await page.evaluate(() => document.querySelector("[data-drop-open-map]")?.click());
+  // 4a. Acronyms (owner, 22 Dec 2026): the letters shown, the meaning typed with the letter keys and a space bar
+  check("acronyms: the page opens with the game's keys", await until(page, () => !!document.querySelector("[data-answer]") && !!document.querySelector("[data-game-keys]"), 60000));
+  await wait(800);
+  l = await layout();
+  check("acronyms: letter keys with a space bar", l.mode === "name" && l.nKeys === 28, `${l.mode} ${l.nKeys} keys`);
+  fitCheck("acronyms, 844×390", l);
+  await page.screenshot({ path: `${OUT}/keys-acronyms-844x390.png` });
+  await screen(667, 320);
+  await wait(800);
+  fitCheck("acronyms, 667×320", await layout());
+  await page.screenshot({ path: `${OUT}/keys-acronyms-667x320.png` });
+  await screen(844, 390);
+  await wait(800);
+  {
+    const ra = (await admin.from("drop_runs").select("kind, solution").in("drop_id", (await admin.from("hunt_drops").select("id").eq("hunt_id", huntId).is("claimed_by", null)).data.map((d) => d.id)).eq("user_id", id).single()).data;
+    check("acronyms: the run is an acronyms puzzle", ra?.kind === "acronyms", ra?.kind);
+    const shownA = await page.evaluate(() => document.querySelector("[data-question]")?.textContent ?? "");
+    check("acronyms: the letters are shown, not the meaning", shownA.startsWith(ra.solution[0]) && !shownA.includes(acronymMeaning(ra.solution[0])), shownA);
+    await tapWord("Wrong Words Here");
+    await send(false);
+    check("acronyms: a wrong meaning stays on the question", (await stepNow()) === 0);
+    for (let i = 0; i < ra.solution.length; i++) {
+      // Lower case, the small words left out: forgiven
+      await tapWord(acronymMeaning(ra.solution[i]).replace(/'/g, "").split(" ").filter((w) => !/^(of|and|for|the)$/i.test(w)).join(" "));
+      await send(true);
+    }
+  }
   check("countries: the page opens with the game's keys", await until(page, () => !!document.querySelector("[data-countries]") && !!document.querySelector("[data-game-keys]"), 60000));
   await wait(800);
   const boxesFit = async (what) => {

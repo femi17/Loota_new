@@ -27,7 +27,6 @@ export function useGameKeys() {
 
 type Mode = "digits" | "letters" | "vowels" | "name";
 const ROWS = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
-const VOWELS = "AEIOU";
 const valueSetter = () => Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
 
 /** Types `next` into the box as if the player had: React's onChange runs with it. */
@@ -134,7 +133,7 @@ export function GameKeys({ className = "" }: { className?: string }) {
           {ROWS.map((row, r) => (
             <div key={r} className={`flex gap-1.5 ${r === 1 ? "px-[4.5%]" : ""}`}>
               {r === 2 && mode === "name" && key(" ", "space", `${plain} flex-[2] text-sm`)}
-              {[...row].map((ch) => key(ch, ch, mode === "vowels" && VOWELS.includes(ch) ? "bg-gold/25 text-gold ring-1 ring-gold" : plain))}
+              {[...row].map((ch) => key(ch, ch, plain))}
               {r === 2 && back}
             </div>
           ))}

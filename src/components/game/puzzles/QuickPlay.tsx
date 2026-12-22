@@ -115,6 +115,50 @@ export function NamePlay({ kind, items, disabled, onDone, onProgress }: Done & {
   );
 }
 
+/**
+ * Acronyms, all at once (a showdown): the letters, and the player types what each stands for (owner, 22 Dec 2026: "show
+ * letters, type meaning"); "Check" sends them once each has a meaning.
+ */
+export function AcronymsPlay({ items, disabled, onDone, onProgress }: Done & { items: { acronym: string; hint?: string }[] }) {
+  const [meanings, setMeanings] = useAnswer<string[]>("meanings", () => items.map(() => ""));
+  const keys = useGameKeys();
+  const done = meanings.filter((n) => n.trim()).length;
+  useEffect(() => onProgress(done / items.length), [done, items.length, onProgress]);
+  return (
+    <div className="flex flex-col gap-2.5 short:grid short:grid-cols-2">
+      {items.map((item, i) => (
+        <div key={i} className="flex items-center gap-2.5 rounded-xl bg-ink p-2.5 ring-1 ring-line" data-question={i}>
+          <span className="w-20 shrink-0 text-center font-display text-xl font-extrabold tracking-wide text-gold">{item.acronym}</span>
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            {item.hint && <p className="whitespace-pre-wrap font-mono text-xs font-extrabold text-gold">🦉 {item.hint}</p>}
+            <input
+              value={meanings[i] ?? ""}
+              disabled={disabled}
+              autoComplete="off"
+              spellCheck={false}
+              autoCapitalize="words"
+              inputMode={keys ? "none" : "text"}
+              data-keys="name"
+              aria-label={`What ${item.acronym} stands for`}
+              placeholder="Stands for…"
+              onChange={(e) => setMeanings((v) => v.map((x, k) => (k === i ? e.target.value.slice(0, 90) : x)))}
+              className="h-11 min-w-0 rounded-lg border-[1.5px] border-line bg-ink-2 px-3 text-base font-bold text-paper outline-none focus:border-gold"
+            />
+          </div>
+        </div>
+      ))}
+      <button
+        type="button"
+        disabled={disabled || done < items.length}
+        onClick={() => onDone(meanings.map((n) => n.trim()))}
+        className="h-12 rounded-xl bg-gold font-display text-base font-extrabold text-ink disabled:opacity-35"
+      >
+        {done < items.length ? "Fill in every one, then check" : "Check ✓"}
+      </button>
+    </div>
+  );
+}
+
 /** Algebra (owner, 4 Nov 2026: "simple algebra"): type x for each equation; "Check" sends them. */
 export function AlgebraPlay({ items, disabled, onDone, onProgress }: Done & { items: { equation: string }[] }) {
   const [xs, setXs] = useAnswer<string[]>("xs", () => items.map(() => ""));

@@ -4,6 +4,7 @@ import { makeFreshPuzzle, puzzleItems, puzzleLives, type PuzzleKind } from "@/ga
 import { inkedPieces, makeTornMap } from "@/game/puzzles/tornmap";
 import { drawingAround } from "@/lib/tornmap-drawing";
 import { takeAids, strikeWrong, SANDS_SECONDS } from "@/lib/aids";
+import { puzzleFor } from "@/lib/puzzle-for";
 
 /**
  * POST /api/trial/puzzle: the signed-in player's Key Trial puzzle (owner, 24 Oct 2026: tasks, not only questions).
@@ -50,7 +51,7 @@ export async function POST() {
       admin.from("showdowns").select("puzzle").or(`thief.eq.${uid},target.eq.${uid}`).eq("kind", t.kind).not("puzzle", "is", null).order("created_at", { ascending: false }).limit(30),
     ]);
     const seen = new Set([...(past.data ?? []), ...(fights.data ?? [])].flatMap((r) => puzzleItems(t.kind, r.puzzle)));
-    const made = makeFreshPuzzle(t.kind as PuzzleKind, t.level ?? 1, Number(t.seed ?? 1), seen);
+    const made = makeFreshPuzzle(t.kind as PuzzleKind, t.level ?? 1, Number(t.seed ?? 1), seen, undefined, await puzzleFor(admin, uid, t.kind));
     puzzle = made.puzzle;
     solution = made.answer;
   }
@@ -58,8 +59,8 @@ export async function POST() {
   // typed answer's first letter), Sands of Time adds 30 seconds (once its clock has started)
   const aids = t.puzzle ? { sands: false, owl: false } : await takeAids(admin, uid, t.kind);
   if (aids.owl) puzzle = strikeWrong(puzzle, solution, t.kind);
-  // Grammar's hearts are the trial's lives (puzzle_result takes one a miss): 3 with the feather
-  if (aids.owl && t.kind === "grammar") await admin.from("trial_attempts").update({ lives: puzzleLives(t.kind, puzzle) }).eq("id", t.id);
+  // Hearts (grammar, Lost Vowels) are the trial's lives (puzzle_result takes one a miss): one more with the feather
+  if (!t.puzzle && puzzleLives(t.kind, puzzle)) await admin.from("trial_attempts").update({ lives: puzzleLives(t.kind, puzzle) }).eq("id", t.id);
   const { data: view, error } = await admin.rpc("puzzle_ready", { p_attempt: t.id, p_puzzle: puzzle, p_solution: solution });
   if (error) return Response.json({ error: "Couldn't start the puzzle" }, { status: 500 });
   if (aids.sands) {

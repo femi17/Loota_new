@@ -4,6 +4,7 @@ import { makeFreshPuzzle, puzzleSeconds, type PuzzleKind } from "@/game/puzzles"
 import { roomSeed } from "@/lib/house-rooms";
 import { rememberPuzzle, seenInBoxes } from "@/lib/seen-puzzles";
 import { withAids } from "@/lib/aids";
+import { puzzleFor } from "@/lib/puzzle-for";
 
 /**
  * POST /api/drop/puzzle { drop }: the hunter's puzzle at a supply drop (owner, 20 Dec 2026: "when they reach, they all
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
   let shown: unknown = null;
   if (step.fresh) {
     const seen = await seenInBoxes(admin, uid, kind, d?.hunt_id);
-    made = makeFreshPuzzle(kind, level, roomSeed(uid, `drop:${drop}`, n + 1, 1, step.try ?? 0), seen.mine, seen.others);
+    made = makeFreshPuzzle(kind, level, roomSeed(uid, `drop:${drop}`, n + 1, 1, step.try ?? 0), seen.mine, seen.others, await puzzleFor(admin, uid, kind));
     // The player's readied aids (Sands of Time, an Owl Feather)
     const aided = await withAids(admin, uid, kind, made.puzzle, made.answer, seconds);
     shown = aided.puzzle;

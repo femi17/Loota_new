@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { makeFreshPuzzle, puzzleCount, puzzleSeconds, puzzleTask } from "@/game/puzzles";
 import { roomKind, roomLevel, roomSeed } from "@/lib/house-rooms";
+import { puzzleFor } from "@/lib/puzzle-for";
 import { rememberPuzzle, seenInBoxes } from "@/lib/seen-puzzles";
 import { withAids } from "@/lib/aids";
 
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
   // Never what they had before, in any box or try (a new letter, flags, start word…), and where it can, not what other
   // players have had lately
   const seen = await seenInBoxes(admin, uid, kind);
-  const made = makeFreshPuzzle(kind, level, roomSeed(uid, step.wager, DJINN_LEVEL_KEY, room, step.try ?? 0), seen.mine, seen.others);
+  const made = makeFreshPuzzle(kind, level, roomSeed(uid, step.wager, DJINN_LEVEL_KEY, room, step.try ?? 0), seen.mine, seen.others, await puzzleFor(admin, uid, kind));
   // A new puzzle takes the player's readied aids (Sands of Time, an Owl Feather); a reload of one under way doesn't
   const aided = step.fresh ? await withAids(admin, uid, kind, made.puzzle, made.answer, puzzleSeconds(kind, level)) : { puzzle: made.puzzle, seconds: puzzleSeconds(kind, level) };
   const { data, error } = await admin.rpc("djinn_world_room_ready", {

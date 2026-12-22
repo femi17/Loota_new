@@ -1,5 +1,5 @@
 /** The Key Trial puzzles' names and rules, for the phone (the puzzles themselves are made on the server). */
-export type PuzzleKind = "sentries" | "route" | "adire" | "tornmap" | "sudoku" | "threads" | "plots" | "patchwork" | "vowels" | "grammar" | "algebra" | "countries" | "flags" | "brands" | "chain" | "ladder";
+export type PuzzleKind = "sentries" | "route" | "adire" | "tornmap" | "sudoku" | "threads" | "plots" | "patchwork" | "vowels" | "grammar" | "algebra" | "countries" | "flags" | "brands" | "chain" | "ladder" | "acronyms";
 
 export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = {
   sentries: {
@@ -62,7 +62,11 @@ export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = 
   },
   vowels: {
     name: "Lost Vowels",
-    rule: "The vowels have fallen out of these words. Read the theme and the clues, and type each word in full.",
+    rule: "The vowels have fallen out of these words. Read the theme and the clue, and type the missing letters into the gaps. Three wrong words and the round is lost.",
+  },
+  acronyms: {
+    name: "Acronyms",
+    rule: "What do the letters stand for? Type the full meaning: capitals and little words like \"of\" don't matter, and a small slip is forgiven.",
   },
   adire: {
     name: "Adire",
@@ -80,20 +84,28 @@ export const PUZZLE_COUNTS: Partial<Record<PuzzleKind, [number, number, number]>
   flags: [3, 4, 5],
   brands: [3, 4, 5],
   vowels: [3, 4, 5],
+  acronyms: [3, 3, 4],
 };
 
 /**
  * The puzzles asked one question at a time, full screen (owner, 21 Dec 2026: "instead of showing all the 5 questions at
  * once… when they submit the answer, the next question comes… it stays on the same question till they get it").
  */
-/** Hearts for a puzzle of questions: grammar has 2 (3 with an Owl Feather, kept in the puzzle as `lives`); others, none (no limit). */
+/**
+ * Hearts for a puzzle of questions: grammar has 2, Lost Vowels 3 (owner, 22 Dec 2026: the gaps already give clues, "the
+ * life option should be deployed in this category too"); an Owl Feather adds one, kept in the puzzle as `lives`. Others,
+ * none (no limit).
+ */
 export const GRAMMAR_LIVES = 2;
+export const VOWELS_LIVES = 3;
+export const HEART_LIVES: Partial<Record<string, number>> = { grammar: GRAMMAR_LIVES, vowels: VOWELS_LIVES };
 export function puzzleLives(kind: string, puzzle: unknown): number {
-  if (kind !== "grammar") return 0;
+  const base = HEART_LIVES[kind];
+  if (!base) return 0;
   const l = Number((puzzle as { lives?: unknown } | null)?.lives);
-  return Number.isInteger(l) && l > 0 ? l : GRAMMAR_LIVES;
+  return Number.isInteger(l) && l > 0 ? l : base;
 }
-export const STEPPED_KINDS: PuzzleKind[] = ["grammar", "algebra", "flags", "brands", "vowels"];
+export const STEPPED_KINDS: PuzzleKind[] = ["grammar", "algebra", "flags", "brands", "vowels", "acronyms"];
 
 const lvl = (level: number) => Math.max(1, Math.min(3, Math.round(level || 1))) - 1;
 export const puzzleCount = (kind: PuzzleKind, level: number) => PUZZLE_COUNTS[kind]?.[lvl(level)] ?? null;
@@ -104,6 +116,7 @@ export function puzzleTask(kind: PuzzleKind, level: number): string {
   // Grammar has two hearts (owner, 21 Dec 2026: a pick of two or three words can be guessed, "if 2 misses before the end
   // of all the questions. It is counted as all fails")
   if (n && kind === "grammar") return `Solve ${n} questions to pass this round. Miss twice and you fail.`;
+  if (n && kind === "vowels") return `Fill the gaps in ${n} words to pass this round. Three wrong words and you fail.`;
   if (n) return `Solve ${n} questions to pass this round. All must be right.`;
   const tasks: Partial<Record<PuzzleKind, string>> = {
     sudoku: "Fill in the missing cells.",

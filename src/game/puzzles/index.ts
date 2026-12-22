@@ -17,18 +17,19 @@ import { checkAlgebra, makeAlgebra, type AlgebraPuzzle } from "./algebra.ts";
 import { checkCountries, makeCountries, type CountriesPuzzle } from "./namecountries.ts";
 import { checkFlags, flagName, flagRight, makeFlags, type FlagsPuzzle } from "./flags.ts";
 import { brandName, brandRight, checkBrands, makeBrands, type BrandsPuzzle } from "./brands.ts";
+import { acronymHint, acronymRight, checkAcronyms, makeAcronyms, type AcronymsAnswer, type AcronymsPuzzle } from "./acronyms.ts";
 import { checkChain, checkLadder, makeChain, makeLadder } from "./wordgames.ts";
 import { WORD_GAME_SECONDS, type WordGamePuzzle } from "./words.ts";
 import { PUZZLE_COUNTS, type PuzzleKind } from "./names.ts";
 
-export { PUZZLE_NAMES, PUZZLE_COUNTS, STEPPED_KINDS, GRAMMAR_LIVES, puzzleCount, puzzleLives, puzzleTask, type PuzzleKind } from "./names.ts";
+export { PUZZLE_NAMES, PUZZLE_COUNTS, STEPPED_KINDS, GRAMMAR_LIVES, VOWELS_LIVES, puzzleCount, puzzleLives, puzzleTask, type PuzzleKind } from "./names.ts";
 
-export type AnyPuzzle = SentriesPuzzle | RoutePuzzle | AdirePuzzle | TornMapPuzzle | SudokuPuzzle | ThreadsPuzzle | PlotsPuzzle | PatchworkPuzzle | VowelsPuzzle | GrammarPuzzle | AlgebraPuzzle | CountriesPuzzle | FlagsPuzzle | BrandsPuzzle | WordGamePuzzle;
+export type AnyPuzzle = SentriesPuzzle | RoutePuzzle | AdirePuzzle | TornMapPuzzle | SudokuPuzzle | ThreadsPuzzle | PlotsPuzzle | PatchworkPuzzle | VowelsPuzzle | GrammarPuzzle | AlgebraPuzzle | CountriesPuzzle | FlagsPuzzle | BrandsPuzzle | AcronymsPuzzle | WordGamePuzzle;
 
 /** The puzzles picked now (owner, 4 Nov 2026: "Remove this sentrie game, replace with something else"): every kind but
  * Sentries (kept only so a trial already under way can finish) and the Torn Map (it needs the streets: the Key Trial
  * makes it itself). */
-export const PICKED_KINDS: PuzzleKind[] = ["route", "adire", "sudoku", "threads", "plots", "patchwork", "vowels", "grammar", "algebra", "countries", "flags", "brands", "chain", "ladder"];
+export const PICKED_KINDS: PuzzleKind[] = ["route", "adire", "sudoku", "threads", "plots", "patchwork", "vowels", "grammar", "algebra", "countries", "flags", "brands", "acronyms", "chain", "ladder"];
 
 /**
  * How long a puzzle gets, by kind and level (owner, 8 Nov 2026: "add the right time to solving this if 60 secs is not
@@ -43,6 +44,8 @@ export const PUZZLE_SECONDS: Record<PuzzleKind, [number, number, number]> = {
   algebra: [60, 75, 90],
   vowels: [60, 90, 120],
   countries: [60, 75, 90],
+  // Typed meanings (owner, 22 Dec 2026): long to type (NAFDAC is 60 letters), so 3, 3 and 4 of them, with time
+  acronyms: [75, 105, 150],
   sudoku: [60, 60, 60],
   route: [60, 75, 90],
   threads: [60, 75, 90],
@@ -57,8 +60,11 @@ export const PUZZLE_SECONDS: Record<PuzzleKind, [number, number, number]> = {
 };
 export const puzzleSeconds = (kind: PuzzleKind, level: number) => PUZZLE_SECONDS[kind]?.[Math.max(1, Math.min(3, Math.round(level || 1))) - 1] ?? 60;
 
+/** Who the puzzle is for: `nigeria` for a player in Nigeria (Nigeria's own acronyms too: Loota plays as the country you're in). */
+export type PuzzleFor = { nigeria?: boolean };
+
 /** The puzzle for a kind and level (1–3), from a seed. */
-export function makePuzzle(kind: PuzzleKind, level: number, seed: number, penalty?: (key: string) => number): { puzzle: AnyPuzzle; answer: unknown } {
+export function makePuzzle(kind: PuzzleKind, level: number, seed: number, penalty?: (key: string) => number, who: PuzzleFor = {}): { puzzle: AnyPuzzle; answer: unknown } {
   const l = Math.max(1, Math.min(3, Math.round(level || 1)));
   if (kind === "tornmap") throw new Error("A Torn Map needs its streets: makeTornMap with drawingAround");
   // Every puzzle fair in 60 seconds (owner, 3 Nov 2026: "each puzzle time should be 60"): small boards, with enough
@@ -78,6 +84,7 @@ export function makePuzzle(kind: PuzzleKind, level: number, seed: number, penalt
   if (kind === "countries") return makeCountries(seed, 5, l); // six is more typing than its time allows (puzzle-sixty-check)
   if (kind === "flags") return makeFlags(seed, PUZZLE_COUNTS.flags![l - 1], penalty);
   if (kind === "brands") return makeBrands(seed, PUZZLE_COUNTS.brands![l - 1], penalty);
+  if (kind === "acronyms") return makeAcronyms(seed, PUZZLE_COUNTS.acronyms![l - 1], l, !!who.nigeria, penalty);
   // The word games (owner, 2 Dec 2026): a start word, and 12, 16 or 20 words to make from it (the ladder 10, 13 or 16)
   if (kind === "chain") return makeChain(seed, l);
   if (kind === "ladder") return makeLadder(seed, l);
@@ -93,10 +100,11 @@ export function makePuzzle(kind: PuzzleKind, level: number, seed: number, penalt
  * sentences, the vowels' theme, the flags and logos shown, the countries' letter. Empty for a board made fresh each time.
  */
 export function puzzleItems(kind: string, puzzle: unknown): string[] {
-  const p = puzzle as { items?: { sentence?: string; image?: string }[]; theme?: string; letter?: string } | null;
+  const p = puzzle as { items?: { sentence?: string; image?: string; acronym?: string }[]; theme?: string; letter?: string } | null;
   if (!p) return [];
   if (kind === "grammar") return (p.items ?? []).map((i) => `g:${i.sentence}`);
   if (kind === "flags" || kind === "brands") return (p.items ?? []).map((i) => `${kind}:${i.image}`);
+  if (kind === "acronyms") return (p.items ?? []).map((i) => `a:${i.acronym}`);
   if (kind === "vowels" && p.theme) return [`v:${p.theme}`];
   if (kind === "countries" && p.letter) return [`c:${p.letter}`];
   const start = (puzzle as { start?: string }).start;
@@ -110,14 +118,14 @@ export function puzzleItems(kind: string, puzzle: unknown): string[] {
  * one with least seen by this player first, then least held by others (a player who has had nearly everything). The
  * kinds made of several items from a list (grammar, flags, logos) take the unseen ones first.
  */
-export function makeFreshPuzzle(kind: PuzzleKind, level: number, seed: number, seen: Set<string>, others: Set<string> = new Set()) {
-  if (!seen.size && !others.size) return makePuzzle(kind, level, seed);
+export function makeFreshPuzzle(kind: PuzzleKind, level: number, seed: number, seen: Set<string>, others: Set<string> = new Set(), who: PuzzleFor = {}) {
+  if (!seen.size && !others.size) return makePuzzle(kind, level, seed, undefined, who);
   const penalty = (key: string) => (seen.has(key) ? 1000 : 0) + (others.has(key) ? 1 : 0);
-  let best = makePuzzle(kind, level, seed, penalty);
+  let best = makePuzzle(kind, level, seed, penalty, who);
   if (!puzzleItems(kind, best.puzzle).length) return best;
   let least = Infinity;
   for (let k = 0; k < 80; k++) {
-    const made = k === 0 ? best : makePuzzle(kind, level, (seed + k * 7919) >>> 0, penalty);
+    const made = k === 0 ? best : makePuzzle(kind, level, (seed + k * 7919) >>> 0, penalty, who);
     const items = puzzleItems(kind, made.puzzle);
     const repeats = items.filter((i) => seen.has(i)).length * 1000 + items.filter((i) => others.has(i)).length;
     if (repeats < least) {
@@ -142,6 +150,8 @@ export function rightCount(kind: PuzzleKind, answer: unknown, solution: unknown)
         ? flagRight(s, a)
         : kind === "brands"
           ? brandRight(s, a)
+          : kind === "acronyms"
+            ? acronymRight(s, a)
           : kind === "grammar" || kind === "algebra"
             ? Number(a) === s
             : null;
@@ -159,6 +169,7 @@ export function checkOne(kind: PuzzleKind, solution: unknown, index: number, ans
   if (kind === "vowels") return typeof answer === "string" && checkVowels([s as string], [answer]);
   if (kind === "flags") return flagRight(s, answer);
   if (kind === "brands") return brandRight(s, answer);
+  if (kind === "acronyms") return acronymRight(s, answer);
   if (kind === "grammar" || kind === "algebra") return String(answer).trim() !== "" && Number(answer) === s;
   return null;
 }
@@ -169,6 +180,7 @@ export function checkOne(kind: PuzzleKind, solution: unknown, index: number, ans
  */
 export function answerHint(kind: PuzzleKind, solution: unknown): string | null {
   if (typeof solution !== "string") return null;
+  if (kind === "acronyms") return acronymHint(solution);
   const name = kind === "flags" ? flagName(solution) : kind === "brands" ? brandName(solution) : null;
   if (!name) return null;
   let first = true;
@@ -201,6 +213,7 @@ export function checkPuzzle(kind: PuzzleKind, puzzle: AnyPuzzle, answer: unknown
     if (kind === "countries") return checkCountries(puzzle as CountriesPuzzle, answer as string[]);
     if (kind === "flags") return checkFlags(solution as string[], answer as unknown[]);
     if (kind === "brands") return checkBrands(solution as string[], answer as unknown[]);
+    if (kind === "acronyms") return checkAcronyms(solution as AcronymsAnswer, answer as unknown[]);
     if (kind === "chain") return checkChain(puzzle as WordGamePuzzle, answer);
     if (kind === "ladder") return checkLadder(puzzle as WordGamePuzzle, answer);
     if (kind === "sentries") return checkSentries(puzzle as SentriesPuzzle, answer as number[][]);

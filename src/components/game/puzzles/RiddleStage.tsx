@@ -6,6 +6,8 @@ import { PUZZLE_NAMES, puzzleCount, puzzleLives, puzzleTask, type PuzzleKind } f
 import { cue } from "@/game/sound";
 import { GameKeys, useGameKeys } from "./GameKeys";
 import { useAnswer } from "./mirror";
+import { GapShow } from "./VowelsPlay";
+import { fillGaps, gapCount, gapLetters } from "@/game/puzzles/gaps";
 
 /**
  * The puzzle's own page (owner, 21 Dec 2026: "It shows the category, and the time, with a push start button. Then it
@@ -213,10 +215,12 @@ export function StepPlay({
   /** Wrong picks already counted by the server (a reload of a puzzle under way keeps its lost hearts). */
   misses?: number;
 }) {
-  const p = puzzle as { items?: (ChoiceItem & SumItem)[]; theme?: string; words?: WordItem[] };
+  const p = puzzle as { items?: (ChoiceItem & SumItem & { acronym?: string })[]; theme?: string; words?: WordItem[] };
   // A flag or a logo is named by typing it (owner, 21 Dec 2026: "there should be no option… users should enter the answer
   // themselves"); one dealt before then still has its four to tap
-  const named = (kind === "flags" || kind === "brands") && !p.items?.some((it) => it.options?.length);
+  // An acronym's meaning is typed too (owner, 22 Dec 2026: "show letters, type meaning")
+  const acro = kind === "acronyms";
+  const named = ((kind === "flags" || kind === "brands") && !p.items?.some((it) => it.options?.length)) || acro;
   const choice = (kind === "grammar" || kind === "flags" || kind === "brands") && !named;
   const vowels = kind === "vowels";
   const total = vowels ? (p.words?.length ?? 0) : (p.items?.length ?? 0);
@@ -289,13 +293,13 @@ export function StepPlay({
   const ask = item?.ask ?? "x =";
   const sum = kind === "algebra" && item;
   const wordy = sum && ask === "Answer =";
-  const fits = (() => {
-    if (!word) return true;
-    const t = letters(typed);
-    const shown = word.shown.replace(/ /g, "");
-    return [...t].every((ch, j) => shown[j] === undefined || shown[j] === "_" || shown[j] === ch);
-  })();
-  const ready = vowels ? !!word && letters(typed).length === word.letters && fits : named ? typed.trim().length > 0 : /^-?\d+$/.test(typed.trim());
+  // Lost Vowels: the box holds only the letters for the gaps (owner, 22 Dec 2026), sent as the whole word they make
+  const ready = vowels ? !!word && typed.length === gapCount(word.shown) : named ? typed.trim().length > 0 : /^-?\d+$/.test(typed.trim());
+  const hearts = lives > 0 && (
+    <span className="leading-none tracking-tight" aria-label={`${Math.max(0, lives - misses)} of ${lives} hearts left`}>
+      {Array.from({ length: lives }, (_, k) => (k < lives - misses ? "❤️" : "🖤")).join("")}
+    </span>
+  );
 
   /** Where they are: question 2 of 5, each done one ticked. */
   const counter = (sideways: boolean) => (
@@ -319,7 +323,9 @@ export function StepPlay({
   /** Sideways, in the answer row: 2 of 5, and a dot for each (no line of its own: the keyboard needs the room). */
   const tight = (
     <div className="hidden shrink-0 flex-col items-start gap-1 short:flex" data-step-tight="">
-      <p className={`whitespace-nowrap text-xs font-extrabold ${fits ? "text-gold" : "text-danger-text"}`}>{fits ? `Question ${i + 1} of ${total}` : "Only add vowels"}</p>
+      <p className="flex items-center gap-1.5 whitespace-nowrap text-xs font-extrabold text-gold">
+        Question {i + 1} of {total} {hearts}
+      </p>
       <div className="flex gap-1" aria-hidden="true">
         {Array.from({ length: total }, (_, k) => (
           <span key={k} className={`h-1.5 w-3.5 rounded-full ${given[k] !== null ? "bg-[#3DD68C]" : k === i ? "bg-gold" : "bg-line"}`} />
@@ -356,9 +362,15 @@ export function StepPlay({
               </p>
             )}
             {item.clue && <p className="text-center text-xl font-bold">{item.clue}</p>}
+            {acro && item.acronym && (
+              <p className="text-center font-display text-5xl font-extrabold tracking-wider text-gold short:text-3xl [@media(max-height:340px)]:text-2xl" data-question="">
+                {item.acronym}
+                <span className="mt-1 block font-sans text-base font-bold tracking-normal text-paper/70 short:ml-3 short:mt-0 short:inline short:text-sm">What does it stand for?</span>
+              </p>
+            )}
             {named && item.hint && (
               // An Owl Feather: the first letter, and a gap for each letter
-              <p className="whitespace-pre text-center font-mono text-xl font-extrabold tracking-wide text-gold" data-hint="">
+              <p className={`text-center font-mono font-extrabold tracking-wide text-gold ${acro ? "whitespace-pre-wrap text-base short:text-sm" : "whitespace-pre text-xl"}`} data-hint="">
                 🦉 {item.hint}
               </p>
             )}
@@ -373,10 +385,8 @@ export function StepPlay({
         )}
         {vowels && word && (
           <div className={`flex flex-col items-center gap-2 rounded-2xl bg-ink-2 px-4 text-center ring-1 ring-line short:gap-1 short:py-2.5 ${keys ? "py-4" : "py-6"}`}>
-            <p className="font-mono text-4xl font-extrabold tracking-[0.3em] text-gold short:text-3xl" aria-label={`Word ${i + 1}: ${word.shown.replace(/_/g, " blank ")}`}>
-              {word.shown}
-            </p>
-            <p className="text-lg text-paper/80 short:text-base">
+            {/* The word itself is in the answer box, filled in as they type */}
+            <p className="text-xl font-bold text-paper short:text-base" data-question="">
               {p.theme && <span className="hidden font-bold text-gold short:inline">{p.theme} · </span>}
               {word.clue}
             </p>
@@ -414,12 +424,13 @@ export function StepPlay({
             className={`flex gap-3 ${keys ? "flex-row flex-wrap items-center" : "flex-col short:flex-row short:flex-wrap short:items-center"}`}
             onSubmit={(e) => {
               e.preventDefault();
-              if (ready) void submit(vowels ? letters(typed) : named ? typed.trim() : Number(typed.trim()));
+              if (ready) void submit(vowels && word ? letters(fillGaps(word.shown, typed)) : named ? typed.trim() : Number(typed.trim()));
             }}
           >
             {tight}
             <label className={`flex items-center gap-3 short:gap-2 ${keys ? "min-w-0 flex-1" : "short:min-w-0 short:flex-1"}`}>
-              <span className={`shrink-0 font-mono font-extrabold short:text-base ${keys ? "text-xl" : "text-2xl"} ${named ? "hidden" : wordy && keys ? "hidden short:inline" : ""}`}>{vowels ? "Word =" : named ? (kind === "flags" ? "Country =" : "Brand =") : ask}</span>
+              <span className={`shrink-0 font-mono font-extrabold short:text-base ${keys ? "text-xl" : "text-2xl"} ${named ? "hidden" : wordy && keys ? "hidden short:inline" : ""}`}>{vowels ? "Word =" : named ? (kind === "flags" ? "Country =" : kind === "brands" ? "Brand =" : "Means =") : ask}</span>
+              <span className="relative flex min-w-0 flex-1">
               <input
                 ref={input}
                 value={typed}
@@ -430,18 +441,22 @@ export function StepPlay({
                 autoComplete="off"
                 spellCheck={false}
                 enterKeyHint="send"
-                placeholder={wrong ? `✗ ${wrong} is not right` : named ? (kind === "flags" ? "Country…" : "Brand…") : undefined}
-                aria-label={vowels ? `Word ${i + 1}` : named ? `Name for picture ${i + 1}` : `Answer to question ${i + 1}`}
+                placeholder={wrong ? `✗ ${wrong} is not right` : named ? (kind === "flags" ? "Country…" : kind === "brands" ? "Brand…" : "Stands for…") : undefined}
+                aria-label={vowels && word ? `Word ${i + 1}: ${word.shown.replace(/_/g, " blank ")}. Type the missing letters` : acro ? `What ${item?.acronym ?? ""} stands for` : named ? `Name for picture ${i + 1}` : `Answer to question ${i + 1}`}
                 data-answer=""
                 onChange={(e) => {
-                  setTyped(vowels ? e.target.value.toUpperCase().slice(0, 24) : named ? e.target.value.slice(0, 40) : e.target.value.replace(/[^\d-]/g, "").slice(0, 5));
+                  setTyped(vowels && word ? gapLetters(e.target.value, word.shown) : named ? e.target.value.slice(0, acro ? 90 : 40) : e.target.value.replace(/[^\d-]/g, "").slice(0, 5));
                 }}
-                className={`h-16 min-w-0 flex-1 rounded-xl border-2 short:h-12 [@media(max-height:340px)]:h-10 bg-ink-2 ${wrong ? "placeholder:font-sans placeholder:text-base placeholder:font-bold placeholder:tracking-normal placeholder:text-danger-text" : ""} px-3 text-center font-extrabold text-paper outline-none ${named ? "font-display text-2xl short:text-xl" : "font-mono text-3xl short:text-2xl"} ${
-                  wrong !== null || !fits ? "border-danger" : "border-line focus:border-gold"
-                } ${vowels ? "uppercase tracking-widest" : ""}`}
+                className={`h-16 w-full min-w-0 flex-1 rounded-xl border-2 short:h-12 [@media(max-height:340px)]:h-10 bg-ink-2 ${wrong ? "placeholder:font-sans placeholder:text-base placeholder:font-bold placeholder:tracking-normal placeholder:text-danger-text" : ""} px-3 text-center font-extrabold text-paper outline-none ${acro ? "font-display text-xl short:text-lg" : named ? "font-display text-2xl short:text-xl" : "font-mono text-3xl short:text-2xl"} ${
+                  wrong !== null ? "border-danger" : "border-line focus:border-gold"
+                } ${vowels ? "text-transparent caret-transparent selection:bg-transparent" : ""}`}
               />
+              {vowels && word && !(wrong && !typed) && (
+                // The word as it stands, drawn over the box: the box itself holds only the letters for the gaps
+                <GapShow shown={word.shown} typed={typed} className={`absolute inset-0 flex items-center justify-center overflow-hidden px-2 font-mono font-extrabold text-gold ${word.shown.length > 10 ? "text-xl tracking-[0.1em]" : word.shown.length > 7 ? "text-2xl tracking-[0.15em]" : "text-3xl tracking-[0.2em] short:text-2xl"}`} />
+              )}
+              </span>
             </label>
-            {!fits && <p className="text-center text-sm text-danger-text short:hidden">The consonants don&apos;t match: only add vowels.</p>}
             <button type="submit" disabled={!ready || busy || disabled || watching || finished} data-submit="" className={`h-14 rounded-xl bg-gold font-display text-xl font-extrabold text-ink disabled:opacity-35 short:h-12 short:w-auto short:px-5 short:text-lg [@media(max-height:340px)]:h-10 ${keys ? "h-16 w-16 text-3xl" : ""}`}
               aria-label="Submit">
               {keys ? (

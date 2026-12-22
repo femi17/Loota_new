@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import puppeteer from "puppeteer-core";
 import { flagName } from "../../src/game/puzzles/flags.ts";
 import { brandName } from "../../src/game/puzzles/brands.ts";
+import { acronymMeaning } from "../../src/game/puzzles/acronyms.ts";
 const app = createRequire(new URL("../../package.json", import.meta.url));
 const { createClient } = app("@supabase/supabase-js");
 const { createServerClient } = app("@supabase/ssr");
@@ -35,7 +36,7 @@ const HOUSE = { title: "Kumiko's corner by the station", style: "manor", items: 
 ] };
 
 // As src/lib/house-rooms.ts deals them (kept the same)
-const ROOM_KINDS = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku", "chain", "ladder"];
+const ROOM_KINDS = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku", "chain", "ladder", "acronyms"];
 function roomSeed(uid, hunt, key, room, attempt = 0) {
   let n = 2166136261;
   for (const ch of `${uid}:${hunt}:${key}:${room}${attempt ? `:${attempt}` : ""}`) n = Math.imul(n ^ ch.charCodeAt(0), 16777619) >>> 0;
@@ -60,7 +61,7 @@ function huntFor(kind, key) {
 
 const ROUNDS = [
   ["algebra", 4], ["grammar", 4], ["vowels", 4], ["sudoku", 4], ["countries", 4],
-  ["grammar", 1], ["flags", 1], ["brands", 1], ["algebra", 1],
+  ["grammar", 1], ["flags", 1], ["brands", 1], ["algebra", 1], ["acronyms", 1], ["acronyms", 4],
   ["grammar", 4, "out"], // two hearts (owner, 21 Dec 2026): a second miss fails the round, as a time-out does
 ].filter(([k]) => !process.env.ONLY || process.env.ONLY.split(",").includes(k));
 
@@ -129,7 +130,7 @@ async function round(kind, key, mode = "") {
     if (!open || row?.kind !== kind) return check(`${label}: the key's chest's puzzle opens`, false, `opened ${!!open}, kind ${row?.kind}`);
     const sol = row.solution;
     await wait(600);
-    const stepped = ["grammar", "flags", "brands", "algebra", "vowels"].includes(kind);
+    const stepped = ["grammar", "flags", "brands", "algebra", "vowels", "acronyms"].includes(kind);
     const step = () => page.evaluate(() => Number(document.querySelector("[data-step]")?.getAttribute("data-step") ?? -1));
     /** One question of a puzzle of questions: tap the option, or type and send. */
     const answerOne = async (value) => {
@@ -138,7 +139,8 @@ async function round(kind, key, mode = "") {
       if (kind === "grammar") await page.click(`[data-option="${value}"]`);
       else {
         // Flags and logos are typed (owner, 21 Dec 2026: "there should be no option"): the name, as a player types it
-        const typed = kind === "flags" && /^[a-z]{2}$/.test(String(value)) ? flagName(value) : kind === "brands" && typeof value === "string" && value !== "Atlantis" ? brandName(value) : value;
+        // Lost Vowels: only the gaps are typed (owner, 22 Dec 2026); Acronyms: the meaning
+        const typed = kind === "flags" && /^[a-z]{2}$/.test(String(value)) ? flagName(value) : kind === "brands" && typeof value === "string" && value !== "Atlantis" ? brandName(value) : kind === "vowels" ? String(value).toUpperCase().replace(/[^AEIOU]/g, "") : kind === "acronyms" && value !== "Atlantis" ? acronymMeaning(value) : value;
         await page.type("[data-answer]", String(typed));
         await page.keyboard.press("Enter");
       }
@@ -194,13 +196,17 @@ async function round(kind, key, mode = "") {
       // One at a time: question 1 wrong stays on question 1 (the server says so), then each right one brings the next
       if ((kind === "flags" || kind === "brands") && (await page.$("[data-option]"))) check(`${label}: no choice of answers to tap`, false, "options shown");
       const options = await page.evaluate(() => document.querySelectorAll("[data-option]").length);
-      const wrongOne = kind === "flags" || kind === "brands" ? "Atlantis" : kind === "grammar" ? (Number(sol[0]) + 1) % Math.max(2, options) : kind === "algebra" ? Number(sol[0]) + 1 : String(sol[0]).replace(/[AEIOU]/, (c) => (c === "A" ? "E" : "A"));
+      const wrongOne = kind === "flags" || kind === "brands" || kind === "acronyms" ? "Atlantis" : kind === "grammar" ? (Number(sol[0]) + 1) % Math.max(2, options) : kind === "algebra" ? Number(sol[0]) + 1 : String(sol[0]).replace(/[AEIOU]/, (c) => (c === "A" ? "E" : "A"));
       await answerOne(wrongOne);
       const said = await page.evaluate(() => document.querySelector("[data-step-wrong]")?.textContent ?? "");
       check(`${label}: question 1 wrong → stays on question 1 and says so`, (await step()) === 0 && /not right/i.test(said), said);
       if (kind === "grammar") {
         const hearts = await page.evaluate(() => document.querySelector("[data-hearts]")?.getAttribute("data-hearts"));
         check(`${label}: a miss breaks one of the two hearts`, hearts === "1" && /one heart left/i.test(said), `hearts ${hearts}`);
+      }
+      if (kind === "vowels") {
+        const hearts = await page.evaluate(() => document.querySelector("[data-hearts]")?.getAttribute("data-hearts"));
+        check(`${label}: a wrong word breaks one of the three hearts`, hearts === "2" && /2 hearts left/i.test(said), `hearts ${hearts}`);
       }
       if (mode === "out") {
         // Question 1 right, then a miss at question 2: no hearts left, the round fails and the hunter is thrown

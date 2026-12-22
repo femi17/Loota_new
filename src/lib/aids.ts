@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { answerHint, GRAMMAR_LIVES, type PuzzleKind } from "@/game/puzzles";
+import { answerHint, puzzleLives, type PuzzleKind } from "@/game/puzzles";
 
 /**
  * The aids a player readies from their bag for their next puzzle (owner, 20 Dec 2026: minor relics that help only the
@@ -21,11 +21,12 @@ export async function takeAids(admin: SupabaseClient, uid: string, kind: string)
 /**
  * The Owl Feather: on grammar a third heart (`lives: 3`, read by puzzleLives: owner, 21 Dec 2026, grammar has hearts
  * now, and striking one of two words would hand over the answer); where the answer is typed (a flag, a logo), its first
- * letter and a gap for each letter ("G _ _ _ _"); on any other choice puzzle, one wrong answer struck out of every
+ * letter and a gap for each letter ("G _ _ _ _"; an acronym's meaning, each word's first letter); on any other choice puzzle, one wrong answer struck out of every
  * question (the answer's index is unchanged).
  */
 export function strikeWrong<T>(puzzle: T, solution: unknown, kind?: string): T {
-  if (kind === "grammar" && puzzle && typeof puzzle === "object") return { ...puzzle, lives: GRAMMAR_LIVES + 1 } as T;
+  // A puzzle with hearts (grammar, Lost Vowels since 22 Dec 2026): one heart more
+  if (kind && puzzleLives(kind, null) && puzzle && typeof puzzle === "object") return { ...puzzle, lives: puzzleLives(kind, null) + 1 } as T;
   const p = puzzle as { items?: { options?: string[] }[] } | null;
   if (!p || !Array.isArray(p.items) || !Array.isArray(solution)) return puzzle;
   return {

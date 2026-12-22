@@ -98,8 +98,8 @@ export const WONDERS: Record<WonderId, { name: string; icon: string; effect: str
   mirror_of_many: {
     name: "the Mirror of Many",
     icon: "🪞",
-    effect: "Three copies of you walk the map for the rest of a hunt; nobody knows which is real.",
-    boast: "a mirror that makes three of you, and none can tell which is true",
+    effect: "For 30 minutes there are three of you: send your two copies anywhere (on foot or on your own vehicles, from your energy and fuel) and become any of them. Others can't tell which is real; a duel on a copy shatters it.",
+    boast: "a mirror that makes three of me, and none can tell which is true",
   },
   seers_seal: {
     name: "the Seer's Seal",

@@ -60,6 +60,8 @@ import { DjinnPanel, QuarterScene, preloadGameExtras } from "./lazy";
 import { JailCard } from "./JailCard";
 import { ChallengeBar, ShowdownPanel, TrackerCard, type ShowdownApi, type ShowdownTarget, type ShowdownView, type TrackedHolder } from "./ShowdownPanel";
 import { SupplyDrop, type DropApi, type DropNews } from "./SupplyDrop";
+import { MirrorOverlays, MirrorPanel, type MirrorApi, type MirrorView } from "./MirrorPanel";
+import { MIRROR_REFUSED, copyAt, thinMirrorPath, type MirrorMode, type MirrorState } from "@/game/mirror";
 import { UpdateBanner } from "./UpdateBanner";
 import { ScrollIcon, StoryScroll, useHuntStory } from "./StoryScroll";
 import { DETOUR_REACH_M, LampPanel, type LampActions, type LampDetour, type LampItem, type LampQuestion, type LampResult, type LampState } from "./LampPanel";
@@ -744,6 +746,19 @@ export function GameMap({
       puzzle: (id) => dropApiRef.current?.puzzle(id) ?? Promise.resolve(null),
       solve: (id, a) => dropApiRef.current?.solve(id, a) ?? Promise.resolve(null),
       goTo: (d) => dropApiRef.current?.goTo(d),
+    }),
+    [],
+  );
+  // The Mirror of Many (owner, 22 Dec 2026): you and two copies you send and become
+  const [mirrorView, setMirrorView] = useState<MirrorView | null>(null);
+  const mirrorApiRef = useRef<MirrorApi | null>(null);
+  const mirrorApi = useMemo<MirrorApi>(
+    () => ({
+      pick: (n) => mirrorApiRef.current?.pick(n),
+      cancel: () => mirrorApiRef.current?.cancel(),
+      send: (m) => mirrorApiRef.current?.send(m),
+      become: (n) => mirrorApiRef.current?.become(n),
+      keep: (n) => mirrorApiRef.current?.keep(n),
     }),
     [],
   );
@@ -2193,6 +2208,7 @@ export function GameMap({
             else if (started?.reason === "broken") say(`Your ${vehicleName(kind)} has broken down. Call a mechanic (the gold 🔧 button, or in Vehicles): they come to you.`, true);
             else if (started?.reason === "repairing") say(`The mechanic is still working on your ${vehicleName(kind)}. Try again in a moment.`, true);
             else if (started?.reason === "impounded") say(`Your ${vehicleName(kind)} is in the pound (you were locked up for idling on a main road). Release it for ${(started as { fee?: number }).fee ?? 200} coins: the 🚓 Pound button.`, true);
+            else if (started?.reason === "with_copy") say(`One of your Mirror copies has your ${vehicleName(kind)}. Become that copy to ride it.`, true);
             else if (started?.reason === "impound_gone") say(`Your ${vehicleName(kind)} was left in the pound for 7 days and is gone. Buy or rent another.`, true);
             else if (started?.reason === "recovering") say(`Your ${vehicleName(kind)} is still on the recovery truck: it's back in your pocket by ${new Date((started as { readyAt?: string }).readyAt ?? Date.now()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`, true);
             else say("Couldn't get on. Please try again.", true);
@@ -2855,10 +2871,346 @@ export function GameMap({
       window.addEventListener("pointermove", lookMove);
       window.addEventListener("pointerup", lookEnd);
       window.addEventListener("pointercancel", lookEnd);
+      // ---- The Mirror of Many (owner, 22 Dec 2026: "2 copies plus yourself making 3… only you can give them direction") --
+      // The server walks each copy along the way it was sent (mirror_send) at the full pace of how it travels; this draws
+      // them where it has them (copyAt: the server's own sums), tells the hunters around each copy where it is (to them it's
+      // the hunter: hunters_near has the copies too), and swaps the hunter into one (mirror_become). Road stops never meet
+      // a copy: they're this phone's, for the body it controls. When the Mirror breaks with the bodies apart, the hunter
+      // picks the one that stays (mirror_keep).
+      let mirror: { state: MirrorState; untilMs: number } | null = null; // untilMs: by the server's clock
+      let mirrorAt = 0;
+      let mirrorAsking = false;
+      let mirrorPick: 1 | 2 | null = null;
+      let mirrorPending: { n: 1 | 2; to: LngLat; metres: number } | null = null;
+      let mirrorBusy = false;
+      let mirrorEnding = false; // the end's question is up (or answered)
+      let endChoices: { n: 1 | 2; metres: number }[] | null = null;
+      let mirrorViewAt = 0;
+      let copyAnnounceAt = 0;
+      const copyBodies = new Map<number, { entity: import("@/game/ThreeMapLayer").MapEntity; avatar: ReturnType<typeof models.buildAvatar> }>();
+      /** Live channels of areas a copy is in that the hunter's own nine don't cover (only sent on). */
+      const copyChannels = new Map<string, import("@supabase/supabase-js").RealtimeChannel>();
+      type MirrorSwap = { ok: boolean; reason?: string; lng?: number; lat?: number; mode?: MirrorMode; energy?: number; left?: { lng: number; lat: number; mode: MirrorMode } };
+
+      async function pullMirror() {
+        if (mirrorAsking) return;
+        mirrorAsking = true;
+        mirrorAt = performance.now();
+        const { data } = await supabase.rpc("mirror_state");
+        mirrorAsking = false;
+        const r = data as MirrorState | null;
+        if (disposed || !r?.ok) return;
+        if (!r.active || !r.until) {
+          if (mirror) mirrorGone();
+          return;
+        }
+        const before = mirror?.state.copies ?? [];
+        for (const c of r.copies ?? []) {
+          if (!c.shattered || !before.some((b) => b.n === c.n && !b.shattered)) continue;
+          say(`🪞 A hunter challenged Copy ${c.n}: it shattered.`, true);
+          copyBye(before.find((b) => b.n === c.n)!);
+        }
+        mirror = { state: r, untilMs: Date.parse(r.until) };
+        drawCopies();
+        mirrorShow();
+      }
+
+      function drawCopies() {
+        const live = (mirror?.state.copies ?? []).filter((c) => !c.shattered);
+        for (const [n, body] of copyBodies) {
+          if (live.some((c) => c.n === n)) continue;
+          layer.remove(body.entity);
+          copyBodies.delete(n);
+        }
+        for (const c of live) {
+          if (copyBodies.has(c.n)) continue;
+          const avatar = models.buildAvatar(JSON.parse(lookKey) as AvatarLook);
+          avatar.root.add(layer.billboard(models.makeNameplate(`🪞 Copy ${c.n}`, "#7B3FC4")));
+          copyBodies.set(c.n, { entity: layer.add({ object: avatar.root, lng: c.lng, lat: c.lat, heading: 0 }), avatar });
+        }
+      }
+
+      /** The Mirror's gone: the copies off the map and off everyone else's. */
+      function mirrorGone() {
+        for (const c of mirror?.state.copies ?? []) if (!c.shattered) copyBye(c);
+        for (const body of copyBodies.values()) layer.remove(body.entity);
+        copyBodies.clear();
+        for (const ch of copyChannels.values()) void supabase.removeChannel(ch);
+        copyChannels.clear();
+        mirror = null;
+        mirrorPick = null;
+        mirrorPending = null;
+        mirrorEnding = false;
+        endChoices = null;
+        mirrorBusy = false;
+        setMirrorView(null);
+      }
+
+      function mirrorTick(now: number, dt: number, t: number) {
+        const recent = mirroredUntil > 0 && Date.now() < mirroredUntil + 180_000;
+        if ((recent || mirror) && !mirrorAsking && now - mirrorAt > 10_000) void pullMirror();
+        if (!mirror) return;
+        const sNow = serverMs();
+        for (const c of mirror.state.copies ?? []) {
+          const body = copyBodies.get(c.n);
+          if (!body) continue;
+          const p = copyAt(c, mirror.untilMs, sNow);
+          const moved = geo.distanceM([body.entity.lng, body.entity.lat], [p.lng, p.lat]);
+          body.entity.lng = p.lng;
+          body.entity.lat = p.lat;
+          if (p.moving) body.entity.heading = geo.turnTowards(body.entity.heading ?? p.heading, p.heading, Math.min(1, 6 * dt));
+          models.animateAvatar(body.avatar, { mode: c.mode, phase: "idle", moving: p.moving ? 1 : 0, distance: moved < 50 ? moved / layer.enlargement() : 0 }, dt, t);
+        }
+        announceCopies(now, sNow);
+        if (sNow >= mirror.untilMs && !mirrorEnding) mirrorEnds();
+        if (now - mirrorViewAt > 500) mirrorShow();
+      }
+
+      function mirrorShow() {
+        mirrorViewAt = performance.now();
+        const m = mirror;
+        if (!m) return;
+        const sNow = serverMs();
+        const here: [number, number] = [traveller.pos.lng, traveller.pos.lat];
+        const view: MirrorView = {
+          secondsLeft: Math.max(0, Math.round((m.untilMs - sNow) / 1000)),
+          copies: (m.state.copies ?? []).map((c) => {
+            const p = copyAt(c, m.untilMs, sNow);
+            const metres = geo.distanceM(here, [p.lng, p.lat]);
+            return { n: c.n, mode: c.mode, metres: metres < 1000 ? Math.round(metres / 5) * 5 : Math.round(metres / 100) * 100, moving: p.moving, etaS: Math.ceil((c.pathM - p.gone) / c.speed), shattered: c.shattered };
+          }),
+          picking: mirrorPick,
+          pending: mirrorPending ? { n: mirrorPending.n, metres: Math.round(mirrorPending.metres), vehicles: m.state.vehicles ?? [], energy: Math.floor(traveller.energy) } : null,
+          ending: mirrorEnding && endChoices ? { copies: endChoices } : null,
+          busy: mirrorBusy,
+        };
+        setMirrorView((v) => (JSON.stringify(v) === JSON.stringify(view) ? v : view));
+      }
+
+      /** The Mirror's time is up: with a copy standing apart, ask which of them stays (owner: "they decide to pick a user they want to turn to if all are not in the same location"). */
+      function mirrorEnds() {
+        const m = mirror;
+        if (!m) return;
+        mirrorEnding = true;
+        mirrorPick = null;
+        mirrorPending = null;
+        const here: [number, number] = [traveller.pos.lng, traveller.pos.lat];
+        const apart = (m.state.copies ?? [])
+          .filter((c) => !c.shattered)
+          .map((c) => {
+            const p = copyAt(c, m.untilMs, m.untilMs);
+            return { n: c.n, metres: Math.round(geo.distanceM(here, [p.lng, p.lat])) };
+          })
+          .filter((c) => c.metres > 30);
+        if (!apart.length) {
+          void mirrorKeep(0);
+          return;
+        }
+        endChoices = apart;
+        cue("ding");
+        mirrorShow();
+      }
+
+      /** Swapped into another body (become, or kept at the end): there, on what it travels by. */
+      async function tookBody(r: MirrorSwap) {
+        if (r.lng == null || r.lat == null) return;
+        endDirections();
+        if (traveller.mode !== "walk" && !rental) pocketAnim(traveller.mode as VehicleKind, false);
+        placeAt(r.lng, r.lat);
+        if (typeof r.energy === "number") traveller.energy = r.energy;
+        traveller.mode = r.mode ?? "walk";
+        await refreshVehicles();
+        afterModeChange();
+      }
+
+      async function mirrorKeep(n: 0 | 1 | 2) {
+        if (mirrorBusy) return;
+        mirrorBusy = true;
+        mirrorShow();
+        traveller.v = 0;
+        const { data } = await supabase.rpc("mirror_keep", { p_n: n, p_lng: traveller.pos.lng, p_lat: traveller.pos.lat });
+        mirrorBusy = false;
+        const r = data as MirrorSwap | null;
+        if (disposed) return;
+        if (r?.ok) {
+          if (n) await tookBody(r);
+          const wereApart = !!endChoices;
+          mirrorGone();
+          if (n) say(`🪞 The Mirror broke. You stay as Copy ${n}; the others are gone.`);
+          else if (wereApart) say("🪞 The Mirror broke. You stay where you are; your copies are gone.");
+          else say("🪞 The Mirror broke: your copies are gone.");
+          return;
+        }
+        if (r?.reason === "not_over") {
+          mirrorEnding = false; // (the clock was a little ahead)
+          endChoices = null;
+          mirrorAt = 0;
+        } else if (r?.reason === "no_mirror") mirrorGone();
+        else say(MIRROR_REFUSED[r?.reason ?? ""] ?? "Couldn't do that just now. Try again.", true);
+        mirrorShow();
+      }
+
+      /** A road route for a copy (the game's own roads, else the routing service). */
+      async function copyRoute(from: LngLat, to: LngLat, mode: MirrorMode): Promise<[number, number][] | null> {
+        const own = await routeOnOwnRoads(from, to, mode).catch(() => null);
+        if (own && own.path.length >= 2) return own.path as [number, number][];
+        const got = await fetchRoute(from, to, mode).catch(() => null);
+        return got && !got.fallback && got.route.coords.length >= 2 ? (got.route.coords as [number, number][]) : null;
+      }
+      const pathLength = (path: [number, number][]) => path.reduce((sum, p, i) => (i ? sum + geo.distanceM(path[i - 1], p) : 0), 0);
+
+      /** A tap on the map while a copy waits to be sent: that's where it goes. */
+      function mirrorPicking(lng: number, lat: number) {
+        if (mirrorPick == null || !mirror) return false;
+        const n = mirrorPick;
+        mirrorPick = null;
+        void mirrorDestination(n, { lng, lat });
+        return true;
+      }
+      async function mirrorDestination(n: 1 | 2, to: LngLat) {
+        const c = mirror?.state.copies?.find((x) => x.n === n);
+        if (!mirror || !c) return;
+        mirrorBusy = true;
+        mirrorShow();
+        const from = copyAt(c, mirror.untilMs, serverMs());
+        const way = await copyRoute(from, to, "walk");
+        mirrorBusy = false;
+        if (disposed || !mirror) return;
+        if (!way) {
+          say("Couldn't find a way there by road. Tap somewhere else.", true);
+          mirrorPick = n;
+        } else mirrorPending = { n, to, metres: pathLength(way) + geo.distanceM([from.lng, from.lat], way[0]) };
+        mirrorShow();
+      }
+
+      mirrorApiRef.current = {
+        pick(n) {
+          if (!mirror || mirrorBusy) return;
+          mirrorPick = n;
+          mirrorPending = null;
+          mirrorShow();
+        },
+        cancel() {
+          mirrorPick = null;
+          mirrorPending = null;
+          mirrorShow();
+        },
+        async send(mode) {
+          const p = mirrorPending;
+          const c = p && mirror?.state.copies?.find((x) => x.n === p.n);
+          if (!p || !c || !mirror || mirrorBusy) return;
+          mirrorBusy = true;
+          mirrorShow();
+          // From a little ahead of where it is now (it goes on while the way is found and sent)
+          const from = copyAt(c, mirror.untilMs, serverMs() + 1500);
+          let way = await copyRoute(from, p.to, mode);
+          if (disposed) return;
+          if (!way || !mirror) {
+            mirrorBusy = false;
+            if (mirror) say(`Couldn't find a way there ${mode === "walk" ? "on foot" : `by ${mode}`}. Try another way or spot.`, true);
+            mirrorShow();
+            return;
+          }
+          if (geo.distanceM(way[0], [from.lng, from.lat]) > 1) way = [[from.lng, from.lat], ...way];
+          const { data } = await supabase.rpc("mirror_send", { p_n: p.n, p_path: thinMirrorPath(way, 1500), p_mode: mode });
+          mirrorBusy = false;
+          const r = data as { ok: boolean; reason?: string; seconds?: number; reaches?: boolean; energy?: number; need?: number; have?: number } | null;
+          if (disposed) return;
+          if (r?.ok) {
+            mirrorPending = null;
+            if (typeof r.energy === "number") traveller.energy = r.energy;
+            const s = r.seconds ?? 0;
+            const takes = s < 60 ? `${s} s` : `${Math.round(s / 60)} min`;
+            say(`🪞 Copy ${p.n} is on its way: there in ${takes}${r.reaches === false ? ", but the Mirror breaks before it gets all the way" : ""}.`);
+            if (mode !== "walk" || c.mode !== "walk") void refreshVehicles();
+            mirrorAt = 0;
+            void pullMirror();
+          } else if (r?.reason === "energy") say(`Not enough energy: that needs ⚡${r.need}, you have ⚡${r.have}. Eat or rest, or send it a shorter way.`, true);
+          else if (r?.reason === "fuel") say(`Not enough fuel: that needs ⛽${r.need}, the tank has ${r.have}.`, true);
+          else say(MIRROR_REFUSED[r?.reason ?? ""] ?? "Couldn't send it just now. Try again.", true);
+          mirrorShow();
+        },
+        async become(n) {
+          if (!mirror || mirrorBusy) return;
+          mirrorBusy = true;
+          mirrorPick = null;
+          mirrorPending = null;
+          mirrorShow();
+          traveller.v = 0;
+          const { data } = await supabase.rpc("mirror_become", { p_n: n, p_lng: traveller.pos.lng, p_lat: traveller.pos.lat });
+          mirrorBusy = false;
+          const r = data as MirrorSwap | null;
+          if (disposed) return;
+          if (r?.ok) {
+            // The body left behind stands there as that copy (until the server's word comes back)
+            const c = mirror?.state.copies?.find((x) => x.n === n);
+            if (c && r.left) Object.assign(c, { path: [[r.left.lng, r.left.lat]], pathM: 0, mode: r.left.mode, departedAt: new Date(serverMs()).toISOString(), lng: r.left.lng, lat: r.left.lat, arrived: true });
+            await tookBody(r);
+            say(`🪞 You're Copy ${n} now. The body you left stands where you were, as Copy ${n}.`);
+            mirrorAt = 0;
+            void pullMirror();
+          } else {
+            say(MIRROR_REFUSED[r?.reason ?? ""] ?? "Couldn't swap just now. Try again.", true);
+            if (r?.reason === "no_mirror") mirrorAt = 0;
+          }
+          mirrorShow();
+        },
+        keep: (n) => void mirrorKeep(n),
+      };
+
+      /** Each copy, to the hunters around it: once a second while one moves, else every 8 s (as the hunter is). */
+      function announceCopies(now: number, sNow: number) {
+        const m = mirror;
+        if (!m) return;
+        const at = (m.state.copies ?? []).filter((c) => !c.shattered).map((c) => ({ c, p: copyAt(c, m.untilMs, sNow) }));
+        if (now - copyAnnounceAt < (at.some((x) => x.p.moving) ? 1000 : 8000)) return;
+        copyAnnounceAt = now;
+        const want = new Set<string>();
+        for (const { c, p } of at) {
+          const { ax, ay } = liveArea(p.lng, p.lat);
+          const key = `${ax}_${ay}`;
+          want.add(key);
+          const channel = areaChannels.get(key) ?? copyChannel(key);
+          if (channel?.state !== "joined") continue;
+          const update: HunterUpdate = { id: `${playerId}:m${c.n}`, name: username, look: JSON.parse(lookKey) as AvatarLook, lng: p.lng, lat: p.lat, heading: p.heading, mode: c.mode, moving: p.moving, t: Date.now() };
+          void channel.send({ type: "broadcast", event: "pos", payload: update });
+        }
+        for (const [key, ch] of copyChannels) {
+          if (want.has(key)) continue;
+          void supabase.removeChannel(ch);
+          copyChannels.delete(key);
+        }
+      }
+      function copyChannel(key: string) {
+        const known = copyChannels.get(key);
+        if (known && known.state !== "closed" && known.state !== "errored") return known;
+        copyChannels.delete(key);
+        const ch = supabase.channel(`hunters:${key}`, { config: { private: true, broadcast: { self: false } } });
+        if (ch.state !== "closed") return null; // (one of the hunter's own nine, still leaving: next time)
+        try {
+          ch.subscribe((status) => {
+            if (status === "SUBSCRIBED") copyAnnounceAt = 0;
+          });
+        } catch {
+          return null;
+        }
+        copyChannels.set(key, ch);
+        return ch;
+      }
+      /** A copy gone (shattered, or the Mirror broke): off the maps around it straight away. */
+      function copyBye(c: import("@/game/mirror").MirrorCopy) {
+        if (!mirror) return;
+        const p = copyAt(c, mirror.untilMs, serverMs());
+        const { ax, ay } = liveArea(p.lng, p.lat);
+        const ch = areaChannels.get(`${ax}_${ay}`) ?? copyChannels.get(`${ax}_${ay}`);
+        if (ch?.state === "joined") void ch.send({ type: "broadcast", event: "bye", payload: { id: `${playerId}:m${c.n}` } });
+      }
+
       map.on("click", (e) => {
         if (performance.now() - lookedAt < 400) return; // the end of a drag, not a tap
         // Only a tap on the map itself: never one meant for a card or a sheet closing over it (owner, 1 Nov 2026).
         if (e.originalEvent && e.originalEvent.target !== map.getCanvas()) return;
+        if (mirrorPicking(e.lngLat.lng, e.lngLat.lat)) return; // where a Mirror copy goes
         void planDirections({ lng: e.lngLat.lng, lat: e.lngLat.lat }, "the marked spot");
       });
       map.on("error", (e) => {
@@ -3120,6 +3472,18 @@ export function GameMap({
       showdownApi.current = {
         challenge: async (id) => {
           await savePosition();
+          const copy = /^copy:([0-9a-f-]{36}):([12])$/.exec(id);
+          if (copy) {
+            // A Mirror's copy (owner, 22 Dec 2026: "Copy shatters, no duel")
+            const { data } = await supabase.rpc("mirror_shatter", { p_owner: copy[1], p_n: Number(copy[2]) });
+            const r = data as { ok: boolean; reason?: string; name?: string } | null;
+            lastTargets = lastTargets.filter((t) => t.id !== id);
+            setChallengeable(lastTargets);
+            const msg = r?.ok ? `🪞 It was a mirror image! ${r.name ?? "Their"} copy shattered. The real one is somewhere else.` : r?.reason === "far" ? "Get within 50 m of them first." : "They've gone.";
+            say(msg, !r?.ok);
+            if (r?.ok) cue("ding");
+            return r?.ok ? null : msg;
+          }
           const atDrop = lastTargets.find((t) => t.id === id)?.drop;
           const { data } = await supabase.rpc(atDrop ? "drop_challenge" : "showdown_challenge", { p_target: id });
           const r = data as { ok: boolean; reason?: string; stake?: number; showdown?: ShowdownView } | null;
@@ -3434,6 +3798,15 @@ export function GameMap({
         }
         for (const key of want) {
           if (areaChannels.has(key)) continue;
+          const copied = copyChannels.get(key);
+          if (copied) {
+            // Already open for a Mirror copy: now one of the hunter's own nine, heard too
+            copyChannels.delete(key);
+            copied.on("broadcast", { event: "pos" }, ({ payload }) => seeHunter(payload as HunterUpdate));
+            copied.on("broadcast", { event: "bye" }, ({ payload }) => dropHunter(String((payload as { id: string }).id)));
+            areaChannels.set(key, copied);
+            continue;
+          }
           const channel = supabase.channel(`hunters:${key}`, { config: { private: true, broadcast: { self: false } } });
           channel.on("broadcast", { event: "pos" }, ({ payload }) => seeHunter(payload as HunterUpdate));
           channel.on("broadcast", { event: "bye" }, ({ payload }) => dropHunter(String((payload as { id: string }).id)));
@@ -3466,11 +3839,10 @@ export function GameMap({
         // Anyone shown the server doesn't have near (gone, cloaked, or never real): off the map
         for (const id of [...heard.keys()]) if (!confirmedFor(id)) dropHunter(id);
       }
-      /** The server's word on a hunter heard (a Mirror's copy: its hunter's, while their Mirror lasts). */
+      /** The server's word on a hunter heard (a Mirror's copy: by its own id, where the server walks it, while it lasts). */
       function confirmedFor(id: string) {
-        const copy = /^(.+):m[1-3]$/.exec(id);
-        const c = confirmed.get(copy ? copy[1] : id);
-        return c && (!copy || c.mirrored) ? c : null;
+        const c = confirmed.get(id);
+        return c && c.mirrored === /:m[12]$/.test(id) ? c : null;
       }
 
       function seeHunter(u: HunterUpdate) {
@@ -3857,20 +4229,6 @@ export function GameMap({
         const area = areaChannels.get(key);
         if (area?.state !== "joined") return;
         void area.send({ type: "broadcast", event: "pos", payload: update });
-        if (Date.now() < mirroredUntil) {
-          // Three copies a few hundred metres off, doing as the hunter does: nobody knows which is real.
-          for (let i = 1; i <= 3; i++) {
-            const angle = (i * 2 * Math.PI) / 3 + 0.6;
-            const metres = 180 + i * 90;
-            const copy: HunterUpdate = {
-              ...update,
-              id: `${playerId}:m${i}`,
-              lng: update.lng + (metres * Math.sin(angle)) / (111320 * Math.cos((update.lat * Math.PI) / 180)),
-              lat: update.lat + (metres * Math.cos(angle)) / 110574,
-            };
-            void area.send({ type: "broadcast", event: "pos", payload: copy });
-          }
-        }
       }
 
       // Closing the tab or leaving the app: tell the others straight away (otherwise
@@ -8786,7 +9144,7 @@ export function GameMap({
           // Vanish from everyone's map straight away.
           sayBye();
         }
-        if (Date.now() < mirroredUntil) lastAnnounce = 0;
+        if (Date.now() < mirroredUntil && !mirror) mirrorAt = 0; // just broken: its copies straight away
         showWonders();
         dropNews(n.drop ?? null, Date.parse(n.now) - Date.now());
       }
@@ -10060,6 +10418,7 @@ export function GameMap({
         journeyTick(now);
         djinnTick(now);
         wondersTick(now);
+        mirrorTick(now, dt, t);
         pocketTick(now);
         pulseTick(now, t);
         tiredTick(now);
@@ -10665,10 +11024,14 @@ export function GameMap({
                     Unseen
                   </div>
                 )}
-                {hud.wonders.mirrored && (
-                  <div className={`${chip} bg-[#2A1747] text-[#C3A6FF]`} aria-label="Mirrored: three copies of you" title="The Mirror of Many: three copies of you">
-                    <span aria-hidden="true">🪞</span>×3
-                  </div>
+                {mirrorView ? (
+                  <MirrorPanel view={mirrorView} api={mirrorApi} />
+                ) : (
+                  hud.wonders.mirrored && (
+                    <div className={`${chip} bg-[#2A1747] text-[#C3A6FF]`} aria-label="Mirrored: you and two copies" title="The Mirror of Many: you and two copies">
+                      <span aria-hidden="true">🪞</span>×3
+                    </div>
+                  )
                 )}
                 {hud.wonders.eye && (
                   <div className="pointer-events-auto flex w-full max-w-xs flex-col gap-1 rounded-lg bg-[#2A1747] px-2.5 py-2 text-xs font-bold text-paper ring-1 ring-[#9B5DE5]" aria-label="The Eye of the Djinn">
@@ -11157,6 +11520,7 @@ export function GameMap({
             {tracker && !showdown && <TrackerCard holders={tracker.holders} until={tracker.until} mapBearing={mapBearing} />}
             {!showdown && challengeable.length > 0 && <ChallengeBar targets={challengeable} stake={50} busy={hud.busy} onChallenge={(id) => void sdApi.challenge(id)} />}
             {showdown && <ShowdownPanel view={showdown.view} skew={showdown.skew} api={sdApi} />}
+            {mirrorView && <MirrorOverlays view={mirrorView} api={mirrorApi} />}
             {supplyDrop && !showdown && (
               <SupplyDrop
                 key={supplyDrop.news.id}

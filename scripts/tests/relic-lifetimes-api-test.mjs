@@ -1,10 +1,11 @@
 // Relic lifetimes (owner, 22 Dec 2026: "each relics had 7days expiry. That is a lot… the tracker, once you use it to
 // tracker another loota, it expires, the shield can last 1hr"). Server only, no browser:
-//   1. relic_life (shorter, owner 22 Dec 2026: "IT might feel like a cheat"): Tracker, Rain Charm, Lockdown Orb 30 min;
-//      Shield, Radar, Swift Sandals 1 h; the rest 3 h;
-//   2. a Shield keeps off every rain in its hour and isn't used up (two rains, in the middle of the South Atlantic,
-//      far from any player);
-//   3. the Tracker is spent by the challenge it leads to (an admin-only test hunt).
+// Since 22 Dec 2026 a relic keeps until used, then lasts an hour (owner: "all relics timer start counting after they
+// are activated not before"; "No bag timer; 1 h once used"):
+//   1. relic_life: 100 years for every relic (it keeps in the bag);
+//   2. a Shield only held doesn't stop rain; raised, it keeps off every rain for an hour and isn't used up (rains in the
+//      middle of the South Atlantic, far from any player); Radar and Swift Sandals run an hour once used;
+//   3. the Tracker runs an hour once used, and is spent by the challenge it leads to (an admin-only test hunt).
 // Everything made is deleted.   node scripts/tests/relic-lifetimes-api-test.mjs
 import { createRequire } from "node:module";
 const app = createRequire(new URL("../../package.json", import.meta.url));
@@ -34,7 +35,7 @@ async function player(tag, at) {
 
 try {
   // 1. The lifetimes
-  const want = { tracker: "00:30:00", rain_charm: "00:30:00", lockdown_orb: "00:30:00", shield: "01:00:00", radar: "01:00:00", swift_sandals: "01:00:00", second_wind: "03:00:00", jerry_can: "03:00:00", fast_pass: "03:00:00", sands_of_time: "03:00:00", owl_feather: "03:00:00", home_feather: "03:00:00" };
+  const want = Object.fromEntries(["tracker", "rain_charm", "lockdown_orb", "shield", "radar", "swift_sandals", "second_wind", "jerry_can", "fast_pass", "sands_of_time", "owl_feather", "home_feather"].map((r) => [r, "100 years"]));
   const a = await player("Shield", ocean);
   const got = {};
   for (const relic of Object.keys(want)) {
@@ -42,20 +43,38 @@ try {
     got[relic] = data;
   }
   const wrong = Object.entries(want).filter(([k, v]) => got[k] !== v);
-  check("1. each relic's lifetime", wrong.length === 0, wrong.length ? JSON.stringify(Object.fromEntries(wrong.map(([k]) => [k, got[k]]))) : "tracker, rain charm, orb 30 min · shield, radar, sandals 1 h · the rest 3 h");
+  check("1. each relic's lifetime", wrong.length === 0, wrong.length ? JSON.stringify(Object.fromEntries(wrong.map(([k]) => [k, got[k]]))) : "every relic keeps 100 years in the bag");
 
-  // 2. A Shield: two rains in its hour, both kept off, and it's still there
+  // 2. A Shield: held only, a rain slows you; raised, two rains in its hour are kept off
   await admin.from("player_relics").insert({ user_id: a.id, relic: "shield", charges: 1, expires_at: ahead(3600) });
+  const rain = async () => {
+    const { data, error } = await admin.from("world_effects").insert({ kind: "rain", lng: ocean.lng, lat: ocean.lat, radius_m: 2000, ends_at: ahead(600), created_by: ids[0] }).select("id").single();
+    if (error) throw error;
+    effects.push(data.id);
+    return data.id;
+  };
+  const first = await rain();
+  const { data: fx0 } = await a.c.rpc("my_effects");
+  check("2. a Shield only held: the rain slows you", (fx0 ?? []).find((e) => e.id === first)?.outcome === "slowed", JSON.stringify((fx0 ?? []).map((e) => e.outcome)));
+  const { data: sh } = await admin.from("player_relics").select("id").eq("user_id", a.id).eq("relic", "shield").single();
+  const { data: raised } = await a.c.rpc("use_relic", { p_relic: sh.id });
+  const { data: bs } = await admin.from("player_boosts").select("shield_until").eq("user_id", a.id).single();
+  check("…raised: on for an hour", raised?.ok === true && Date.parse(bs?.shield_until) > Date.now() + 59 * 60e3, JSON.stringify(raised));
+  const before = effects.length;
   for (let i = 0; i < 2; i++) {
     const { data, error } = await admin.from("world_effects").insert({ kind: "rain", lng: ocean.lng, lat: ocean.lat, radius_m: 2000, ends_at: ahead(600), created_by: ids[0] }).select("id").single();
     if (error) throw error;
     effects.push(data.id);
   }
   const { data: fx } = await a.c.rpc("my_effects");
-  const outcomes = (fx ?? []).filter((e) => effects.includes(e.id)).map((e) => e.outcome);
-  check("2. a Shield keeps off both rains in its hour", outcomes.length === 2 && outcomes.every((o) => o === "shielded"), JSON.stringify(outcomes));
-  const { data: still } = await admin.from("player_relics").select("charges").eq("user_id", a.id).eq("relic", "shield").single();
-  check("…and isn't used up by them", still?.charges === 1, JSON.stringify(still));
+  const outcomes = (fx ?? []).filter((e) => effects.slice(before).includes(e.id)).map((e) => e.outcome);
+  check("…and keeps off both rains that come after", outcomes.length === 2 && outcomes.every((o) => o === "shielded"), JSON.stringify(outcomes));
+  for (const relic of ["radar", "swift_sandals"]) {
+    await admin.from("player_relics").insert({ user_id: a.id, relic, charges: 1, expires_at: ahead(3600) });
+    const { data: one } = await admin.from("player_relics").select("id").eq("user_id", a.id).eq("relic", relic).single();
+    const { data: on } = await a.c.rpc("use_relic", { p_relic: one.id });
+    check(`…${relic === "radar" ? "Radar" : "Swift Sandals"} once used: an hour`, on?.ok === true && Date.parse(on?.until) > Date.now() + 59 * 60e3, JSON.stringify(on));
+  }
 
   // 3. The Tracker: spent by the challenge
   const { data: hunt, error } = await admin.from("hunts").insert({ title: "🧪 Relic lifetimes test (automated)", prize: "Nothing", winners: 1, starts_at: ago(3600), ends_at: ahead(3600), published: true, test_only: true, all_day: true }).select("id").single();
@@ -70,7 +89,7 @@ try {
   const { data: tr } = await admin.from("player_relics").select("id").eq("user_id", thief.id).eq("relic", "tracker").single();
   const { data: used } = await thief.c.rpc("use_relic", { p_relic: tr.id });
   const { data: b1 } = await admin.from("player_boosts").select("tracker_until").eq("user_id", thief.id).single();
-  check("3. the Tracker on: 10 minutes", used?.ok === true && Date.parse(b1?.tracker_until) > Date.now() + 9 * 60e3, JSON.stringify(used));
+  check("3. the Tracker on: an hour", used?.ok === true && Date.parse(b1?.tracker_until) > Date.now() + 59 * 60e3, JSON.stringify(used));
   await admin.from("player_positions").update({ updated_at: new Date().toISOString() }).in("user_id", [thief.id, holder.id]);
   const { data: ch } = await thief.c.rpc("showdown_challenge", { p_target: holder.id });
   check("…a challenge for the key", ch?.ok === true, JSON.stringify(ch)?.slice(0, 160));

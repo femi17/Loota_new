@@ -10,7 +10,7 @@ import { keeperLook, lookForId, normalizeLook, type AvatarLook } from "@/lib/ava
 import { ClanChat } from "@/components/ClanChat";
 import type { LngLat } from "@/game/geo";
 import { MODES, canSprint, type Mode } from "@/game/movement";
-import { PICKUP_RADIUS_M, RELIC_ICON, RELICS, relicLife, type Lead, type RelicId, type WorldItem } from "@/game/items";
+import { PICKUP_RADIUS_M, RELIC_ICON, RELICS, RELIC_KEEPS, type Lead, type RelicId, type WorldItem } from "@/game/items";
 import { ADDONS, ADDON_AT, CALL_OUT_PRICE, FLAT_FIX_PRICE, KEG_CAPACITY, KEG_PRICE, MEAL_ENERGY, MEAL_PRICE, NOT_PAPERS, SHOP, STRAND_FAR_M, VEHICLES, WHEEL_FIX_PRICE, WHEEL_FIX_SECONDS, type AddonId, type ShopKind, type VehicleKind } from "@/game/economy";
 import { cue, setSound, soundOn } from "@/game/sound";
 import { leaveFullscreen, playFullscreen, useCanFullscreen, useFullscreen } from "@/lib/fullscreen";
@@ -2590,7 +2590,7 @@ export function GameMap({
         } else if (result.kind === "relic") {
           const relic = RELICS[result.relic];
           setHud((h) => ({ ...h, relics: h.relics + 1 }));
-          say(`You found a ${relic.name}! ${relic.effect} It's in your bag for ${relicLife(result.relic)}.`, true);
+          say(`You found a ${relic.name}! ${relic.effect} ${RELIC_KEEPS}`, true);
         } else if (result.kind === "intel" && result.lead) {
           const { lng, lat } = result.lead;
           addLead(`new:${id}`, lng, lat);
@@ -3596,8 +3596,7 @@ export function GameMap({
         if (!r.ok) {
           return (
             {
-              passive: "Shields work by themselves: the next rain or storm that would slow you uses one up instead.",
-              not_yet: "Use a Fast Pass while you're waiting for a bus, train, taxi or flight: book the ride (the bus button), then use it to skip the wait.",
+                            not_yet: "Use a Fast Pass while you're waiting for a bus, train, taxi or flight: book the ride (the bus button), then use it to skip the wait.",
               already: "This trip already has a Fast Pass on it.",
               no_vehicle: "Jerry Can fills your own motorbike or car. Get on it first (Vehicles), then use the can.",
               far: "Walk to your vehicle at the roadside first (the way is drawn), then use the Jerry Can beside it.",
@@ -3622,7 +3621,7 @@ export function GameMap({
         if (r.relic === "lockdown_orb" || r.relic === "rain_charm") strike(RELIC_ICON[r.relic], RELICS[r.relic].colour, true); // it reaches others
         if (r.relic === "lockdown_orb") {
           lastDomes = 0;
-          return "Dome raised over your key area for 20 minutes! Hunters outside can't get in unless enough of them attack it together. The Orb now hides somewhere new.";
+          return "Dome raised over your key area for an hour! Hunters outside can't get in unless enough of them attack it together. The Orb now hides somewhere new.";
         }
         if (r.relic === "second_wind") {
           traveller.energy = Math.min(100, traveller.energy + (r.energy ?? 50));
@@ -3665,16 +3664,16 @@ export function GameMap({
         if (r.relic === "tracker" && r.until) {
           trackerUntil = new Date(r.until).getTime();
           trackerAt = 0;
-          return "🎯 Tracker on for 10 minutes: the hunt's key holders and where they are. Tap Chase on one and you set off after them; within 50 m, challenge them for a key: the challenge spends it. They'll know someone's tracking…";
+          return "🎯 Tracker on for an hour: the hunt's key holders and where they are. Tap Chase on one and you set off after them; within 50 m, challenge them for a key: the challenge spends it. They'll know someone's tracking…";
         }
         if (r.relic === "radar" && r.until) {
           radarUntil = new Date(r.until).getTime();
           lastRadarPing = 0;
-          return "Radar on for 5 minutes: follow the arrow to the nearest relic (and, on a hunt's final approach, to the key).";
+          return "Radar on for an hour: follow the arrow to the nearest relic (and, on a hunt's final approach, to the key).";
         }
         if (r.relic === "swift_sandals") {
           await refreshAids();
-          return "👟 Swift Sandals on: you walk 50% faster for 10 minutes.";
+          return "👟 Swift Sandals on: you walk 50% faster for an hour.";
         }
         if (r.relic === "sands_of_time") sandsReady = true;
         if (r.relic === "owl_feather") owlReady = true;
@@ -3692,7 +3691,11 @@ export function GameMap({
         }
         if (r.relic === "rain_charm") {
           lastEffects = 0;
-          return "Rain Charm: rain over 5 km for 10 minutes. Walkers and bikes in it are slowed (Shields protect them).";
+          return "Rain Charm: rain over 5 km for an hour. Walkers and bikes in it are slowed (a raised Shield protects them).";
+        }
+        if (r.relic === "shield") {
+          lastEffects = 0;
+          return "🛡️ Shield raised: for an hour, no rain or storm slows you.";
         }
         return "Used.";
       }
@@ -9980,7 +9983,7 @@ export function GameMap({
       // ---- Relic tips (owner, 22 Dec 2026: "Some user collects relics and forget. In a place where it is necessary or
       // useful… drop like a thankful thought… with a one click tap to activate it"): when a relic in the bag would help
       // right here, a card says so, with a button that uses it. Read from what the game already knows (no new requests).
-      // Not for the Shield (it works by itself), the Fast Pass (the trip card has its own button), the Rain Charm (it
+      // Not for the Shield (raised from the bag), the Fast Pass (the trip card has its own button), the Rain Charm (it
       // would rain on you too) or the Homeward Feather (home is the player's choice).
       type RelicTip = { relic: RelicId; title: string; text: string };
       let relicTip: RelicTip | null = null;
@@ -10001,9 +10004,9 @@ export function GameMap({
         // In a key's area
         if (hunt && heat) {
           if (has("lockdown_orb") && !finalKey)
-            return { relic: "lockdown_orb", title: "Use your Lockdown Orb here?", text: `You're in Key ${heat.key}'s area. Raise a dome over it: for 20 minutes other hunters can't get in.` };
+            return { relic: "lockdown_orb", title: "Use your Lockdown Orb here?", text: `You're in Key ${heat.key}'s area. Raise a dome over it: for an hour other hunters can't get in.` };
           if (has("radar") && !heat.exact && radarUntil <= now)
-            return { relic: "radar", title: "Your Radar would help", text: "Here it points straight at the key's chest for 5 minutes." };
+            return { relic: "radar", title: "Your Radar would help", text: "Here it points straight at the key's chest, for an hour." };
           if (has("sands_of_time") && !sandsReady)
             return { relic: "sands_of_time", title: "A puzzle waits here", text: "Ready your Sands of Time: your next puzzle gets 30 extra seconds." };
           if (has("owl_feather") && !owlReady)
@@ -10011,12 +10014,12 @@ export function GameMap({
         }
         // Behind in a race
         if (hunt && (hunt.rank ?? 0) > 1 && has("tracker") && trackerUntil <= now)
-          return { relic: "tracker", title: "Someone's ahead of you", text: "Your Tracker shows where every key holder is for 10 minutes. Get close and challenge one for a key: that spends it." };
+          return { relic: "tracker", title: "Someone's ahead of you", text: "Your Tracker shows where every key holder is for an hour. Tap Chase on one, then challenge them for a key: that spends it." };
         // A long walk
         if (has("swift_sandals") && traveller.mode === "walk" && !sandalsOn && trip) {
           const end = trip.route.coords[trip.route.coords.length - 1];
           const away = geo.distanceM([traveller.pos.lng, traveller.pos.lat], end);
-          if (away > 1500) return { relic: "swift_sandals", title: "A long walk ahead", text: `${geo.formatDistance(away)} to go. Your Swift Sandals make you walk 50% faster for 10 minutes.` };
+          if (away > 1500) return { relic: "swift_sandals", title: "A long walk ahead", text: `${geo.formatDistance(away)} to go. Your Swift Sandals make you walk 50% faster for an hour.` };
         }
         return null;
       }

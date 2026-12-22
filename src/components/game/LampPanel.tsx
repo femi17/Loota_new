@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { SideDrawer } from "./SideDrawer";
-import { RELICS, relicLife, type RelicId } from "@/game/items";
+import { RELICS, RELIC_KEEPS, type RelicId } from "@/game/items";
 import { wonderOf } from "@/game/wonders";
 
 /** A Detour (design doc 7.5): an offer everyone in the area shares. Times are on this device's clock (ms). */
@@ -230,7 +230,7 @@ export function LampPanel({
                   The answer: <b>{result.answer}</b>
                 </p>
               )}
-              {result.relic && <p className="text-sm text-muted">It&apos;s in your bag for {relicLife(result.relic)}.</p>}
+              {result.relic && <p className="text-sm text-muted">{RELIC_KEEPS}</p>}
               <button type="button" onClick={onClose} className={`${button} self-start bg-gold text-ink`}>
                 Done
               </button>

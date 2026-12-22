@@ -13,13 +13,13 @@ type Relic = { id: string; relic: RelicId; charges: number; expires_at: string }
 type Wonder = { id: string; wonder: string; expires_at: string };
 type Tab = "gear" | "relics" | "wonders";
 
-/** What each relic's button says (Shields work by themselves; a Fast Pass is used while waiting for transport). */
+/** What each relic's button says (a Fast Pass is used while waiting for transport). */
 const USE_LABEL: Record<RelicId, string | null> = {
   second_wind: "Use",
   jerry_can: "Use",
   radar: "Use",
   rain_charm: "Use",
-  shield: null,
+  shield: "Raise",
   fast_pass: "Use",
   lockdown_orb: "Raise dome",
   tracker: "Track",
@@ -379,7 +379,6 @@ export function BagPanel({
                         </span>
                       </div>
                       <p className="flex-1 text-xs leading-snug text-muted">{info.effect}</p>
-                      <p className="text-[11px] text-muted">⏳ {timeLeft(r.expires_at, now)} left</p>
                       {label ? (
                         <button
                           type="button"
@@ -391,7 +390,7 @@ export function BagPanel({
                         </button>
                       ) : (
                         <span className="flex h-10 items-center justify-center rounded-xl bg-ink text-center text-[11px] text-muted">
-                          {r.relic === "shield" ? "Works by itself" : "Tick it when you board"}
+                          Tick it when you board
                         </span>
                       )}
                     </li>
@@ -400,7 +399,7 @@ export function BagPanel({
               </ul>
             ))}
           {tab === "relics" && (
-            <p className="mt-3 px-1 text-[11px] text-muted">Relics are found, never bought, and don&apos;t keep: a Tracker, Rain Charm or Lockdown Orb 30 minutes; a Shield, Radar or Swift Sandals an hour; the rest 3 hours. A Shield works by itself; a Tracker is spent on the challenge it leads to.</p>
+            <p className="mt-3 px-1 text-[11px] text-muted">Relics are found, never bought. Each keeps in your bag until you use it; once used, its effect lasts an hour. A Tracker is spent on the challenge it leads to.</p>
           )}
 
           {tab === "wonders" &&

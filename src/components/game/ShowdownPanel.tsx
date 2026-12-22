@@ -127,9 +127,9 @@ export function TrackerCard({ holders, until, mapBearing, chasing, onChase, onSt
       ) : (
         <ul className="mt-1.5 flex flex-col gap-1.5">
           {holders.slice(0, 3).map((h) => (
-            <li key={h.id} className="flex items-center gap-2.5" data-tracked={h.name}>
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#FF4D6D]/20 ring-2 ring-[#FF4D6D]" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" style={{ transform: `rotate(${h.bearing - mapBearing}deg)` }} data-arrow={h.bearing - mapBearing}>
+            <li key={h.id} className="flex items-center gap-2" data-tracked={h.name}>
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#FF4D6D]/20 ring-1 ring-[#FF4D6D]" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" style={{ transform: `rotate(${h.bearing - mapBearing}deg)` }} data-arrow={h.bearing - mapBearing}>
                   <path d="M12 2 L20 21 L12 16.5 L4 21 Z" fill="#F4B41A" />
                 </svg>
               </span>
@@ -142,11 +142,11 @@ export function TrackerCard({ holders, until, mapBearing, chasing, onChase, onSt
                 </span>
               </span>
               {chasing === h.id ? (
-                <button type="button" onClick={onStop} className="pointer-events-auto h-10 shrink-0 rounded-xl bg-paper/15 px-3 text-sm font-extrabold text-paper ring-1 ring-paper/40 active:scale-95" aria-label={`Stop chasing ${h.name}`} data-chasing={h.id}>
+                <button type="button" onClick={onStop} className="pointer-events-auto h-9 shrink-0 rounded-xl bg-paper/15 px-3 text-sm font-extrabold text-paper ring-1 ring-paper/40 active:scale-95" aria-label={`Stop chasing ${h.name}`} data-chasing={h.id}>
                   Stop
                 </button>
               ) : (
-                <button type="button" onClick={() => onChase(h.id)} disabled={h.lng == null} className="pointer-events-auto h-10 shrink-0 rounded-xl bg-[#FF4D6D] px-3 text-sm font-extrabold text-white shadow active:scale-95 disabled:opacity-50" aria-label={`Chase ${h.name}`} data-chase={h.id}>
+                <button type="button" onClick={() => onChase(h.id)} disabled={h.lng == null} className="pointer-events-auto h-9 shrink-0 rounded-xl bg-[#FF4D6D] px-3 text-sm font-extrabold text-white shadow active:scale-95 disabled:opacity-50" aria-label={`Chase ${h.name}`} data-chase={h.id}>
                   🏃 Chase
                 </button>
               )}

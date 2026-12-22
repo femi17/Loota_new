@@ -11,6 +11,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
  *
  * It types into the box that has the focus inside its scope (the closest `[data-keys-scope]`), else the first open one,
  * as if typed: the box's own onChange runs (and keeps its own limits: digits only, 5 long…).
+ *
+ * `follow` (owner, 22 Dec 2026: "When the address icon pops up… keyboard on landscape covers the whole screen, we can
+ * just build the keyboard, in the modal, also do this for where keyboard input is necessary"): for search and chat
+ * boxes (`data-keys="text"`): letters, numbers and space, shown in the panel only while one of its boxes has the focus,
+ * like a phone's own keyboard; ⌄ puts it away, Go sends, and ⌨ opens the phone's keyboard instead for that box.
  */
 
 const coarse = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
@@ -25,7 +30,9 @@ export function useGameKeys() {
   return useSyncExternalStore(onCoarseChange, coarse, () => false);
 }
 
-type Mode = "digits" | "letters" | "vowels" | "name";
+type Mode = "digits" | "letters" | "vowels" | "name" | "text";
+/** The text keyboard's second page: numbers and signs. */
+const NUMBER_ROWS = ["1234567890", "-/:;()&@'\""];
 const ROWS = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
 const valueSetter = () => Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
 
@@ -35,10 +42,11 @@ function typeInto(box: HTMLInputElement, next: string) {
   box.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-export function GameKeys({ className = "" }: { className?: string }) {
+export function GameKeys({ className = "", follow = false }: { className?: string; follow?: boolean }) {
   const touch = useGameKeys();
   const here = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<Mode | null>(null);
+  const [numbers, setNumbers] = useState(false); // the text keyboard on its numbers page
 
   const scope = () => (here.current?.closest("[data-keys-scope]") as HTMLElement | null) ?? null;
   const boxes = () => [...(scope()?.querySelectorAll<HTMLInputElement>("input[data-keys]") ?? [])].filter((b) => !b.disabled);
@@ -54,6 +62,14 @@ export function GameKeys({ className = "" }: { className?: string }) {
     const root = scope();
     if (!root) return;
     const look = () => {
+      if (follow) {
+        // Only while one of the panel's boxes is being typed in (and hasn't been handed to the phone's own keyboard)
+        const f = document.activeElement;
+        const typing = f instanceof HTMLInputElement && root.contains(f) && !!f.dataset.keys && !f.disabled && f.inputMode === "none";
+        setMode(typing ? ((f.dataset.keys as Mode) ?? "text") : null);
+        if (!typing) setNumbers(false);
+        return;
+      }
       const t = target();
       setMode(t ? ((t.dataset.keys as Mode) ?? "letters") : null);
       // The box the keys type into shows it (its gold edge), before anything is tapped
@@ -63,11 +79,42 @@ export function GameKeys({ className = "" }: { className?: string }) {
     const watch = new MutationObserver(look);
     watch.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "data-keys"] });
     root.addEventListener("focusin", look);
+    // (following the focus: gone once it leaves the boxes; a key never takes it)
+    const left = () => window.setTimeout(look, 0);
+    if (follow) root.addEventListener("focusout", left);
     return () => {
       watch.disconnect();
       root.removeEventListener("focusin", look);
+      root.removeEventListener("focusout", left);
     };
   }, [touch]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Following a box in a scrolling panel: room under the keys (`room`), and the panel scrolled so the box being typed
+  // in shows just above them, never under them
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    if (!follow || !touch || !mode) return;
+    const frame = window.requestAnimationFrame(() => {
+      const keys = here.current;
+      const box = document.activeElement;
+      if (!keys || !(box instanceof HTMLInputElement)) return;
+      let scroller: HTMLElement | null = null;
+      for (let p = keys.parentElement; p && !scroller; p = p.parentElement) {
+        const o = getComputedStyle(p).overflowY;
+        if (o === "auto" || o === "scroll") scroller = p;
+      }
+      if (!scroller) return; // (a panel whose list scrolls on its own: the keys simply take the bottom)
+      setRoom(keys.offsetHeight);
+      window.requestAnimationFrame(() => {
+        const view = scroller.getBoundingClientRect();
+        const b = box.getBoundingClientRect();
+        const k = keys.getBoundingClientRect();
+        if (b.top < view.top || b.bottom > k.top - 4) scroller.scrollTop += b.top - view.top - 8;
+        else if (k.bottom > view.bottom) scroller.scrollTop += k.bottom - view.bottom;
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [follow, touch, mode]);
 
   // The page knows the keyboard is up (sideways, the lines it can do without step aside)
   useEffect(() => {
@@ -79,13 +126,32 @@ export function GameKeys({ className = "" }: { className?: string }) {
   }, [touch, mode]);
 
   if (!touch || !mode) return <div ref={here} hidden />;
+  const spare = follow && room > 0 ? <div aria-hidden="true" style={{ height: room }} /> : null;
 
   const press = (key: string) => {
     const box = target();
     if (!box) return;
     if (document.activeElement !== box) box.focus({ preventScroll: true });
-    if (key === "back") typeInto(box, box.value.slice(0, -1));
-    else if (key === " ") {
+    if (key === "hide") box.blur();
+    else if (key === "numbers") setNumbers((n) => !n);
+    else if (key === "phone") {
+      // The phone's own keyboard for this box (emoji, accents, another language): until the panel closes
+      box.inputMode = "text";
+      box.blur();
+      window.setTimeout(() => box.focus(), 50);
+    } else if (key === "enter") {
+      if (box.form) box.form.requestSubmit();
+      else box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    } else if (key === "back") typeInto(box, box.value.slice(0, -1));
+    else if (mode === "text") {
+      if (key === " ") {
+        if (box.value && !box.value.endsWith(" ")) typeInto(box, box.value + " ");
+        return;
+      }
+      // Sentence case: a capital to begin with and after a full stop, small letters after
+      const capital = !box.value.trim() || /[.?!]\s$/.test(box.value);
+      typeInto(box, box.value + (/^[A-Z]$/.test(key) && !capital ? key.toLowerCase() : key));
+    } else if (key === " ") {
       if (box.value && !box.value.endsWith(" ")) typeInto(box, box.value + " ");
     } else typeInto(box, box.value + (mode === "name" && box.value && !box.value.endsWith(" ") ? key.toLowerCase() : key));
   };
@@ -96,7 +162,7 @@ export function GameKeys({ className = "" }: { className?: string }) {
       key={k}
       type="button"
       tabIndex={-1}
-      aria-label={k === "back" ? "Delete" : k === " " ? "Space" : label}
+      aria-label={{ back: "Delete", " ": "Space", hide: "Hide the keyboard", numbers: numbers ? "Letters" : "Numbers", phone: "Use the phone's keyboard", enter: "Go" }[k] ?? label}
       data-key={k}
       onPointerDown={(e) => {
         e.preventDefault();
@@ -115,8 +181,30 @@ export function GameKeys({ className = "" }: { className?: string }) {
   const back = key("back", "⌫", "bg-line text-paper flex-[1.5]");
 
   return (
+    <>
     <div ref={here} className={`sticky bottom-0 z-10 bg-ink/95 px-2 pb-2 pt-1.5 backdrop-blur-sm ${className}`} data-game-keys={mode} style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}>
-      {mode === "digits" ? (
+      {mode === "text" ? (
+        <div className="mx-auto flex max-w-3xl flex-col gap-1.5">
+          {(numbers ? NUMBER_ROWS : ROWS.slice(0, 2)).map((row, r) => (
+            <div key={r} className={`flex gap-1.5 ${!numbers && r === 1 ? "px-[4.5%]" : ""}`}>
+              {[...row].map((ch) => key(ch, ch, `${plain} short:h-9`))}
+            </div>
+          ))}
+          <div className="flex gap-1.5">
+            {key("numbers", numbers ? "ABC" : "123", "bg-line text-paper flex-[1.5] text-sm short:h-9")}
+            {[...(numbers ? ".,?!#+" : ROWS[2])].map((ch) => key(ch, ch, `${plain} short:h-9`))}
+            {key("back", "⌫", "bg-line text-paper flex-[1.5] short:h-9")}
+          </div>
+          <div className="flex gap-1.5">
+            {key("hide", "⌄", "bg-line text-paper short:h-9")}
+            {key("phone", "⌨", "bg-line text-paper text-base short:h-9")}
+            {key(",", ",", `${plain} short:h-9`)}
+            {key(" ", "space", `${plain} flex-[4] text-sm short:h-9`)}
+            {key(".", ".", `${plain} short:h-9`)}
+            {key("enter", "Go", "bg-gold text-ink flex-[1.5] text-base short:h-9")}
+          </div>
+        </div>
+      ) : mode === "digits" ? (
         <>
           {/* Upright: a phone's number pad. Sideways: one row. */}
           <div className="mx-auto grid max-w-sm grid-cols-3 gap-1.5 short:hidden">
@@ -140,5 +228,7 @@ export function GameKeys({ className = "" }: { className?: string }) {
         </div>
       )}
     </div>
+    {spare}
+    </>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { SideDrawer } from "./SideDrawer";
+import { GameKeys, useGameKeys } from "./puzzles/GameKeys";
 import { countryNow } from "@/game/locale";
 import { NIGERIA_STATIONS, onRadio, radioOn, radioState, radioStation, radioVolume, type RadioState } from "@/game/radio";
 
@@ -36,6 +37,7 @@ function countryName(code: string) {
 export function RadioPanel({ onClose }: { onClose: () => void }) {
   const r = useRadio();
   const [find, setFind] = useState("");
+  const keys = useGameKeys();
   const st = r.stations[r.station];
   const playing = r.status !== "off";
   const firstNigerian = r.stations.findIndex((s) => s.id === NIGERIA_STATIONS[0].id);
@@ -44,8 +46,9 @@ export function RadioPanel({ onClose }: { onClose: () => void }) {
   const shown = r.stations.map((s, i) => ({ s, i })).filter(({ s }) => !q || `${s.name} ${s.what}`.toLowerCase().includes(q));
   return (
     <SideDrawer id="radio" label="Loota Radio" onClose={onClose} bare>
-    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4 text-sm text-paper">
-      <div className="flex items-center justify-between">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4 text-sm text-paper" data-keys-scope="">
+      {/* While a station name is typed (the game's keys up), the rest steps aside for the stations found; sideways the title too */}
+      <div className="flex items-center justify-between short:[[data-keys-on]_&]:hidden">
         <p className="font-display text-lg font-extrabold">📻 Loota Radio</p>
         <button type="button" aria-label="Close" onClick={onClose} className="flex size-9 items-center justify-center rounded-lg bg-ink-2 text-paper">
           ✕
@@ -53,7 +56,7 @@ export function RadioPanel({ onClose }: { onClose: () => void }) {
       </div>
 
       {/* What's playing, and the controls, in one row */}
-      <div className="flex items-center gap-2 rounded-xl bg-ink-2 p-2.5">
+      <div className="flex items-center gap-2 rounded-xl bg-ink-2 p-2.5 [[data-keys-on]_&]:hidden">
         <div className="min-w-0 flex-1">
           <p className="truncate font-bold">{st.name}</p>
           <p className={`truncate text-xs font-bold ${r.status === "on" ? "text-[#2EC4B6]" : r.status === "down" ? "text-[#FF8A80]" : "text-muted"}`} aria-live="polite" aria-label="Radio status">
@@ -77,7 +80,7 @@ export function RadioPanel({ onClose }: { onClose: () => void }) {
         </button>
       </div>
 
-      <label className="flex items-center gap-3 text-xs text-muted">
+      <label className="flex items-center gap-3 text-xs text-muted [[data-keys-on]_&]:hidden">
         🔈
         <input
           type="range"
@@ -99,7 +102,10 @@ export function RadioPanel({ onClose }: { onClose: () => void }) {
           onChange={(e) => setFind(e.target.value)}
           placeholder={`Find a station (${r.stations.length})`}
           aria-label="Find a station"
-          className="h-10 rounded-xl bg-ink-2 px-3 text-sm text-paper placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-gold"
+          inputMode={keys ? "none" : undefined}
+          data-keys="text"
+          autoComplete="off"
+          className="h-10 shrink-0 rounded-xl bg-ink-2 px-3 text-sm text-paper placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-gold"
         />
       )}
 
@@ -127,7 +133,8 @@ export function RadioPanel({ onClose }: { onClose: () => void }) {
         ))}
         {shown.length === 0 && <li className="px-1 py-4 text-center text-xs text-muted">No station called “{find}”</li>}
       </ul>
-      <p className="text-[11px] text-muted">Live from the stations. Plays while you move; about 60 MB of data an hour.</p>
+      <p className="text-[11px] text-muted [[data-keys-on]_&]:hidden">Live from the stations. Plays while you move; about 60 MB of data an hour.</p>
+      <GameKeys follow className="-mx-2 rounded-xl" />
     </div>
     </SideDrawer>
   );

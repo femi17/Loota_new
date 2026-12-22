@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { LngLat } from "@/game/geo";
 import type { Place } from "@/game/places";
+import { GameKeys, useGameKeys } from "./puzzles/GameKeys";
 
 const metres = (a: LngLat, b: LngLat) => {
   const k = Math.cos((a.lat * Math.PI) / 180);
@@ -27,6 +28,7 @@ export function PlaceSearch({
   placeholder?: string;
   autoFocus?: boolean;
 }) {
+  const keys = useGameKeys(); // a touch screen: the game's own keyboard, in the panel (not the phone's, which fills a sideways screen)
   const [query, setQuery] = useState("");
   const [places, setPlaces] = useState<(Place & { away: number })[]>([]);
   const [status, setStatus] = useState<"idle" | "searching" | "none" | "error">("idle");
@@ -72,7 +74,7 @@ export function PlaceSearch({
   };
 
   return (
-    <div className="pointer-events-auto relative w-full max-w-md">
+    <div className="pointer-events-auto relative w-full max-w-md" data-keys-scope="">
       <form
         role="search"
         onSubmit={(e) => {
@@ -102,6 +104,9 @@ export function PlaceSearch({
           aria-label={placeholder}
           autoFocus={autoFocus}
           enterKeyHint="go"
+          inputMode={keys ? "none" : undefined}
+          data-keys="text"
+          autoComplete="off"
           className="h-full min-w-0 flex-1 bg-transparent text-sm text-paper outline-none placeholder:text-muted"
         />
         {status === "searching" && <span className="text-xs text-muted">Searching…</span>}
@@ -129,6 +134,7 @@ export function PlaceSearch({
             ))}
         </ul>
       )}
+      <GameKeys follow className="-mx-1 mt-2 rounded-xl" />
     </div>
   );
 }

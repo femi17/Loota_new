@@ -6,6 +6,7 @@ import type { LngLat } from "@/game/geo";
 import type { Place } from "@/game/places";
 import { BUS_RANGE_M, TRANSIT, clock, ticketed, type TransitDestination, type TransitMode, type TransitStop } from "@/game/transit";
 import { PlaceSearch } from "./PlaceSearch";
+import { GameKeys, useGameKeys } from "./puzzles/GameKeys";
 
 /**
  * The stops the player is at, and the nearest of each kind (transit_near); plus
@@ -143,8 +144,9 @@ function AirportSearch({
       window.clearTimeout(timer);
     };
   }, [query, from, actions]);
+  const keys = useGameKeys();
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2" data-keys-scope="">
       <input
         type="search"
         value={query}
@@ -154,6 +156,9 @@ function AirportSearch({
         }}
         placeholder="Fly anywhere: a city, country or airport"
         aria-label="Search airports anywhere in the world"
+        inputMode={keys ? "none" : undefined}
+        data-keys="text"
+        autoComplete="off"
         className="h-11 rounded-xl bg-ink px-3 text-sm text-paper outline-none placeholder:text-muted"
       />
       {found === "searching" && <p className="text-xs text-muted">Searching…</p>}
@@ -167,6 +172,7 @@ function AirportSearch({
         ) : (
           <p className="text-xs text-muted">No airport with flights matches that.</p>
         ))}
+      <GameKeys follow className="-mx-1 rounded-xl" />
     </div>
   );
 }

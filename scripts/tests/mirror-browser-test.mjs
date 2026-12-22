@@ -80,7 +80,13 @@ try {
   page.on("pageerror", (e) => problems.push(e.message));
   await page.setCookie(...[...jar].map(([n, value]) => ({ name: n, value, domain: "localhost", path: "/" })));
   const text = (sel) => page.evaluate((s, nl) => document.querySelector(s)?.innerText.split(nl).join(" | ") ?? null, sel, NL);
-  const click = (sel) => page.evaluate((s) => { const b = document.querySelector(s); if (b && !b.disabled) b.click(); return !!b && !b.disabled; }, sel);
+  // A real tap where the button is drawn (not a click in code: that would miss a layer letting taps through to the map)
+  const click = async (sel) => {
+    const el = await page.$(sel);
+    if (!el || (await el.evaluate((b) => b.disabled))) return false;
+    await el.click();
+    return true;
+  };
   const shot = (name) => page.screenshot({ path: `${OUT}/mirror-${name}.png` });
   /** A tap on the map itself, `dy` px above the middle (where the hunter stands). */
   const tapMap = async (dx, dy) => {

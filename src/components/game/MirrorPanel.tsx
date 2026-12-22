@@ -48,7 +48,7 @@ export function MirrorChip({ view, api, className }: { view: MirrorView; api: Mi
 
 function Shell({ title, onClose, children }: { title: string; onClose?: () => void; children: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/55 px-3 py-2" onClick={onClose}>
+    <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-ink/55 px-3 py-2" onClick={onClose}>
       <div className="max-h-[94%] w-full max-w-sm overflow-y-auto rounded-2xl bg-[#2A1747] p-4 text-paper shadow-2xl ring-2 ring-[#9B5DE5] short:p-2.5" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start gap-2">
           <p className="flex-1 text-base font-extrabold text-[#C3A6FF] short:text-sm">{title}</p>
@@ -141,7 +141,7 @@ export function MirrorOverlays({ view, api, look }: { view: MirrorView; api: Mir
                       >
                         <span className="text-2xl leading-none short:text-xl" aria-hidden="true">{MIRROR_MODE_ICON[mode]}</span>
                         <span className="text-[10px] font-bold leading-tight text-paper/80">
-                          {why ?? (short ? "not enough" : `${mmss(cost.seconds)} · ⚡${cost.energy}${cost.fuel ? ` ⛽${cost.fuel}` : ""}`)}
+                          {why ?? (short ? (cost.energy > view.energy ? `needs ⚡${cost.energy}` : `needs ⛽${cost.fuel}`) : `${mmss(cost.seconds)} · ⚡${cost.energy}${cost.fuel ? ` ⛽${cost.fuel}` : ""}`)}
                         </span>
                       </button>
                     );

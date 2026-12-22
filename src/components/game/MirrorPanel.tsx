@@ -1,150 +1,187 @@
 "use client";
 
-// The Mirror of Many on screen (owner, 22 Dec 2026): "2 copies plus yourself making 3… only you can give them direction";
-// send a copy anywhere (a tap on the map, then how it travels), become one, and when the Mirror breaks with the bodies
-// apart, pick the one you stay as.
+// The Mirror of Many on screen (owner, 22 Dec 2026): nothing over the map but a small chip with its clock. Entering a
+// place to go (a tap on the map, or a search) asks who goes: "a modal shows, 2 avatar inside, click on one to go, pick
+// means by choosing an Icon, walk bicycle, motobike or car". The chip opens the copies (to become one). When the Mirror
+// breaks with the bodies apart, the hunter picks the one that stays.
+import { HunterFigure } from "@/components/HunterFigure";
+import type { AvatarLook } from "@/lib/avatar";
 import { MIRROR_MODE_ICON, MIRROR_MODE_NAME, MIRROR_VEHICLE_WHY, sendCost, type MirrorMode, type MirrorVehicle } from "@/game/mirror";
 
 export type MirrorView = {
   secondsLeft: number;
   copies: { n: 1 | 2; mode: MirrorMode; metres: number; moving: boolean; etaS: number; shattered: boolean }[];
-  /** Waiting for a tap on the map: where this copy goes. */
-  picking: 1 | 2 | null;
-  /** A spot picked: how far it is by road, and what it can travel by. */
-  pending: { n: 1 | 2; metres: number; vehicles: MirrorVehicle[]; energy: number } | null;
+  /** A place entered: who goes there (the copy picked, and how far it is by road from that copy). */
+  ask: { name: string; picked: 1 | 2 | null; metres: number | null; finding: boolean } | null;
+  vehicles: MirrorVehicle[];
+  energy: number;
+  /** The copies' window (from the chip). */
+  list: boolean;
   /** The Mirror broke with the bodies apart: which stays. */
   ending: { copies: { n: 1 | 2; metres: number }[] } | null;
   busy: boolean;
 };
 
 export type MirrorApi = {
-  pick: (n: 1 | 2) => void;
-  cancel: () => void;
+  choose: (n: 1 | 2) => void;
   send: (mode: MirrorMode) => void;
+  myself: () => void;
+  cancel: () => void;
+  openList: () => void;
   become: (n: 1 | 2) => void;
   keep: (n: 0 | 1 | 2) => void;
 };
 
 const mmss = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0")}`;
 const far = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`);
+const MODES: MirrorMode[] = ["walk", "bicycle", "motorbike", "car"];
 
-/** The Mirror's card among the Wonder chips: its clock, and each copy with Send and Become. */
-export function MirrorPanel({ view, api }: { view: MirrorView; api: MirrorApi }) {
+/** The Mirror's chip among the Wonder chips: its clock; a tap shows the copies. */
+export function MirrorChip({ view, api, className }: { view: MirrorView; api: MirrorApi; className: string }) {
   return (
-    <div className="pointer-events-auto flex w-full max-w-xs flex-col gap-1 rounded-lg bg-[#2A1747] px-2.5 py-2 text-xs font-bold text-paper ring-1 ring-[#9B5DE5]" aria-label="The Mirror of Many" data-mirror-panel>
-      <span className="flex items-center gap-1.5 text-[#C3A6FF]">
-        <span aria-hidden="true">🪞</span> You + 2 copies · {mmss(view.secondsLeft)}
-      </span>
-      {view.copies.map((c) => (
-        <div key={c.n} className="flex items-center gap-1.5" data-mirror-copy={c.n}>
-          <span className="min-w-0 flex-1 truncate">
-            Copy {c.n}{" "}
-            {c.shattered ? (
-              <span className="font-semibold text-paper/60">· shattered</span>
-            ) : (
-              <span className="font-semibold text-paper/75">
-                · {MIRROR_MODE_ICON[c.mode]} {far(c.metres)}
-                {c.moving ? ` · there in ${mmss(c.etaS)}` : ""}
-              </span>
-            )}
-          </span>
-          {!c.shattered && (
-            <>
-              <button type="button" disabled={view.busy} onClick={() => api.pick(c.n)} className="h-7 rounded-md bg-[#9B5DE5] px-2 text-[11px] font-extrabold text-white active:scale-95 disabled:opacity-50" data-mirror-send={c.n}>
-                Send
-              </button>
-              <button type="button" disabled={view.busy} onClick={() => api.become(c.n)} className="h-7 rounded-md bg-paper/15 px-2 text-[11px] font-extrabold text-paper ring-1 ring-[#C3A6FF]/60 active:scale-95 disabled:opacity-50" data-mirror-become={c.n}>
-                Become
-              </button>
-            </>
+    <button type="button" onClick={api.openList} className={`${className} pointer-events-auto bg-[#2A1747] text-[#C3A6FF] ring-1 ring-[#9B5DE5]`} aria-label="The Mirror of Many: your copies" data-mirror-chip>
+      <span aria-hidden="true">🪞</span>
+      {mmss(view.secondsLeft)}
+    </button>
+  );
+}
+
+function Shell({ title, onClose, children }: { title: string; onClose?: () => void; children: React.ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/55 px-3 py-2" onClick={onClose}>
+      <div className="max-h-[94%] w-full max-w-sm overflow-y-auto rounded-2xl bg-[#2A1747] p-4 text-paper shadow-2xl ring-2 ring-[#9B5DE5] short:p-2.5" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start gap-2">
+          <p className="flex-1 text-base font-extrabold text-[#C3A6FF] short:text-sm">{title}</p>
+          {onClose && (
+            <button type="button" onClick={onClose} className="-mr-1 -mt-1 grid h-8 w-8 place-items-center rounded-full bg-paper/15 text-lg font-bold leading-none active:scale-95" aria-label="Close" data-mirror-close>
+              ×
+            </button>
           )}
         </div>
-      ))}
+        {children}
+      </div>
     </div>
   );
 }
 
-/** Over the map while a spot is picked for a copy, then how it travels there, then the end of the Mirror. */
-export function MirrorOverlays({ view, api }: { view: MirrorView; api: MirrorApi }) {
+/** A copy as a little figure to tap. */
+function CopyButton({ look, copy, chosen, disabled, onClick, data }: { look: AvatarLook; copy: MirrorView["copies"][number]; chosen: boolean; disabled: boolean; onClick: () => void; data: Record<string, string> }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled || copy.shattered}
+      onClick={onClick}
+      className={`flex flex-1 flex-col items-center gap-1 rounded-xl px-2 py-2 active:scale-95 disabled:opacity-45 short:flex-row short:justify-center short:gap-2 short:py-1.5 ${chosen ? "bg-[#9B5DE5] ring-2 ring-gold" : "bg-paper/10 ring-1 ring-[#C3A6FF]/50"}`}
+      {...data}
+    >
+      <span className={copy.shattered ? "opacity-40 grayscale" : ""}>
+        <HunterFigure look={look} width={34} />
+      </span>
+      <span className="flex flex-col items-center text-xs font-extrabold short:items-start">
+        Copy {copy.n}
+        <span className="text-[11px] font-semibold text-paper/75">{copy.shattered ? "shattered" : `${MIRROR_MODE_ICON[copy.mode]} ${far(copy.metres)}${copy.moving ? ` · ${mmss(copy.etaS)}` : ""}`}</span>
+      </span>
+    </button>
+  );
+}
+
+export function MirrorOverlays({ view, api, look }: { view: MirrorView; api: MirrorApi; look: AvatarLook }) {
   if (view.ending) {
     return (
-      <div className="absolute inset-0 z-40 flex items-center justify-center bg-ink/60 px-4" data-mirror-ending>
-        <div className="w-full max-w-sm rounded-2xl bg-[#2A1747] p-4 text-paper shadow-2xl ring-2 ring-[#9B5DE5] short:p-3">
-          <p className="text-base font-extrabold text-[#C3A6FF]">🪞 The Mirror breaks</p>
-          <p className="mt-1 text-sm font-semibold text-paper/85">Your copies stand in different places. Which of you stays?</p>
-          <div className="mt-3 flex flex-col gap-2 short:mt-2 short:gap-1.5">
-            <button type="button" disabled={view.busy} onClick={() => api.keep(0)} className="h-11 rounded-xl bg-[#9B5DE5] px-3 text-sm font-extrabold text-white active:scale-95 disabled:opacity-50 short:h-9" data-mirror-keep="0">
-              Stay as you are (here)
+      <Shell title="🪞 The Mirror breaks">
+        <div data-mirror-ending>
+        <p className="mt-1 text-sm font-semibold text-paper/85">Your copies stand in different places. Which of you stays?</p>
+        <div className="mt-3 flex flex-col gap-2 short:mt-2 short:gap-1.5">
+          <button type="button" disabled={view.busy} onClick={() => api.keep(0)} className="h-11 rounded-xl bg-[#9B5DE5] px-3 text-sm font-extrabold text-white active:scale-95 disabled:opacity-50 short:h-9" data-mirror-keep="0">
+            Stay as you are (here)
+          </button>
+          {view.ending.copies.map((c) => (
+            <button key={c.n} type="button" disabled={view.busy} onClick={() => api.keep(c.n)} className="h-11 rounded-xl bg-paper/15 px-3 text-sm font-extrabold text-paper ring-1 ring-[#C3A6FF]/60 active:scale-95 disabled:opacity-50 short:h-9" data-mirror-keep={c.n}>
+              Become Copy {c.n} · {far(c.metres)} away
             </button>
-            {view.ending.copies.map((c) => (
-              <button key={c.n} type="button" disabled={view.busy} onClick={() => api.keep(c.n)} className="h-11 rounded-xl bg-paper/15 px-3 text-sm font-extrabold text-paper ring-1 ring-[#C3A6FF]/60 active:scale-95 disabled:opacity-50 short:h-9" data-mirror-keep={c.n}>
-                Become Copy {c.n} · {far(c.metres)} away
-              </button>
+          ))}
+        </div>
+        </div>
+      </Shell>
+    );
+  }
+
+  if (view.ask) {
+    const a = view.ask;
+    const owned = new Map(view.vehicles.map((v) => [v.kind as MirrorMode, v]));
+    return (
+      <Shell title={`🪞 Who goes to ${a.name}?`} onClose={api.cancel}>
+        <div data-mirror-ask>
+          <div className="mt-2 flex gap-2 short:mt-1.5">
+            {view.copies.map((c) => (
+              <CopyButton key={c.n} look={look} copy={c} chosen={a.picked === c.n} disabled={view.busy} onClick={() => api.choose(c.n)} data={{ "data-mirror-copy": String(c.n) }} />
             ))}
           </div>
+          {a.picked && (
+            <div className="mt-3 short:mt-2">
+              <p className="text-xs font-bold text-paper/80">
+                {a.finding || a.metres === null ? "Finding the way…" : `Copy ${a.picked}: ${far(a.metres)} by road. How does it go?`}
+              </p>
+              {!a.finding && a.metres !== null && (
+                <div className="mt-1.5 grid grid-cols-4 gap-1.5" data-mirror-modes>
+                  {MODES.map((mode) => {
+                    const v = owned.get(mode);
+                    const why = mode === "walk" ? null : !v ? "not yours" : v.why ? (MIRROR_VEHICLE_WHY[v.why] ?? "can't go") : null;
+                    const cost = sendCost(mode, a.metres!, view.secondsLeft);
+                    const short = !why && (cost.energy > view.energy || (v && mode !== "bicycle" && cost.fuel > v.fuel));
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        disabled={view.busy || !!why || !!short}
+                        onClick={() => api.send(mode)}
+                        className="flex flex-col items-center gap-0.5 rounded-xl bg-paper/10 px-1 py-2 ring-1 ring-[#C3A6FF]/50 active:scale-95 disabled:opacity-40 short:py-1"
+                        aria-label={`${MIRROR_MODE_NAME[mode]}${why ? `: ${why}` : ""}`}
+                        data-mirror-mode={mode}
+                      >
+                        <span className="text-2xl leading-none short:text-xl" aria-hidden="true">{MIRROR_MODE_ICON[mode]}</span>
+                        <span className="text-[10px] font-bold leading-tight text-paper/80">
+                          {why ?? (short ? "not enough" : `${mmss(cost.seconds)} · ⚡${cost.energy}${cost.fuel ? ` ⛽${cost.fuel}` : ""}`)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="mt-1.5 text-[10px] font-semibold text-paper/60">Its energy and fuel come out of yours (⚡{view.energy}).</p>
+            </div>
+          )}
+          <button type="button" onClick={api.myself} className="mt-3 h-9 w-full rounded-xl bg-paper/10 text-xs font-extrabold text-paper/85 active:scale-95 short:mt-2 short:h-8" data-mirror-myself>
+            Go myself
+          </button>
         </div>
-      </div>
+      </Shell>
     );
   }
-  if (view.pending) {
-    const p = view.pending;
-    const modes: { mode: MirrorMode; why: string | null; fuel: number | null }[] = [
-      { mode: "walk", why: null, fuel: null },
-      ...p.vehicles.map((v) => ({ mode: v.kind as MirrorMode, why: v.why ? (MIRROR_VEHICLE_WHY[v.why] ?? "can't go now") : null, fuel: v.kind === "bicycle" ? null : v.fuel })),
-    ];
+
+  if (view.list) {
     return (
-      <div className="absolute inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-3" data-mirror-sheet>
-        <div className="w-full max-w-sm rounded-2xl bg-[#2A1747] p-3 text-paper shadow-2xl ring-2 ring-[#9B5DE5]">
-          <p className="text-sm font-extrabold text-[#C3A6FF]">🪞 Send Copy {p.n} · {far(p.metres)} by road</p>
-          <p className="text-[11px] font-semibold text-paper/70">Its energy and fuel come out of yours. You have ⚡{Math.floor(p.energy)}.</p>
-          <div className="mt-2 flex flex-col gap-1.5 short:gap-1">
-            {modes.map((m) => {
-              const cost = sendCost(m.mode, p.metres, view.secondsLeft);
-              const short = !m.why && (cost.energy > p.energy || (m.fuel !== null && cost.fuel > m.fuel));
-              return (
-                <button
-                  key={m.mode}
-                  type="button"
-                  disabled={view.busy || !!m.why || short}
-                  onClick={() => api.send(m.mode)}
-                  className="flex h-10 items-center gap-2 rounded-xl bg-paper/10 px-3 text-left text-xs font-bold ring-1 ring-[#C3A6FF]/50 active:scale-95 disabled:opacity-45 short:h-9"
-                  data-mirror-mode={m.mode}
-                >
-                  <span className="text-base" aria-hidden="true">{MIRROR_MODE_ICON[m.mode]}</span>
-                  <span className="flex-1">
-                    {MIRROR_MODE_NAME[m.mode]}
-                    {m.why ? (
-                      <span className="font-semibold text-paper/60"> · {m.why}</span>
-                    ) : (
-                      <span className="font-semibold text-paper/75">
-                        {" "}· {mmss(cost.seconds)} · ⚡{cost.energy}
-                        {cost.fuel ? ` · ⛽${cost.fuel}` : ""}
-                        {!cost.reaches ? " · won't get all the way" : ""}
-                        {short ? " · not enough" : ""}
-                      </span>
-                    )}
-                  </span>
+      <Shell title={`🪞 Your copies · ${mmss(view.secondsLeft)}`} onClose={api.cancel}>
+        <p className="mt-1 text-xs font-semibold text-paper/75">To send one, enter a place: tap the map or search. Tap Become to swap into a copy.</p>
+        <div className="mt-2 flex flex-col gap-2" data-mirror-list>
+          {view.copies.map((c) => (
+            <div key={c.n} className="flex items-center gap-2 rounded-xl bg-paper/10 px-2 py-1.5">
+              <span className={c.shattered ? "opacity-40 grayscale" : ""}>
+                <HunterFigure look={look} width={26} />
+              </span>
+              <span className="min-w-0 flex-1 text-xs font-extrabold">
+                Copy {c.n}{" "}
+                <span className="font-semibold text-paper/75">{c.shattered ? "· shattered" : `· ${MIRROR_MODE_ICON[c.mode]} ${far(c.metres)}${c.moving ? ` · there in ${mmss(c.etaS)}` : ""}`}</span>
+              </span>
+              {!c.shattered && (
+                <button type="button" disabled={view.busy} onClick={() => api.become(c.n)} className="h-8 rounded-lg bg-[#9B5DE5] px-3 text-xs font-extrabold text-white active:scale-95 disabled:opacity-50" data-mirror-become={c.n}>
+                  Become
                 </button>
-              );
-            })}
-          </div>
-          <button type="button" onClick={api.cancel} className="mt-2 h-9 w-full rounded-xl bg-paper/10 text-xs font-extrabold text-paper/80 active:scale-95">
-            Cancel
-          </button>
+              )}
+            </div>
+          ))}
         </div>
-      </div>
-    );
-  }
-  if (view.picking) {
-    return (
-      <div className="pointer-events-none absolute inset-x-0 top-16 z-40 flex justify-center px-3 short:top-2" data-mirror-picking>
-        <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-[#2A1747] py-1.5 pl-4 pr-1.5 text-sm font-extrabold text-paper shadow-xl ring-2 ring-[#9B5DE5]">
-          🪞 Tap the map where Copy {view.picking} should go
-          <button type="button" onClick={api.cancel} className="h-8 rounded-full bg-paper/15 px-3 text-xs font-extrabold active:scale-95">
-            Cancel
-          </button>
-        </div>
-      </div>
+      </Shell>
     );
   }
   return null;

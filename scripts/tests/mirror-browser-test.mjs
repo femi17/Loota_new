@@ -98,48 +98,58 @@ try {
   }
   await shot("0-map");
 
-  // ---- Its card
-  const card = await text("[data-mirror-panel]");
-  check("the Mirror's card: you + 2 copies, a clock", /You \+ 2 copies · (29|30):\d\d/.test(card ?? ""), card);
-  check("…both copies with Send and Become", /Copy 1/.test(card) && /Copy 2/.test(card) && (await page.$$("[data-mirror-send]")).length === 2 && (await page.$$("[data-mirror-become]")).length === 2);
-  await shot("1-card");
+  // ---- Only a chip over the map, with the Mirror's clock
+  const chipText = await text("[data-mirror-chip]");
+  check("only a small chip with the clock over the map", /🪞[\s|]*(29|30):\d\d/.test(chipText ?? "") && !(await page.$("[data-mirror-ask]")) && !(await page.$("[data-mirror-list]")), chipText);
+  await shot("1-chip");
 
-  // ---- Send Copy 1 on foot: Send, a tap on the map, Walk
+  // ---- A place entered (a tap on the map): who goes? Copy 1, on foot
   const e0 = (await posOf(me.id)).energy;
-  await click('[data-mirror-send="1"]');
-  await wait(400);
-  check("Send asks for a tap on the map", /Tap the map where Copy 1 should go/.test((await text("[data-mirror-picking]")) ?? ""));
-  await shot("2-picking");
   await tapMap(70, 260); // (below the hunter: above are the cards)
-  await wait(6000);
-  const sheet = await text("[data-mirror-sheet]");
-  check("…then how it travels: Walk, and the bicycle", /Send Copy 1 · \d+ m by road/.test(sheet ?? "") && /Walk/.test(sheet) && /Bicycle/.test(sheet), sheet);
-  await shot("3-sheet");
+  await wait(800);
+  const ask = await text("[data-mirror-ask]");
+  const askTitle = await page.evaluate(() => document.querySelector("[data-mirror-ask]")?.closest(".max-w-sm")?.querySelector("p")?.textContent);
+  check("a tap on the map asks who goes, with both copies", /Copy 1/.test(ask ?? "") && /Copy 2/.test(ask) && /Go myself/.test(ask) && /Who goes to the marked spot/.test(askTitle ?? ""), `${askTitle} | ${ask}`);
+  await click('[data-mirror-copy="1"]');
+  await wait(5000);
+  const modes = await page.evaluate(() => [...document.querySelectorAll("[data-mirror-mode]")].map((b) => `${b.dataset.mirrorMode}:${b.disabled ? "off" : "on"}`));
+  check("…Copy 1 picked: four icons, walk and the bicycle on, motorbike and car not theirs", modes.join(",") === "walk:on,bicycle:on,motorbike:off,car:off", modes.join(","));
+  await shot("2-ask");
   await click('[data-mirror-mode="walk"]');
   await wait(5000);
   let cs = await copies(me.id);
   check("Copy 1 is on its way, on foot", cs[0].mode === "walk" && cs[0].path_m > 20, JSON.stringify(cs[0]));
+  check("…the window closed", !(await page.$("[data-mirror-ask]")));
   const e1 = (await posOf(me.id)).energy;
   check("…from the hunter's energy", e1 < e0, `${e0} → ${e1}`);
 
-  // ---- Send Copy 2 on the bicycle; then Copy 1's sheet says the bicycle is with the other copy
-  await click('[data-mirror-send="2"]');
-  await wait(400);
+  // ---- Copy 2 on the bicycle; then for Copy 1 the bicycle is with the other copy
   await tapMap(-120, 200);
-  await wait(6000);
+  await wait(800);
+  await click('[data-mirror-copy="2"]');
+  await wait(5000);
   await click('[data-mirror-mode="bicycle"]');
   await wait(5000);
   cs = await copies(me.id);
   check("Copy 2 rides off on the bicycle", cs[1].mode === "bicycle" && cs[1].path_m > 20, JSON.stringify(cs[1]));
-  await click('[data-mirror-send="1"]');
-  await wait(400);
-  await tapMap(100, -150);
-  await wait(6000);
-  const sheet2 = await text("[data-mirror-sheet]");
-  check("…Copy 1 can't take it: with the other copy", /Bicycle · with your other copy/.test(sheet2 ?? ""), sheet2);
-  await page.evaluate(() => [...document.querySelectorAll("[data-mirror-sheet] button")].find((b) => b.textContent === "Cancel")?.click());
+  await tapMap(100, 150);
+  await wait(800);
+  await click('[data-mirror-copy="1"]');
+  await wait(5000);
+  const bikeLabel = await page.evaluate(() => document.querySelector('[data-mirror-mode="bicycle"]')?.getAttribute("aria-label"));
+  check("…for Copy 1 the bicycle is with the other copy", bikeLabel === "Bicycle: with your other copy", bikeLabel);
+  await click("[data-mirror-close]");
   await wait(500);
-  check("…Cancel closes it", !(await page.$("[data-mirror-sheet]")));
+  check("…× closes it", !(await page.$("[data-mirror-ask]")));
+
+  // ---- Go myself: the window closes and no copy is sent
+  await tapMap(60, 220);
+  await wait(800);
+  await click("[data-mirror-myself]");
+  await wait(4000);
+  check("Go myself: the window closes", !(await page.$("[data-mirror-ask]")));
+  const after = await copies(me.id);
+  check("…and no copy was sent", Math.abs(after[0].path_m - cs[0].path_m) < 1);
 
   // ---- A rival hears Copy 1 on the live channel of the area it walks in
   const { data: st } = await c.rpc("mirror_state");
@@ -163,25 +173,29 @@ try {
   check("…and the hunter too", heard.some((u) => u.id === me.id));
   for (const ch of chans) await rc.removeChannel(ch);
   await shot("4-sent");
-  // Sideways (Android phones play sideways): the card, and the travel sheet, fit
+  // Sideways (Android phones play sideways): the chip, and the who-goes window, fit
   await page.setViewport({ width: 844, height: 390, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await wait(2500);
   await shot("4b-landscape");
-  await click('[data-mirror-send="1"]');
-  await wait(400);
   await tapMap(150, 60);
-  await wait(6000);
-  const fits = await page.evaluate(() => { const r = document.querySelector("[data-mirror-sheet] > div")?.getBoundingClientRect(); return r ? r.top >= 0 && r.bottom <= innerHeight : null; });
-  await shot("4c-landscape-sheet");
-  check("sideways: the travel sheet fits the screen", fits === true, String(fits));
-  await page.evaluate(() => [...document.querySelectorAll("[data-mirror-sheet] button, [data-mirror-picking] button")].find((b) => b.textContent === "Cancel")?.click());
+  await wait(800);
+  await click('[data-mirror-copy="1"]');
+  await wait(5000);
+  const fits = await page.evaluate(() => { const r = document.querySelector("[data-mirror-ask]")?.closest(".max-w-sm")?.getBoundingClientRect(); const m = document.querySelector("[data-mirror-myself]")?.getBoundingClientRect(); const box = document.querySelector("[data-mirror-ask]")?.closest(".max-w-sm"); return r && m && box ? r.top >= 0 && r.bottom <= innerHeight && m.bottom <= innerHeight && box.scrollHeight <= box.clientHeight + 1 : null; });
+  await shot("4c-landscape-ask");
+  check("sideways: the who-goes window and its icons fit the screen", fits === true, String(fits));
+  await click("[data-mirror-close]");
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await wait(2500);
 
-  // ---- Become Copy 1
+  // ---- Become Copy 1: from the chip's window
   const meWas = await posOf(me.id);
   const { data: st3 } = await c.rpc("mirror_state");
   const c1b = st3.copies.find((x) => x.n === 1);
+  await click("[data-mirror-chip]");
+  await wait(600);
+  check("the chip opens the copies, each with Become", (await page.$$("[data-mirror-list] [data-mirror-become]")).length === 2);
+  await shot("5a-list");
   await click('[data-mirror-become="1"]');
   await wait(5000);
   const meNow = await posOf(me.id);
@@ -204,7 +218,7 @@ try {
   await wait(5000);
   const meEnd = await posOf(me.id);
   check("kept Copy 2: the hunter is there, on the bicycle", metres(meEnd, c2) < 30 && meEnd.mode === "bicycle", `${Math.round(metres(meEnd, c2))} m, ${meEnd.mode}`);
-  check("…the card and question gone", !(await page.$("[data-mirror-panel]")) && !(await page.$("[data-mirror-ending]")));
+  check("…the chip and question gone", !(await page.$("[data-mirror-chip]")) && !(await page.$("[data-mirror-ending]")));
   cs = await copies(me.id);
   check("…the copies ended", cs.every((x) => x.ended_at));
   await shot("7-kept");

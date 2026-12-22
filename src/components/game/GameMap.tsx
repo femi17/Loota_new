@@ -60,7 +60,7 @@ import { DjinnPanel, QuarterScene, preloadGameExtras } from "./lazy";
 import { JailCard } from "./JailCard";
 import { ChallengeBar, ShowdownPanel, TrackerCard, type ShowdownApi, type ShowdownTarget, type ShowdownView, type TrackedHolder } from "./ShowdownPanel";
 import { SupplyDrop, type DropApi, type DropNews } from "./SupplyDrop";
-import { MirrorOverlays, MirrorPanel, type MirrorApi, type MirrorView } from "./MirrorPanel";
+import { MirrorChip, MirrorOverlays, type MirrorApi, type MirrorView } from "./MirrorPanel";
 import { MIRROR_REFUSED, copyAt, thinMirrorPath, type MirrorMode, type MirrorState } from "@/game/mirror";
 import { UpdateBanner } from "./UpdateBanner";
 import { ScrollIcon, StoryScroll, useHuntStory } from "./StoryScroll";
@@ -754,9 +754,11 @@ export function GameMap({
   const mirrorApiRef = useRef<MirrorApi | null>(null);
   const mirrorApi = useMemo<MirrorApi>(
     () => ({
-      pick: (n) => mirrorApiRef.current?.pick(n),
-      cancel: () => mirrorApiRef.current?.cancel(),
+      choose: (n) => mirrorApiRef.current?.choose(n),
       send: (m) => mirrorApiRef.current?.send(m),
+      myself: () => mirrorApiRef.current?.myself(),
+      cancel: () => mirrorApiRef.current?.cancel(),
+      openList: () => mirrorApiRef.current?.openList(),
       become: (n) => mirrorApiRef.current?.become(n),
       keep: (n) => mirrorApiRef.current?.keep(n),
     }),
@@ -2729,6 +2731,7 @@ export function GameMap({
           setHud((h) => ({ ...h, advice: null }));
         },
         goTo(place) {
+          if (mirrorOffer({ lng: place.lng, lat: place.lat }, place.name, () => void routeTo(place))) return; // a Mirror: who goes?
           void routeTo(place);
         },
         chooseJourney: (j) => {
@@ -2880,8 +2883,9 @@ export function GameMap({
       let mirror: { state: MirrorState; untilMs: number } | null = null; // untilMs: by the server's clock
       let mirrorAt = 0;
       let mirrorAsking = false;
-      let mirrorPick: 1 | 2 | null = null;
-      let mirrorPending: { n: 1 | 2; to: LngLat; metres: number } | null = null;
+      /** A place entered while the Mirror lasts: who goes there (owner: "to call the mirror, it has to be a location entered that you are sending them too"). */
+      let mirrorAsk: { to: LngLat; name: string; go: () => void; picked: 1 | 2 | null; metres: number | null; finding: boolean } | null = null;
+      let mirrorList = false; // the copies' window, from the chip
       let mirrorBusy = false;
       let mirrorEnding = false; // the end's question is up (or answered)
       let endChoices: { n: 1 | 2; metres: number }[] | null = null;
@@ -2938,8 +2942,8 @@ export function GameMap({
         for (const ch of copyChannels.values()) void supabase.removeChannel(ch);
         copyChannels.clear();
         mirror = null;
-        mirrorPick = null;
-        mirrorPending = null;
+        mirrorAsk = null;
+        mirrorList = false;
         mirrorEnding = false;
         endChoices = null;
         mirrorBusy = false;
@@ -2979,8 +2983,10 @@ export function GameMap({
             const metres = geo.distanceM(here, [p.lng, p.lat]);
             return { n: c.n, mode: c.mode, metres: metres < 1000 ? Math.round(metres / 5) * 5 : Math.round(metres / 100) * 100, moving: p.moving, etaS: Math.ceil((c.pathM - p.gone) / c.speed), shattered: c.shattered };
           }),
-          picking: mirrorPick,
-          pending: mirrorPending ? { n: mirrorPending.n, metres: Math.round(mirrorPending.metres), vehicles: m.state.vehicles ?? [], energy: Math.floor(traveller.energy) } : null,
+          ask: mirrorAsk ? { name: mirrorAsk.name, picked: mirrorAsk.picked, metres: mirrorAsk.metres === null ? null : Math.round(mirrorAsk.metres), finding: mirrorAsk.finding } : null,
+          vehicles: m.state.vehicles ?? [],
+          energy: Math.floor(traveller.energy),
+          list: mirrorList,
           ending: mirrorEnding && endChoices ? { copies: endChoices } : null,
           busy: mirrorBusy,
         };
@@ -2992,8 +2998,10 @@ export function GameMap({
         const m = mirror;
         if (!m) return;
         mirrorEnding = true;
-        mirrorPick = null;
-        mirrorPending = null;
+        const ask = mirrorAsk;
+        mirrorAsk = null;
+        mirrorList = false;
+        ask?.go(); // (a place was being asked about: the hunter goes there)
         const here: [number, number] = [traveller.pos.lng, traveller.pos.lat];
         const apart = (m.state.copies ?? [])
           .filter((c) => !c.shattered)
@@ -3059,44 +3067,53 @@ export function GameMap({
       }
       const pathLength = (path: [number, number][]) => path.reduce((sum, p, i) => (i ? sum + geo.distanceM(path[i - 1], p) : 0), 0);
 
-      /** A tap on the map while a copy waits to be sent: that's where it goes. */
-      function mirrorPicking(lng: number, lat: number) {
-        if (mirrorPick == null || !mirror) return false;
-        const n = mirrorPick;
-        mirrorPick = null;
-        void mirrorDestination(n, { lng, lat });
+      /** A place entered while the Mirror lasts: ask who goes (a copy, or the hunter: `go`). False: no Mirror to ask about. */
+      function mirrorOffer(to: LngLat, name: string, go: () => void) {
+        const m = mirror;
+        if (!m || mirrorEnding || mirrorBusy || serverMs() >= m.untilMs - 5000 || !(m.state.copies ?? []).some((c) => !c.shattered)) return false;
+        mirrorAsk = { to, name, go, picked: null, metres: null, finding: false };
+        mirrorList = false;
+        mirrorShow();
         return true;
-      }
-      async function mirrorDestination(n: 1 | 2, to: LngLat) {
-        const c = mirror?.state.copies?.find((x) => x.n === n);
-        if (!mirror || !c) return;
-        mirrorBusy = true;
-        mirrorShow();
-        const from = copyAt(c, mirror.untilMs, serverMs());
-        const way = await copyRoute(from, to, "walk");
-        mirrorBusy = false;
-        if (disposed || !mirror) return;
-        if (!way) {
-          say("Couldn't find a way there by road. Tap somewhere else.", true);
-          mirrorPick = n;
-        } else mirrorPending = { n, to, metres: pathLength(way) + geo.distanceM([from.lng, from.lat], way[0]) };
-        mirrorShow();
       }
 
       mirrorApiRef.current = {
-        pick(n) {
-          if (!mirror || mirrorBusy) return;
-          mirrorPick = n;
-          mirrorPending = null;
+        async choose(n) {
+          const a = mirrorAsk;
+          const c = mirror?.state.copies?.find((x) => x.n === n);
+          if (!a || !c || !mirror || c.shattered) return;
+          a.picked = n;
+          a.metres = null;
+          a.finding = true;
+          mirrorShow();
+          const from = copyAt(c, mirror.untilMs, serverMs());
+          const way = await copyRoute(from, a.to, "walk");
+          if (disposed || mirrorAsk !== a || a.picked !== n) return;
+          a.finding = false;
+          if (!way) {
+            a.picked = null;
+            say(`Couldn't find a way there by road for Copy ${n}.`, true);
+          } else a.metres = pathLength(way) + geo.distanceM([from.lng, from.lat], way[0]);
           mirrorShow();
         },
+        myself() {
+          const a = mirrorAsk;
+          mirrorAsk = null;
+          mirrorShow();
+          a?.go();
+        },
         cancel() {
-          mirrorPick = null;
-          mirrorPending = null;
+          mirrorAsk = null;
+          mirrorList = false;
+          mirrorShow();
+        },
+        openList() {
+          mirrorList = true;
           mirrorShow();
         },
         async send(mode) {
-          const p = mirrorPending;
+          const a = mirrorAsk;
+          const p = a?.picked ? { n: a.picked, to: a.to } : null;
           const c = p && mirror?.state.copies?.find((x) => x.n === p.n);
           if (!p || !c || !mirror || mirrorBusy) return;
           mirrorBusy = true;
@@ -3117,7 +3134,7 @@ export function GameMap({
           const r = data as { ok: boolean; reason?: string; seconds?: number; reaches?: boolean; energy?: number; need?: number; have?: number } | null;
           if (disposed) return;
           if (r?.ok) {
-            mirrorPending = null;
+            mirrorAsk = null;
             if (typeof r.energy === "number") traveller.energy = r.energy;
             const s = r.seconds ?? 0;
             const takes = s < 60 ? `${s} s` : `${Math.round(s / 60)} min`;
@@ -3133,8 +3150,8 @@ export function GameMap({
         async become(n) {
           if (!mirror || mirrorBusy) return;
           mirrorBusy = true;
-          mirrorPick = null;
-          mirrorPending = null;
+          mirrorAsk = null;
+          mirrorList = false;
           mirrorShow();
           traveller.v = 0;
           const { data } = await supabase.rpc("mirror_become", { p_n: n, p_lng: traveller.pos.lng, p_lat: traveller.pos.lat });
@@ -3210,8 +3227,9 @@ export function GameMap({
         if (performance.now() - lookedAt < 400) return; // the end of a drag, not a tap
         // Only a tap on the map itself: never one meant for a card or a sheet closing over it (owner, 1 Nov 2026).
         if (e.originalEvent && e.originalEvent.target !== map.getCanvas()) return;
-        if (mirrorPicking(e.lngLat.lng, e.lngLat.lat)) return; // where a Mirror copy goes
-        void planDirections({ lng: e.lngLat.lng, lat: e.lngLat.lat }, "the marked spot");
+        const to = { lng: e.lngLat.lng, lat: e.lngLat.lat };
+        if (mirrorOffer(to, "the marked spot", () => void planDirections(to, "the marked spot"))) return; // a Mirror: who goes?
+        void planDirections(to, "the marked spot");
       });
       map.on("error", (e) => {
         if (/style|Failed to fetch/i.test(String(e.error?.message))) say("Couldn't load the map. Check your connection.", true);
@@ -11025,7 +11043,7 @@ export function GameMap({
                   </div>
                 )}
                 {mirrorView ? (
-                  <MirrorPanel view={mirrorView} api={mirrorApi} />
+                  <MirrorChip view={mirrorView} api={mirrorApi} className={chip} />
                 ) : (
                   hud.wonders.mirrored && (
                     <div className={`${chip} bg-[#2A1747] text-[#C3A6FF]`} aria-label="Mirrored: you and two copies" title="The Mirror of Many: you and two copies">
@@ -11520,7 +11538,7 @@ export function GameMap({
             {tracker && !showdown && <TrackerCard holders={tracker.holders} until={tracker.until} mapBearing={mapBearing} />}
             {!showdown && challengeable.length > 0 && <ChallengeBar targets={challengeable} stake={50} busy={hud.busy} onChallenge={(id) => void sdApi.challenge(id)} />}
             {showdown && <ShowdownPanel view={showdown.view} skew={showdown.skew} api={sdApi} />}
-            {mirrorView && <MirrorOverlays view={mirrorView} api={mirrorApi} />}
+            {mirrorView && <MirrorOverlays view={mirrorView} api={mirrorApi} look={look} />}
             {supplyDrop && !showdown && (
               <SupplyDrop
                 key={supplyDrop.news.id}

@@ -243,7 +243,10 @@ try {
   check("countries: the page opens with the game's keys", await until(page, () => !!document.querySelector("[data-countries]") && !!document.querySelector("[data-game-keys]"), 60000));
   await wait(800);
   const boxesFit = async (what) => {
-    const f = await page.evaluate(() => {
+    // (measured again for up to 3 s: right after the screen turns, the page is still laying itself out)
+    let f;
+    for (let t = 0; t < 10; t++) {
+    f = await page.evaluate(() => {
       const vh = window.innerHeight;
       const ins = [...document.querySelectorAll("[data-countries] input")].map((x) => x.getBoundingClientRect());
       const k = document.querySelector("[data-game-keys]").getBoundingClientRect();
@@ -251,6 +254,9 @@ try {
       const stage = document.querySelector("[data-riddle-stage]");
       return { boxes: ins.length, lowest: Math.round(Math.max(...ins.map((b) => b.bottom), btn?.bottom ?? 0)), keysTop: Math.round(k.top), keysBottom: Math.round(k.bottom), vh, scroll: stage.scrollHeight - stage.clientHeight };
     });
+    if (f.lowest <= f.keysTop + 1 && f.keysBottom <= f.vh + 1 && f.scroll <= 1) break;
+    await wait(300);
+    }
     check(`countries, ${what}: every box and Check above the keys, all on the screen`, f.lowest <= f.keysTop + 1 && f.keysBottom <= f.vh + 1 && f.scroll <= 1, JSON.stringify(f));
   };
   await boxesFit("844×390");

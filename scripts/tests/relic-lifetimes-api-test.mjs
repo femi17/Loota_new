@@ -1,7 +1,7 @@
 // Relic lifetimes (owner, 22 Dec 2026: "each relics had 7days expiry. That is a lot… the tracker, once you use it to
 // tracker another loota, it expires, the shield can last 1hr"). Server only, no browser:
-//   1. relic_life: Shield 1 h, Radar and Swift Sandals 6 h, Tracker/Rain Charm/Lockdown Orb 12 h, the rest 24 h;
-//      nothing in the database still hands out 7 days;
+//   1. relic_life (shorter, owner 22 Dec 2026: "IT might feel like a cheat"): Tracker, Rain Charm, Lockdown Orb 30 min;
+//      Shield, Radar, Swift Sandals 1 h; the rest 3 h;
 //   2. a Shield keeps off every rain in its hour and isn't used up (two rains, in the middle of the South Atlantic,
 //      far from any player);
 //   3. the Tracker is spent by the challenge it leads to (an admin-only test hunt).
@@ -34,15 +34,15 @@ async function player(tag, at) {
 
 try {
   // 1. The lifetimes
-  const want = { shield: "01:00:00", radar: "06:00:00", swift_sandals: "06:00:00", tracker: "12:00:00", rain_charm: "12:00:00", lockdown_orb: "12:00:00", second_wind: "24:00:00", jerry_can: "24:00:00", fast_pass: "24:00:00", sands_of_time: "24:00:00", owl_feather: "24:00:00", home_feather: "24:00:00" };
+  const want = { tracker: "00:30:00", rain_charm: "00:30:00", lockdown_orb: "00:30:00", shield: "01:00:00", radar: "01:00:00", swift_sandals: "01:00:00", second_wind: "03:00:00", jerry_can: "03:00:00", fast_pass: "03:00:00", sands_of_time: "03:00:00", owl_feather: "03:00:00", home_feather: "03:00:00" };
   const a = await player("Shield", ocean);
   const got = {};
   for (const relic of Object.keys(want)) {
     const { data } = await a.c.rpc("relic_life", { p_relic: relic });
     got[relic] = data;
   }
-  const wrong = Object.entries(want).filter(([k, v]) => got[k] !== v && !(v === "24:00:00" && got[k] === "1 day"));
-  check("1. each relic's lifetime", wrong.length === 0, wrong.length ? JSON.stringify(Object.fromEntries(wrong.map(([k]) => [k, got[k]]))) : "shield 1 h · radar, sandals 6 h · drop relics 12 h · the rest 24 h");
+  const wrong = Object.entries(want).filter(([k, v]) => got[k] !== v);
+  check("1. each relic's lifetime", wrong.length === 0, wrong.length ? JSON.stringify(Object.fromEntries(wrong.map(([k]) => [k, got[k]]))) : "tracker, rain charm, orb 30 min · shield, radar, sandals 1 h · the rest 3 h");
 
   // 2. A Shield: two rains in its hour, both kept off, and it's still there
   await admin.from("player_relics").insert({ user_id: a.id, relic: "shield", charges: 1, expires_at: ahead(3600) });

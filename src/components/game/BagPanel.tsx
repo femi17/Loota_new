@@ -400,7 +400,7 @@ export function BagPanel({
               </ul>
             ))}
           {tab === "relics" && (
-            <p className="mt-3 px-1 text-[11px] text-muted">Relics are found, never bought, and don&apos;t keep: a Shield lasts an hour, a Radar or Swift Sandals 6 hours, the rest a day (one won from a supply drop, until that hunt ends). A Shield works by itself; a Tracker is spent on the challenge it leads to.</p>
+            <p className="mt-3 px-1 text-[11px] text-muted">Relics are found, never bought, and don&apos;t keep: a Tracker, Rain Charm or Lockdown Orb 30 minutes; a Shield, Radar or Swift Sandals an hour; the rest 3 hours. A Shield works by itself; a Tracker is spent on the challenge it leads to.</p>
           )}
 
           {tab === "wonders" &&

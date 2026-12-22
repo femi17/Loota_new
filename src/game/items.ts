@@ -40,28 +40,28 @@ export const RELICS: Record<RelicId, { name: string; colour: string; effect: str
 };
 
 /**
- * How long a relic lasts in the bag once found, in hours (owner, 22 Dec 2026: 7 days "is a lot"; must match
- * public.relic_life). Won from a hunt's supply drop, the Tracker, Rain Charm and Lockdown Orb last until that hunt ends.
+ * How long a relic lasts in the bag once found, in minutes (owner, 22 Dec 2026: 7 days "is a lot… it might feel like a
+ * cheat"; must match public.relic_life). From a supply drop too (another drop brings another), or the hunt's end if sooner.
  */
-export const RELIC_LIFE_H: Record<RelicId, number> = {
-  shield: 1,
-  radar: 6,
-  swift_sandals: 6,
-  tracker: 12,
-  rain_charm: 12,
-  lockdown_orb: 12,
-  second_wind: 24,
-  jerry_can: 24,
-  fast_pass: 24,
-  sands_of_time: 24,
-  owl_feather: 24,
-  home_feather: 24,
+export const RELIC_LIFE_MIN: Record<RelicId, number> = {
+  tracker: 30,
+  rain_charm: 30,
+  lockdown_orb: 30,
+  shield: 60,
+  radar: 60,
+  swift_sandals: 60,
+  second_wind: 180,
+  jerry_can: 180,
+  fast_pass: 180,
+  sands_of_time: 180,
+  owl_feather: 180,
+  home_feather: 180,
 };
 
-/** "an hour", "6 hours", "a day": how long a relic lasts, in words. */
+/** "30 minutes", "an hour", "3 hours": how long a relic lasts, in words. */
 export function relicLife(relic: RelicId) {
-  const h = RELIC_LIFE_H[relic];
-  return h === 1 ? "an hour" : h === 24 ? "a day" : `${h} hours`;
+  const m = RELIC_LIFE_MIN[relic];
+  return m < 60 ? `${m} minutes` : m === 60 ? "an hour" : `${m / 60} hours`;
 }
 
 /** Time left until `iso`, short: "45 min", "5 h", "2 days". */

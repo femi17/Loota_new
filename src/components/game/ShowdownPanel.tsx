@@ -95,7 +95,15 @@ export function ChallengeBar({ targets, stake, busy, onChallenge }: { targets: S
   );
 }
 
-/** The Tracker: which way and how far each key holder is. */
+/** A compass word for a bearing (0 = north, clockwise). */
+const POINTS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+const compassWord = (deg: number) => POINTS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+
+/**
+ * The Tracker: which way and how far each key holder is. In the cards on the left, never over the icons on the right
+ * (owner, 22 Dec 2026: "it shows a modal on the right screen covering the icons… How do I know which direction?"): a big
+ * arrow that turns with the map, and the compass word.
+ */
 export function TrackerCard({ holders, until, mapBearing }: { holders: TrackedHolder[]; until: number; mapBearing: number }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -104,7 +112,7 @@ export function TrackerCard({ holders, until, mapBearing }: { holders: TrackedHo
   }, []);
   const left = secs(until - now);
   return (
-    <div className="pointer-events-none absolute right-3 top-[176px] z-20 w-56 rounded-2xl bg-ink/92 p-2.5 text-paper shadow-xl ring-2 ring-[#FF4D6D]" role="status" aria-label="Tracker" data-tracker={holders.length}>
+    <div className="pointer-events-none w-full max-w-md rounded-2xl bg-ink/92 p-2.5 text-paper shadow-xl ring-2 ring-[#FF4D6D]" role="status" aria-label="Tracker" data-tracker={holders.length}>
       <p className="flex items-center justify-between text-xs font-extrabold uppercase tracking-widest text-[#FF8FA3]">
         <span>🎯 Tracker</span>
         <span className="tabular-nums text-paper/70">
@@ -114,15 +122,22 @@ export function TrackerCard({ holders, until, mapBearing }: { holders: TrackedHo
       {holders.length === 0 ? (
         <p className="mt-1.5 text-xs text-paper/75">Nobody holds the key you need right now.</p>
       ) : (
-        <ul className="mt-1.5 flex flex-col gap-1">
-          {holders.slice(0, 5).map((h) => (
-            <li key={h.id} className="flex items-center gap-2 text-sm">
-              <span className="inline-block text-base text-gold" style={{ transform: `rotate(${h.bearing - mapBearing}deg)` }} aria-hidden="true">
-                ↑
+        <ul className="mt-1.5 flex flex-col gap-1.5">
+          {holders.slice(0, 3).map((h) => (
+            <li key={h.id} className="flex items-center gap-2.5" data-tracked={h.name}>
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#FF4D6D]/20 ring-2 ring-[#FF4D6D]" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" style={{ transform: `rotate(${h.bearing - mapBearing}deg)` }} data-arrow={h.bearing - mapBearing}>
+                  <path d="M12 2 L20 21 L12 16.5 L4 21 Z" fill="#F4B41A" />
+                </svg>
               </span>
-              <span className="min-w-0 flex-1 truncate font-bold">{h.name}</span>
-              <span className="text-xs text-gold">🗝 {h.keys}</span>
-              <span className="w-14 text-right text-xs tabular-nums text-paper/80">{h.metres <= 300 ? `${h.metres} m` : h.band}</span>
+              <span className="min-w-0 flex-1 text-sm leading-tight">
+                <b className="block truncate">
+                  {h.name} <span className="text-xs font-bold text-gold">🗝 {h.keys}</span>
+                </b>
+                <span className="text-xs text-paper/80">
+                  {h.metres <= 300 ? `${h.metres} m` : h.band} {compassWord(h.bearing)} of you: follow the arrow
+                </span>
+              </span>
             </li>
           ))}
         </ul>

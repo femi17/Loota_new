@@ -180,6 +180,7 @@ export function HuntPanel({
     if (storyHunt) storyRef.current = true;
   }, [storyHunt]);
   const lastRank = useRef<number | null>(null);
+  const [, setClueShut] = useState(0); // the final-approach line closed (kept on the device, per key)
 
   function startTrial(view: AnyTrialView) {
     actions.current?.setFrozen(true);
@@ -614,13 +615,33 @@ export function HuntPanel({
    * box, the trap's wait, the warm or cold answer, rivals closing in, a tip. With none of those it's off the map.
    */
   const slim = racing;
+  /**
+   * The final approach line: only while you're in the key's area, and closable (owner, 22 Dec 2026: it stayed on the
+   * map after they'd left, "cannot be removed"). Closed, it stays closed for that key on this device.
+   */
+  const clueShutKey = `loota:clue-shut:${huntId}:${next}`;
+  let clueClosed = false;
+  try {
+    clueClosed = typeof window !== "undefined" && localStorage.getItem(clueShutKey) === "1";
+  } catch {
+    clueClosed = false;
+  }
+  const showClue = !!state.clue && inArea && !done && !clueClosed;
+  const closeClue = () => {
+    try {
+      localStorage.setItem(clueShutKey, "1");
+    } catch {
+      /* private mode: closed for now only */
+    }
+    setClueShut((n) => n + 1);
+  };
   const slimShows =
     canSearch ||
     (!storyHunt && !!state.riddle) ||
     tick?.phase === "answer" ||
     tick?.phase === "wait" ||
     clock?.phase === "locked" ||
-    !!state.clue ||
+    showClue ||
     (!!feed && (feed.inMyArea > 0 || feed.rivals.length > 0)) ||
     (!!tip && tip.key === state.keysHeld + 1) ||
     (!!feedback && (inArea || !feedback.hot));
@@ -809,11 +830,24 @@ export function HuntPanel({
                     </button>
                   </div>
                 )}
-                {state.clue && (
-                  <p className="rounded-xl bg-ink-2 p-2">
-                    <b className="text-gold">Final approach: </b>
-                    {state.clue}
-                  </p>
+                {showClue && (
+                  <div className="flex items-start gap-2 rounded-xl bg-ink-2 p-2" data-final-approach="">
+                    <p className="min-w-0 flex-1">
+                      <b className="text-gold">Final approach: </b>
+                      {state.clue}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={closeClue}
+                      aria-label="Close the final approach tip"
+                      title="Close"
+                      className="-m-1 flex size-8 shrink-0 items-center justify-center rounded-lg text-paper/70 hover:bg-ink"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                        <path d="M6 6l12 12M18 6L6 18" />
+                      </svg>
+                    </button>
+                  </div>
                 )}
               </>
             )}

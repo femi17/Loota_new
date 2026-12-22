@@ -1,6 +1,7 @@
 // The Mirror of Many, remade (owner, 22 Dec 2026): you and two copies for 30 minutes; send them anywhere along a road
-// (walking, or on your own vehicles, from your energy and fuel); a vehicle with a copy can't be ridden; others see the
-// copies as you; a duel on a copy shatters it; become a copy; when it ends, keep the body you choose.
+// (walking, or on your own vehicles); nothing paid up front: a copy spends your energy and its vehicle's fuel as it goes,
+// rests when tired and buys fuel from your coins (or waits when you have none); a vehicle with a copy can't be ridden;
+// others see the copies as you; a duel on a copy shatters it; become a copy; when it ends, keep the body you choose.
 // Two throwaway admin players (not prize-eligible) in a test-only "(automated)" hunt that started an hour ago (no
 // reminder emails: test-only hunts are skipped, and it has already started). Everything is deleted afterwards.
 //   node scripts/tests/mirror-api-test.mjs
@@ -28,6 +29,12 @@ const east = (m, from = yaba) => ({ lng: from.lng + m / (111320 * Math.cos((from
 const north = (m, from = yaba) => ({ lng: from.lng, lat: from.lat + m / 110574 });
 const WALK = (5 / 3.6) * 12; // m/s, as base_speed('walk')
 const WALK_E = 0.35 / WALK; // energy a metre
+const BIKE = (16 / 3.6) * 12, BIKE_E = 0.5 / BIKE;
+const MOTO = (35 / 3.6) * 12;
+/** As if the copy set off `s` seconds earlier (and was last worked out then). */
+/** Hold a copy where the last state had it (so the test can send it from exactly there). */
+const freeze = (id, c) => admin.from("mirror_copies").update({ departed_at: ago(0), settled_at: ago(0), gone_m: c.goneM, leg_end_m: c.goneM }).eq("user_id", id).eq("n", c.n);
+const wind = (id, n, s, more = {}) => admin.from("mirror_copies").update({ departed_at: ago(s), settled_at: ago(s), ...more }).eq("user_id", id).eq("n", n);
 
 async function player(tag, at) {
   const email = `mirror-${tag}-${Date.now()}@example.com`, password = `T3st-${Math.random().toString(36).slice(2)}!`;
@@ -83,13 +90,12 @@ try {
   const { data: ev } = await admin.from("wonder_events").select("ends_at").eq("hunt_id", huntId).eq("wonder", "mirror_of_many").single();
   check("the news's clock ends with it", Math.abs(Date.parse(ev.ends_at) - Date.parse(st.until)) < 2000);
 
-  // ---- Sending a copy on foot: its energy comes out of A's
+  // ---- Sending a copy on foot: nothing paid up front
   const e0 = (await posOf(A)).energy;
   const way1 = [[yaba.lng, yaba.lat], [east(150).lng, east(150).lat], [east(300).lng, east(300).lat]];
   const s1 = await A.rpc("mirror_send", { p_n: 1, p_path: way1, p_mode: "walk" });
-  const want1 = 300 * WALK_E;
-  check("Copy 1 sent 300 m on foot", s1?.ok && Math.abs(s1.pathM - 300) < 3 && Math.abs(s1.seconds - 300 / WALK) <= 1 && s1.reaches, JSON.stringify(s1));
-  check("…A pays its energy", Math.abs(e0 - s1.energy - want1) < 0.3, `${e0} → ${s1.energy}, want −${want1.toFixed(1)}`);
+  check("Copy 1 sent 300 m on foot", s1?.ok && Math.abs(s1.pathM - 300) < 3 && Math.abs(s1.seconds - 300 / WALK) <= 1 && s1.reaches && s1.state === "go", JSON.stringify(s1));
+  check("…nothing taken from A yet", Math.abs((await posOf(A)).energy - e0) < 0.3, `${e0} → ${(await posOf(A)).energy}`);
 
   // ---- On A's bicycle: then A can't ride it, nor can the other copy take it
   const way2 = [[yaba.lng, yaba.lat], [north(400).lng, north(400).lat]];
@@ -107,27 +113,90 @@ try {
   check("a way starting far from the copy: refused", far?.ok === false && far.reason === "start", JSON.stringify(far));
   check("bad paths refused", (await A.rpc("mirror_send", { p_n: 1, p_path: [[yaba.lng, yaba.lat]], p_mode: "walk" }))?.reason === "path");
 
-  // ---- It walks: 10 s after setting off, ~167 m along; re-sent from there, the unwalked part is given back
-  await admin.from("mirror_copies").update({ departed_at: ago(10) }).eq("user_id", A.id).eq("n", 1);
+  // ---- It walks, and pays as it goes: 10 s after setting off, ~167 m along, ~3.5 energy spent
+  const st0 = await A.rpc("mirror_state");
+  const gone0 = st0.copies.find((c) => c.n === 1).goneM; // (what it walked while the test ran, already paid)
+  const usedBy = (state) => state.copies.reduce((sum, c) => sum + c.energyUsed, 0);
+  const eWalk = (await posOf(A)).energy;
+  await wind(A.id, 1, 10);
   st = await A.rpc("mirror_state");
-  const c1 = st.copies.find((c) => c.n === 1);
-  const gone1 = metres(c1, yaba);
-  check("Copy 1 is ~167 m along after 10 s (and the calls' own time)", gone1 > WALK * 10 - 6 && gone1 < WALK * 10 + 50 && !c1.arrived, metres(c1, yaba).toFixed(0));
-  const eBefore = (await posOf(A)).energy;
+  let c1 = st.copies.find((c) => c.n === 1);
+  const step1 = c1.goneM - gone0;
+  check("Copy 1 walks ~167 m more in 10 s (and the calls' own time)", step1 > WALK * 10 - 6 && step1 < WALK * 10 + 25 && !c1.arrived && Math.abs(metres(c1, yaba) - c1.goneM) < 2, `+${step1.toFixed(0)} m, at ${c1.goneM.toFixed(0)} m`);
+  const eWalked = (await posOf(A)).energy;
+  const spent = usedBy(st) - usedBy(st0); // (Copy 1's 10 s, and the rest of Copy 2's bicycle ride)
+  check("…A's one energy paid for the metres its copies went", Math.abs(eWalk - eWalked - spent) < 0.05 && spent >= step1 * WALK_E - 0.05 && Math.abs(c1.energyUsed - c1.goneM * WALK_E) < 0.05 && st.energy === Math.round(eWalked * 10) / 10,
+    `${eWalk} → ${eWalked}, copies used ${spent.toFixed(2)}`);
+  await freeze(A.id, c1);
   const s1c = await A.rpc("mirror_send", { p_n: 1, p_path: [[c1.lng, c1.lat], [north(100, c1).lng, north(100, c1).lat]], p_mode: "walk" });
-  const refund = (300 - gone1) * WALK_E, cost = 100 * WALK_E;
-  check("re-sent: the unwalked 133 m given back, the new 100 m paid", s1c?.ok && Math.abs(s1c.energy - (eBefore + refund - cost)) < 0.8, `${eBefore} → ${s1c?.energy}, want ${(eBefore + refund - cost).toFixed(1)}`);
+  const eSent = (await posOf(A)).energy;
+  // (the 100 m up front would be ⚡2.1; the few metres it walks to join the way are fine)
+  check("re-sent from there: nothing more taken up front", s1c?.ok && eSent <= eWalked + 0.01 && eSent > eWalked - 1, `${eWalked} → ${eSent}`);
   // A start a few seconds' travel off (the phone's way, from a little ahead): joined from where it is
   const join = await A.rpc("mirror_send", { p_n: 1, p_path: [[east(60, c1).lng, east(60, c1).lat], [east(160, c1).lng, east(160, c1).lat]], p_mode: "walk" });
   check("a start 60 m off is joined from the copy", join?.ok && join.pathM > 150 && join.pathM < 200, JSON.stringify(join));
 
-  // ---- Not enough energy
+  // ---- Copy 2 gets there on the bicycle (400 m), paying as it went
+  await wind(A.id, 2, 30);
+  st = await A.rpc("mirror_state");
+  const c2there = st.copies.find((c) => c.n === 2);
+  check("Copy 2 arrived on the bicycle, its whole ride paid", c2there?.arrived && Math.abs(c2there.energyUsed - c2there.pathM * BIKE_E) < 0.05, `used ${c2there?.energyUsed}, want ${(c2there?.pathM * BIKE_E).toFixed(2)}`);
+
+  // ---- A long way on little energy: it goes, spends down to 20, then sits down to rest (back to 70)
+  c1 = (await A.rpc("mirror_state")).copies.find((c) => c.n === 1);
+  await freeze(A.id, c1);
   await A.rpc("mirror_send", { p_n: 1, p_path: [[c1.lng, c1.lat], [c1.lng + 0.00001, c1.lat]], p_mode: "walk" }); // (standing)
-  const eNow = (await posOf(A)).energy;
-  const long = [[c1.lng, c1.lat], [east(9000, c1).lng, east(9000, c1).lat]]; // 9 km on foot: ~190 energy
-  const tooFar = await A.rpc("mirror_send", { p_n: 1, p_path: long, p_mode: "walk" });
-  check("9 km on foot: not enough energy", tooFar?.ok === false && tooFar.reason === "energy" && tooFar.need > 100, JSON.stringify(tooFar));
-  check("…and nothing taken", Math.abs((await posOf(A)).energy - eNow) < 0.01);
+  await admin.from("player_positions").update({ energy: 25 }).eq("user_id", A.id);
+  const long = [[c1.lng, c1.lat], [east(9000, c1).lng, east(9000, c1).lat]]; // 9 km on foot: ~190 energy, far more than A has
+  const goes = await A.rpc("mirror_send", { p_n: 1, p_path: long, p_mode: "walk" });
+  check("9 km on foot with ⚡25: it goes anyway", goes?.ok === true && goes.state === "go", JSON.stringify(goes));
+  let r1 = (await admin.from("mirror_copies").select("*").eq("user_id", A.id).eq("n", 1).single()).data;
+  check("…only as far as the energy above 20 takes it, for now", Math.abs(r1.leg_end_m - 5 / WALK_E) < 3, `leg ${r1.leg_end_m.toFixed(0)} m, want ${(5 / WALK_E).toFixed(0)}`);
+  await wind(A.id, 1, 60);
+  st = await A.rpc("mirror_state");
+  c1 = st.copies.find((c) => c.n === 1);
+  const eTired = (await posOf(A)).energy;
+  check("a minute on: it stopped there, ⚡20 left", Math.abs(c1.goneM - r1.leg_end_m) < 1 && Math.abs(eTired - 20) < 0.3, `${c1.goneM.toFixed(0)} m, ⚡${eTired}`);
+  const restS = (Date.parse(c1.stateUntil) - Date.parse(st.now)) / 1000;
+  check("…and sat down to rest till ⚡70 (25 s)", c1.state === "rest" && c1.note === "rest" && Math.abs(restS - 25) < 1.5, `${c1.state} ${restS.toFixed(1)} s`);
+  const stillAt = metres(c1, (await A.rpc("mirror_state")).copies.find((c) => c.n === 1));
+  check("…standing still while it rests", stillAt < 0.5, stillAt.toFixed(2));
+  const eResting = (await posOf(A)).energy; // (a moment's rest already counted)
+  await wind(A.id, 1, 26, { state_until: ago(1) });
+  st = await A.rpc("mirror_state");
+  c1 = st.copies.find((c) => c.n === 1);
+  const eRested = (await posOf(A)).energy;
+  check("rested: 25 s at the rest rate (+50, about ⚡70), and on its way", Math.abs(eRested - eResting - 50) < 0.3 && Math.abs(eRested - 70) < 2 && c1.state === "go" && c1.note === "rested" && c1.legEndM > c1.goneM + 100, `⚡${eRested} ${c1.state} leg ${(c1.legEndM - c1.goneM).toFixed(0)} m`);
+
+  // ---- On the motorbike with 6% in the tank: it rides till 5%, then buys fuel from A's coins (none: it waits)
+  await freeze(A.id, c1);
+  await A.rpc("mirror_send", { p_n: 1, p_path: [[c1.lng, c1.lat], [c1.lng + 0.00001, c1.lat]], p_mode: "walk" }); // (standing)
+  await admin.from("player_vehicles").update({ fuel: 6 }).eq("user_id", A.id).eq("kind", "motorbike");
+  const moto = await A.rpc("mirror_send", { p_n: 1, p_path: [[c1.lng, c1.lat], [east(5000, c1).lng, east(5000, c1).lat]], p_mode: "motorbike" });
+  check("Copy 1 sent 5 km on the motorbike (6% fuel)", moto?.ok === true, JSON.stringify(moto));
+  r1 = (await admin.from("mirror_copies").select("*").eq("user_id", A.id).eq("n", 1).single()).data;
+  check("…as far as 5% takes it (1.25 km)", Math.abs(r1.leg_end_m - 1250) < 3, r1.leg_end_m.toFixed(0));
+  await wind(A.id, 1, 20);
+  st = await A.rpc("mirror_state");
+  c1 = st.copies.find((c) => c.n === 1);
+  let fuel = Number((await admin.from("player_vehicles").select("fuel").eq("user_id", A.id).eq("kind", "motorbike").single()).data.fuel);
+  check("A has no coins: it waits at 1.25 km, the tank at 5%", c1.state === "stuck" && c1.note === "coins" && Math.abs(c1.goneM - 1250) < 3 && Math.abs(fuel - 5) < 0.05, `${c1.state} ${c1.goneM.toFixed(0)} m ⛽${fuel}`);
+  check("…the state says A's coins", st.coins === 0, String(st.coins));
+  const { error: coinErr } = await admin.rpc("apply_coin_change", { p_user: A.id, p_amount: 500, p_kind: "admin", p_reason: "Mirror test", p_reference: null });
+  if (coinErr) throw coinErr;
+  st = await A.rpc("mirror_state");
+  c1 = st.copies.find((c) => c.n === 1);
+  fuel = Number((await admin.from("player_vehicles").select("fuel").eq("user_id", A.id).eq("kind", "motorbike").single()).data.fuel);
+  check("with coins: it fills the tank (95% at 2 coins a %: 190 coins)", c1.state === "fuel" && c1.note === "fuel:190" && c1.coinsUsed === 190 && fuel === 100 && st.coins === 310, `${c1.state} ${c1.note} ⛽${fuel} 🪙${st.coins}`);
+  const { data: tx } = await admin.from("coin_transactions").select("amount, kind, reason").eq("user_id", A.id).eq("amount", -190);
+  check("…a spend on A's coin record", tx?.length === 1 && tx[0].kind === "spend" && /Mirror/.test(tx[0].reason), JSON.stringify(tx));
+  await wind(A.id, 1, 1, { state_until: ago(1) });
+  st = await A.rpc("mirror_state");
+  c1 = st.copies.find((c) => c.n === 1);
+  check("…then rides on", c1.state === "go" && c1.legEndM >= c1.pathM - 1, `${c1.state} leg ${c1.legEndM.toFixed(0)} / ${c1.pathM.toFixed(0)}`);
+  await freeze(A.id, c1);
+  await A.rpc("mirror_send", { p_n: 1, p_path: [[c1.lng, c1.lat], [c1.lng + 0.00001, c1.lat]], p_mode: "walk" }); // (standing, on foot)
+  c1 = (await A.rpc("mirror_state")).copies.find((c) => c.n === 1);
 
   // ---- Others see the copies as A
   await admin.from("player_positions").update({ lng: c1.lng, lat: c1.lat + 0.0002, updated_at: ago(60) }).eq("user_id", B.id); // B ~22 m from Copy 1
@@ -150,7 +219,6 @@ try {
   check("a shattered copy can't be sent", (await A.rpc("mirror_send", { p_n: 1, p_path: way1, p_mode: "walk" }))?.reason === "shattered");
 
   // ---- Becoming Copy 2 (arrived, on the bicycle): A there, on the bicycle; Copy 2 stays where A stood
-  await admin.from("mirror_copies").update({ departed_at: ago(30) }).eq("user_id", A.id).eq("n", 2); // (there: 400 m at 53 m/s)
   const end2 = north(400);
   const aWas = await posOf(A);
   const eB = aWas.energy;
@@ -160,7 +228,7 @@ try {
   check("…A stands there, on the bicycle", metres(aNow, end2) < 5 && aNow.mode === "bicycle");
   const { data: bikeRow } = await admin.from("player_vehicles").select("in_use").eq("user_id", A.id).eq("kind", "bicycle").single();
   check("…riding it", bikeRow.in_use === true);
-  check("…nothing given back: it rode all the way (only rest, if any, added)", aNow.energy >= eB - 0.1 && aNow.energy < eB + 4, `${eB} → ${aNow.energy}`);
+  check("…energy as it was (only rest, if any, added)", aNow.energy >= eB - 0.1 && aNow.energy < eB + 4, `${eB} → ${aNow.energy}`);
   st = await A.rpc("mirror_state");
   const c2 = st.copies.find((c) => c.n === 2);
   check("Copy 2 now stands where A was, on foot", metres(c2, aWas) < 2 && c2.mode === "walk" && c2.arrived);

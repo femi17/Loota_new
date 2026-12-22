@@ -2875,7 +2875,9 @@ export function GameMap({
       window.addEventListener("pointerup", lookEnd);
       window.addEventListener("pointercancel", lookEnd);
       // ---- The Mirror of Many (owner, 22 Dec 2026: "2 copies plus yourself making 3… only you can give them direction") --
-      // The server walks each copy along the way it was sent (mirror_send) at the full pace of how it travels; this draws
+      // The server walks each copy along the way it was sent (mirror_send) at the full pace of how it travels, spending the
+      // hunter's energy and its vehicle's fuel as it goes, resting when tired and buying fuel from the hunter's coins
+      // (owner: "make the copy smart… resting, fueling, which comes from your coin"; mirror_settle). This draws
       // them where it has them (copyAt: the server's own sums), tells the hunters around each copy where it is (to them it's
       // the hunter: hunters_near has the copies too), and swaps the hunter into one (mirror_become). Road stops never meet
       // a copy: they're this phone's, for the body it controls. When the Mirror breaks with the bodies apart, the hunter
@@ -2910,10 +2912,26 @@ export function GameMap({
         }
         const before = mirror?.state.copies ?? [];
         for (const c of r.copies ?? []) {
-          if (!c.shattered || !before.some((b) => b.n === c.n && !b.shattered)) continue;
-          say(`🪞 A hunter challenged Copy ${c.n}: it shattered.`, true);
-          copyBye(before.find((b) => b.n === c.n)!);
+          const b = before.find((x) => x.n === c.n);
+          if (c.shattered) {
+            if (b && !b.shattered) {
+              say(`🪞 A hunter challenged Copy ${c.n}: it shattered.`, true);
+              copyBye(b);
+            }
+            continue;
+          }
+          if (!b) continue;
+          // What the copy spent since the last word, off the one energy the phone shows (the server has it already)
+          const spent = (c.energyUsed ?? 0) - (b.energyUsed ?? 0);
+          if (spent) traveller.energy = Math.max(0, Math.min(100, traveller.energy - spent));
+          // What it decided on its way
+          const fresh = c.state !== b.state || c.note !== b.note;
+          if (fresh && c.state === "rest") say(`🪞 Copy ${c.n} is tired: it's resting a moment.`);
+          else if (fresh && c.state === "fuel") say(`🪞 Copy ${c.n} stopped for fuel: −${(c.coinsUsed ?? 0) - (b.coinsUsed ?? 0)} coins.`);
+          else if (fresh && c.state === "stuck") say(`🪞 Copy ${c.n}'s ${c.mode} is out of fuel and you're out of coins: it waits.`, true);
+          else if (c.arrived && !b.arrived && c.pathM > 0) say(`🪞 Copy ${c.n} has arrived.`);
         }
+        if (typeof r.coins === "number") setHud((h) => (h.coins === r.coins ? h : { ...h, coins: r.coins! }));
         mirror = { state: r, untilMs: Date.parse(r.until) };
         drawCopies();
         mirrorShow();
@@ -2981,11 +2999,20 @@ export function GameMap({
           copies: (m.state.copies ?? []).map((c) => {
             const p = copyAt(c, m.untilMs, sNow);
             const metres = geo.distanceM(here, [p.lng, p.lat]);
-            return { n: c.n, mode: c.mode, metres: metres < 1000 ? Math.round(metres / 5) * 5 : Math.round(metres / 100) * 100, moving: p.moving, etaS: Math.ceil((c.pathM - p.gone) / c.speed), shattered: c.shattered };
+            return {
+              n: c.n,
+              mode: c.mode,
+              metres: metres < 1000 ? Math.round(metres / 5) * 5 : Math.round(metres / 100) * 100,
+              moving: p.moving,
+              etaS: Math.ceil((c.pathM - p.gone) / c.speed),
+              shattered: c.shattered,
+              status: !c.shattered && !p.arrived && c.state !== "go" ? c.state : null,
+            };
           }),
           ask: mirrorAsk ? { name: mirrorAsk.name, picked: mirrorAsk.picked, metres: mirrorAsk.metres === null ? null : Math.round(mirrorAsk.metres), finding: mirrorAsk.finding } : null,
           vehicles: m.state.vehicles ?? [],
           energy: Math.floor(traveller.energy),
+          coins: m.state.coins ?? 0,
           list: mirrorList,
           ending: mirrorEnding && endChoices ? { copies: endChoices } : null,
           busy: mirrorBusy,
@@ -3131,20 +3158,17 @@ export function GameMap({
           if (geo.distanceM(way[0], [from.lng, from.lat]) > 1) way = [[from.lng, from.lat], ...way];
           const { data } = await supabase.rpc("mirror_send", { p_n: p.n, p_path: thinMirrorPath(way, 1500), p_mode: mode });
           mirrorBusy = false;
-          const r = data as { ok: boolean; reason?: string; seconds?: number; reaches?: boolean; energy?: number; need?: number; have?: number } | null;
+          const r = data as { ok: boolean; reason?: string; seconds?: number; reaches?: boolean } | null;
           if (disposed) return;
           if (r?.ok) {
             mirrorAsk = null;
-            if (typeof r.energy === "number") traveller.energy = r.energy;
             const s = r.seconds ?? 0;
             const takes = s < 60 ? `${s} s` : `${Math.round(s / 60)} min`;
             say(`🪞 Copy ${p.n} is on its way: there in ${takes}${r.reaches === false ? ", but the Mirror breaks before it gets all the way" : ""}.`);
             if (mode !== "walk" || c.mode !== "walk") void refreshVehicles();
             mirrorAt = 0;
             void pullMirror();
-          } else if (r?.reason === "energy") say(`Not enough energy: that needs ⚡${r.need}, you have ⚡${r.have}. Eat or rest, or send it a shorter way.`, true);
-          else if (r?.reason === "fuel") say(`Not enough fuel: that needs ⛽${r.need}, the tank has ${r.have}.`, true);
-          else say(MIRROR_REFUSED[r?.reason ?? ""] ?? "Couldn't send it just now. Try again.", true);
+          } else say(MIRROR_REFUSED[r?.reason ?? ""] ?? "Couldn't send it just now. Try again.", true);
           mirrorShow();
         },
         async become(n) {
@@ -3161,7 +3185,7 @@ export function GameMap({
           if (r?.ok) {
             // The body left behind stands there as that copy (until the server's word comes back)
             const c = mirror?.state.copies?.find((x) => x.n === n);
-            if (c && r.left) Object.assign(c, { path: [[r.left.lng, r.left.lat]], pathM: 0, mode: r.left.mode, departedAt: new Date(serverMs()).toISOString(), lng: r.left.lng, lat: r.left.lat, arrived: true });
+            if (c && r.left) Object.assign(c, { path: [[r.left.lng, r.left.lat]], pathM: 0, mode: r.left.mode, departedAt: new Date(serverMs()).toISOString(), lng: r.left.lng, lat: r.left.lat, arrived: true, goneM: 0, legEndM: 0, state: "go", stateUntil: null, note: null });
             await tookBody(r);
             say(`🪞 You're Copy ${n} now. The body you left stands where you were, as Copy ${n}.`);
             mirrorAt = 0;

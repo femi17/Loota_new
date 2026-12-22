@@ -40,7 +40,7 @@ async function player(tag, at) {
   await admin.from("player_positions").upsert({ user_id: id, lng: at.lng, lat: at.lat, mode: "walk", energy: 90, updated_at: ago(30) });
   return { id, email, password };
 }
-const copies = async (id) => (await admin.from("mirror_copies").select("n, mode, path_m, until, shattered_at, ended_at").eq("user_id", id).order("n")).data;
+const copies = async (id) => (await admin.from("mirror_copies").select("n, mode, path_m, until, shattered_at, ended_at, energy_used, state").eq("user_id", id).order("n")).data;
 const posOf = async (id) => (await admin.from("player_positions").select("lng, lat, mode, energy").eq("user_id", id).single()).data;
 
 try {
@@ -120,6 +120,8 @@ try {
   await wait(5000);
   const modes = await page.evaluate(() => [...document.querySelectorAll("[data-mirror-mode]")].map((b) => `${b.dataset.mirrorMode}:${b.disabled ? "off" : "on"}`));
   check("…Copy 1 picked: four icons, walk and the bicycle on, motorbike and car not theirs", modes.join(",") === "walk:on,bicycle:on,motorbike:off,car:off", modes.join(","));
+  const askNote = await text("[data-mirror-ask]");
+  check("…it says a copy pays as it goes, rests, and buys fuel from your coins", /as it goes/.test(askNote ?? "") && /rests when tired/.test(askNote) && /coins/.test(askNote) && !/needs/.test(askNote), askNote);
   await shot("2-ask");
   await click('[data-mirror-mode="walk"]');
   await wait(5000);
@@ -127,7 +129,10 @@ try {
   check("Copy 1 is on its way, on foot", cs[0].mode === "walk" && cs[0].path_m > 20, JSON.stringify(cs[0]));
   check("…the window closed", !(await page.$("[data-mirror-ask]")));
   const e1 = (await posOf(me.id)).energy;
-  check("…from the hunter's energy", e1 < e0, `${e0} → ${e1}`);
+  check("…nothing paid up front", e1 > e0 - 0.5, `${e0} → ${e1}`);
+  await wait(7000); // (the phone asks again every 10 s: the server works out what it walked)
+  cs = await copies(me.id);
+  check("…it pays the hunter's energy as it walks", cs[0].energy_used > 0.5, String(cs[0].energy_used));
 
   // ---- Copy 2 on the bicycle; then for Copy 1 the bicycle is with the other copy
   await tapMap(-120, 200);

@@ -1,7 +1,8 @@
 // The Mirror of Many (owner, 22 Dec 2026): the hunter and two copies for 30 minutes. Each copy is a body the server walks
-// along the route the hunter sent it on (mirror_send), at the full pace of how it travels; this works out where it is
-// now exactly as the server does (mirror_point / mirror_gone_m in 20261222150000_mirror_bodies.sql), so the copy drawn
-// here and the one others are told of stand on the same spot.
+// along the route the hunter sent it on (mirror_send), at the full pace of how it travels, spending the hunter's energy
+// and its vehicle's fuel as it goes; it rests when tired and buys fuel from the hunter's coins (mirror_settle in
+// 20261222170000_mirror_smart_copies.sql). This works out where it is now exactly as the server does (mirror_point /
+// mirror_gone_m), so the copy drawn here and the one others are told of stand on the same spot.
 import { distanceM, headingOf } from "./geo";
 
 export type MirrorMode = "walk" | "bicycle" | "motorbike" | "car";
@@ -19,6 +20,16 @@ export type MirrorCopy = {
   lng: number;
   lat: number;
   arrived: boolean;
+  /** Metres along the path at departedAt, and as far as it goes before it next decides. */
+  goneM: number;
+  legEndM: number;
+  /** On its way, resting, at a fuel seller, or stuck (out of fuel and the hunter out of coins). */
+  state: "go" | "rest" | "fuel" | "stuck";
+  stateUntil: string | null;
+  /** What it last decided: "rest", "rested", "fuel:<coins>", "coins". */
+  note: string | null;
+  energyUsed: number;
+  coinsUsed: number;
 };
 
 export type MirrorVehicle = { kind: Exclude<MirrorMode, "walk">; fuel: number; why: string | null };
@@ -31,6 +42,7 @@ export type MirrorState = {
   copies?: MirrorCopy[];
   vehicles?: MirrorVehicle[];
   energy?: number;
+  coins?: number;
 };
 
 /** The point `d` metres along a path (its end if the path is shorter). */
@@ -53,10 +65,15 @@ export function pointAlong(path: [number, number][], d: number): { lng: number; 
   return { lng, lat, heading };
 }
 
-/** Where a copy is at `serverMs` (the server's clock): it stops when the Mirror ends. */
+/** Where a copy is at `serverMs` (the server's clock): on its way up to where this stretch ends; still while it rests,
+ * refuels or waits; stopped when the Mirror ends. */
 export function copyAt(c: MirrorCopy, untilMs: number, serverMs: number) {
-  const gone = Math.min(c.pathM, c.speed * Math.max(0, (Math.min(serverMs, untilMs) - Date.parse(c.departedAt)) / 1000));
-  return { ...pointAlong(c.path, gone), gone, arrived: gone >= c.pathM - 0.5, moving: gone < c.pathM - 0.5 && serverMs < untilMs };
+  const going = c.state === "go";
+  const gone = going
+    ? Math.min(c.pathM, Math.max(c.legEndM, c.goneM), c.goneM + c.speed * Math.max(0, (Math.min(serverMs, untilMs) - Date.parse(c.departedAt)) / 1000))
+    : c.goneM;
+  const arrived = gone >= c.pathM - 0.5;
+  return { ...pointAlong(c.path, gone), gone, arrived, moving: going && !arrived && gone < Math.max(c.legEndM, c.goneM) - 0.5 && serverMs < untilMs };
 }
 
 /** A route thinned to at most `max` points for sending (keeps the ends; the length stays about the same on roads). */
@@ -75,15 +92,15 @@ const DRAIN: Record<MirrorMode, number> = { walk: 0.35, bicycle: 0.5, motorbike:
 const FUEL_PER_KM: Partial<Record<MirrorMode, number>> = { motorbike: 0.8, car: 1.2 };
 export const mirrorSpeed = (mode: MirrorMode) => (KMH[mode] / 3.6) * 12;
 
-/** What sending a copy `metres` costs, for as far as it gets in `secondsLeft`. */
+/** About what a trip of `metres` takes (paid as it goes, not now): its time without stops, the energy and fuel the
+ * whole way uses, and whether it gets there in `secondsLeft` without a stop. */
 export function sendCost(mode: MirrorMode, metres: number, secondsLeft: number) {
   const speed = mirrorSpeed(mode);
-  const covered = Math.min(metres, speed * Math.max(0, secondsLeft));
   return {
     seconds: Math.ceil(metres / speed),
-    reaches: metres <= covered + 0.5,
-    energy: Math.ceil(covered * (DRAIN[mode] / speed)),
-    fuel: FUEL_PER_KM[mode] ? Math.ceil((covered / 1000) * FUEL_PER_KM[mode]!) : 0,
+    reaches: metres <= speed * Math.max(0, secondsLeft) + 0.5,
+    energy: Math.ceil(metres * (DRAIN[mode] / speed)),
+    fuel: FUEL_PER_KM[mode] ? Math.ceil((metres / 1000) * FUEL_PER_KM[mode]!) : 0,
   };
 }
 
@@ -99,7 +116,6 @@ export const MIRROR_VEHICLE_WHY: Record<string, string> = {
   broken: "broken down",
   flat: "flat tyre",
   stranded: "parked at a roadside",
-  fuel: "empty tank",
 };
 
 export const MIRROR_REFUSED: Record<string, string> = {

@@ -47,12 +47,13 @@ export class ThreeMapLayer implements CustomLayerInterface {
   private readonly sky = new THREE.HemisphereLight(0xffffff, 0x667755, 2.2);
   private readonly sun = new THREE.DirectionalLight(0xfff2d0, 1.6);
 
-  /** Daylight from 1 (day) to 0 (night): figures and vehicles darken at night, bluish under the moon. */
+  /**
+   * Daylight from 1 (day) to 0 (night). Figures and vehicles keep their day colours at night (owner, 22 Dec 2026: "The
+   * cloths worn by each avatar, when it is night time changes color. Can you make the cloth stay the same"): the map
+   * itself darkens, the 3D light doesn't (it used to dim and turn blue under the moon).
+   */
   setDaylight(light: number) {
-    this.sky.intensity = 0.9 + 1.3 * light;
-    this.sky.color.setRGB(0.75 + 0.25 * light, 0.8 + 0.2 * light, 1);
-    this.sun.intensity = 0.25 + 1.35 * light;
-    this.map?.triggerRepaint();
+    void light;
   }
 
   add(entity: MapEntity) {

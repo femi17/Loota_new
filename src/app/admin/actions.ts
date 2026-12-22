@@ -12,6 +12,7 @@ import { sideStreetSpot } from "@/lib/road-cells";
 import { nearestRoad } from "@/lib/nearest-road";
 import { dayName, lagosDay } from "./huntDay";
 import { COUNTRIES, NIGERIA_STATES } from "@/lib/hunt-area";
+import { fetchAreaShape } from "@/lib/area-shape";
 
 /** Only the owner may change hunts; everything below uses the secret key after this check. */
 async function owner() {
@@ -129,7 +130,7 @@ export async function createStoryHunt(form: FormData) {
   const db = createAdminClient();
   const { data: taken } = await db.from("hunts").select("title").gte("starts_at", `${day}T00:00:00+01:00`).lte("starts_at", `${day}T23:59:59+01:00`).limit(1).maybeSingle();
   if (taken) back(`${dayName(day)} already has its hunt (${taken.title}). One hunt a day: pick another day.`, true);
-  const { error } = await db.from("hunts").insert({
+  const { data: made, error } = await db.from("hunts").insert({
     title: "A new story hunt (waiting for its story)",
     prize: text(form, "prize") || "To be announced",
     description: "",
@@ -142,8 +143,14 @@ export async function createStoryHunt(form: FormData) {
     keys_wanted: keys,
     story_status: "waiting",
     ...area,
-  });
+  }).select("id").single();
   if (error) back(`Couldn't start the hunt: ${error.message}`, true);
+  // The state's or country's outline, so its supply drops land inside it (owner, 22 Dec 2026). If the map can't be
+  // reached now, the drops still stay near the keys; `node scripts/hunt-area-shape.mjs` fills it in later.
+  if (made && area.region !== "world") {
+    const shape = await fetchAreaShape(area).catch(() => null);
+    if (shape) await db.from("hunts").update({ area_shape: shape }).eq("id", made.id);
+  }
   revalidatePath("/admin");
   back(`Hunt created for ${dayName(day)}, ${start} to ${end}. Copy the request on its card and give it to Claude Code to write the story.`);
 }

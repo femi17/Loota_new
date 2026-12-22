@@ -199,6 +199,33 @@ try {
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await wait(2500);
 
+  // ---- Far away: Copy 1 stands in Abuja; a spot in Lagos offers a flight (✈️ ABV → LOS), and a tap sends it
+  const { data: before } = await admin.from("mirror_copies").select("path, path_m, gone_m, leg_end_m, mode, state, note, departed_at, settled_at").eq("user_id", me.id).eq("n", 1).single();
+  const abuja = { lng: 7.4951, lat: 9.0579 };
+  const nowIso = new Date().toISOString();
+  await admin.from("mirror_copies").update({ path: [[abuja.lng, abuja.lat]], path_m: 0, gone_m: 0, leg_end_m: 0, mode: "walk", state: "go", note: null, departed_at: nowIso, settled_at: nowIso }).eq("user_id", me.id).eq("n", 1);
+  await wait(11000); // (the phone's next word from the server)
+  await tapMap(70, 260);
+  await wait(800);
+  await click('[data-mirror-copy="1"]');
+  let flyText = null;
+  for (let i = 0; i < 20 && !flyText; i++) {
+    await wait(1000);
+    flyText = await text("[data-mirror-fly]");
+  }
+  check("a spot 500 km from Copy 1: it offers a flight, Abuja → Lagos, with the fare", /Fly ABV → LOS/.test(flyText ?? "") && /🎫 \d+ coins/u.test(flyText), flyText);
+  await shot("4d-fly");
+  await click("[data-mirror-fly]");
+  await wait(6000);
+  const { data: flown } = await admin.from("mirror_copies").select("plan, mode, path_m, state").eq("user_id", me.id).eq("n", 1).single();
+  check("…tapped: Copy 1 heads for Abuja airport, then check-in, flight and walk", flown?.plan?.length === 3 && flown.plan.map((l) => l.k).join(",") === "checkin,fly,walk" && flown.path_m > 1000, JSON.stringify({ ...flown, plan: flown?.plan?.map((l) => l.k) }));
+  check("…the window closed", !(await page.$("[data-mirror-ask]")));
+  // (back where it was, for the rest of the test)
+  const back = new Date().toISOString();
+  const lastAt = before.path[before.path.length - 1];
+  await admin.from("mirror_copies").update({ path: [lastAt], path_m: 0, gone_m: 0, leg_end_m: 0, mode: "walk", state: "go", note: null, plan: null, departed_at: back, settled_at: back }).eq("user_id", me.id).eq("n", 1);
+  await wait(11000);
+
   // ---- Become Copy 1: from the chip's window
   const meWas = await posOf(me.id);
   const { data: st3 } = await c.rpc("mirror_state");

@@ -4,16 +4,24 @@
 // place to go (a tap on the map, or a search) asks who goes: "a modal shows, 2 avatar inside, click on one to go, pick
 // means by choosing an Icon, walk bicycle, motobike or car". The chip opens the copies (to become one). When the Mirror
 // breaks with the bodies apart, the hunter picks the one that stays. A copy pays as it goes from the hunter's energy and
-// its vehicle's fuel, rests when tired and buys fuel from the hunter's coins: nothing is paid up front.
+// its vehicle's fuel, rests when tired and buys fuel from the hunter's coins: nothing is paid up front. A far place (another
+// state or country) offers a flight: by road to the nearest airport, check in, fly, walk on.
 import { HunterFigure } from "@/components/HunterFigure";
 import type { AvatarLook } from "@/lib/avatar";
-import { MIRROR_MODE_ICON, MIRROR_MODE_NAME, MIRROR_VEHICLE_WHY, sendCost, type MirrorMode, type MirrorVehicle } from "@/game/mirror";
+import { COPY_MODE_ICON, MIRROR_MODE_ICON, MIRROR_MODE_NAME, MIRROR_VEHICLE_WHY, sendCost, type CopyMode, type MirrorMode, type MirrorVehicle } from "@/game/mirror";
 
 export type MirrorView = {
   secondsLeft: number;
-  copies: { n: 1 | 2; mode: MirrorMode; metres: number; moving: boolean; etaS: number; shattered: boolean; status: "rest" | "fuel" | "stuck" | null; travelled: string }[];
+  copies: { n: 1 | 2; mode: CopyMode; metres: number; moving: boolean; etaS: number; shattered: boolean; status: keyof typeof STATUS | null; travelled: string }[];
   /** A place entered: who goes there (the copy picked, and how far it is by road from that copy). */
-  ask: { name: string; picked: 1 | 2 | null; metres: number | null; finding: boolean } | null;
+  ask: {
+    name: string;
+    picked: 1 | 2 | null;
+    metres: number | null;
+    finding: boolean;
+    /** A far place: the flight the picked copy could take (airport codes, about how long in all, the fare). */
+    flight: { from: string; to: string; fare: number; seconds: number; reaches: boolean; via: MirrorMode } | null;
+  } | null;
   vehicles: MirrorVehicle[];
   energy: number;
   coins: number;
@@ -27,6 +35,7 @@ export type MirrorView = {
 export type MirrorApi = {
   choose: (n: 1 | 2) => void;
   send: (mode: MirrorMode) => void;
+  fly: () => void;
   myself: () => void;
   cancel: () => void;
   openList: () => void;
@@ -37,10 +46,17 @@ export type MirrorApi = {
 const mmss = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0")}`;
 const far = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`);
 const MODES: MirrorMode[] = ["walk", "bicycle", "motorbike", "car"];
-const STATUS = { rest: "😴 resting", fuel: "⛽ buying fuel", stuck: "⛽ empty: no coins" } as const;
+const STATUS = {
+  rest: "😴 resting",
+  fuel: "⛽ buying fuel",
+  stuck: "⛽ empty: no coins",
+  checkin: "🛫 checking in",
+  fly: "✈️ flying",
+  fare: "🎫 short of the fare",
+} as const;
 /** A copy's line: how it goes, how far, and what it's doing. */
 const copyLine = (c: MirrorView["copies"][number], there: string) =>
-  c.shattered ? "shattered" : `${MIRROR_MODE_ICON[c.mode]} ${far(c.metres)}${c.status ? ` · ${STATUS[c.status]}` : c.moving ? ` · ${there}${mmss(c.etaS)}` : ""}`;
+  c.shattered ? "shattered" : `${COPY_MODE_ICON[c.mode]} ${far(c.metres)}${c.status ? ` · ${STATUS[c.status]}` : c.moving ? ` · ${there}${mmss(c.etaS)}` : ""}`;
 
 /** The Mirror's chip among the Wonder chips: its clock; a tap shows the copies. */
 export function MirrorChip({ view, api, className }: { view: MirrorView; api: MirrorApi; className: string }) {
@@ -125,13 +141,19 @@ export function MirrorOverlays({ view, api, look }: { view: MirrorView; api: Mir
         <div data-mirror-ask>
           <div className="mt-2 flex gap-2 short:mt-1.5">
             {view.copies.map((c) => (
-              <CopyButton key={c.n} look={look} copy={c} chosen={a.picked === c.n} disabled={view.busy} onClick={() => api.choose(c.n)} data={{ "data-mirror-copy": String(c.n) }} />
+              <CopyButton key={c.n} look={look} copy={c} chosen={a.picked === c.n} disabled={view.busy || c.status === "fly" || c.status === "checkin"} onClick={() => api.choose(c.n)} data={{ "data-mirror-copy": String(c.n) }} />
             ))}
           </div>
           {a.picked && (
             <div className="mt-3 short:mt-2">
               <p className="text-xs font-bold text-paper/80">
-                {a.finding || a.metres === null ? "Finding the way…" : `Copy ${a.picked}: ${far(a.metres)} by road. How does it go?`}
+                {a.finding
+                  ? "Finding the way…"
+                  : a.metres !== null
+                    ? `Copy ${a.picked}: ${far(a.metres)} by road. How does it go?`
+                    : a.flight
+                      ? `Too far for the road: Copy ${a.picked} can fly.`
+                      : "Finding the way…"}
               </p>
               {!a.finding && a.metres !== null && (
                 <div className="mt-1.5 grid grid-cols-4 gap-1.5" data-mirror-modes>
@@ -157,6 +179,26 @@ export function MirrorOverlays({ view, api, look }: { view: MirrorView; api: Mir
                     );
                   })}
                 </div>
+              )}
+              {!a.finding && a.flight && (
+                <button
+                  type="button"
+                  disabled={view.busy}
+                  onClick={api.fly}
+                  className="mt-1.5 flex w-full items-center gap-2 rounded-xl bg-[#9B5DE5]/35 px-2.5 py-2 text-left ring-1 ring-[#C3A6FF] active:scale-95 disabled:opacity-40 short:py-1"
+                  data-mirror-fly
+                >
+                  <span className="text-2xl leading-none short:text-xl" aria-hidden="true">✈️</span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate text-xs font-extrabold">
+                      Fly {a.flight.from} → {a.flight.to}
+                    </span>
+                    <span className="text-[10px] font-semibold text-paper/75">
+                      {MIRROR_MODE_ICON[a.flight.via]} to the airport · about {mmss(a.flight.seconds)}
+                      {a.flight.reaches ? "" : " ⌛"} · 🎫 {a.flight.fare} coins
+                    </span>
+                  </span>
+                </button>
               )}
               <p className="mt-1.5 text-[10px] font-semibold text-paper/60">
                 It spends your energy (⚡{Math.round(view.energy)}) as it goes, rests when tired, and buys fuel from your coins (🪙{view.coins}).
@@ -186,7 +228,7 @@ export function MirrorOverlays({ view, api, look }: { view: MirrorView; api: Mir
                 <span className="font-semibold text-paper/75">· {copyLine(c, "there in ")}</span>
                 {!c.shattered && <span className="block text-[10px] font-semibold text-[#C3A6FF]">🛣 {c.travelled} travelled</span>}
               </span>
-              {!c.shattered && (
+              {!c.shattered && c.status !== "fly" && (
                 <button type="button" disabled={view.busy} onClick={() => api.become(c.n)} className="h-8 rounded-lg bg-[#9B5DE5] px-3 text-xs font-extrabold text-white active:scale-95 disabled:opacity-50" data-mirror-become={c.n}>
                   Become
                 </button>

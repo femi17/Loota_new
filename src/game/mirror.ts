@@ -6,13 +6,15 @@
 import { distanceM, headingOf } from "./geo";
 
 export type MirrorMode = "walk" | "bicycle" | "motorbike" | "car";
+/** How a copy is going right now: a ground mode, or in the air on a flight (mirror_send_fly). */
+export type CopyMode = MirrorMode | "plane";
 
 export type MirrorCopy = {
   n: 1 | 2;
   /** [[lng, lat], ...]: where it set off, then the way; one point when standing. */
   path: [number, number][];
   pathM: number;
-  mode: MirrorMode;
+  mode: CopyMode;
   departedAt: string;
   /** Metres a second (the game's own pace for the mode). */
   speed: number;
@@ -24,7 +26,7 @@ export type MirrorCopy = {
   goneM: number;
   legEndM: number;
   /** On its way, resting, at a fuel seller, or stuck (out of fuel and the hunter out of coins). */
-  state: "go" | "rest" | "fuel" | "stuck";
+  state: "go" | "rest" | "fuel" | "stuck" | "checkin";
   stateUntil: string | null;
   /** What it last decided: "rest", "rested", "fuel:<coins>", "coins". */
   note: string | null;
@@ -32,7 +34,20 @@ export type MirrorCopy = {
   coinsUsed: number;
   /** Metres it has travelled in all, over every trip (as of its last settling: add what it went since). */
   travelledM: number;
+  /** The legs of a far trip still to come, e.g. [{k:"fly", to:"Nnamdi Azikiwe…"}, {k:"walk"}] (null: none). */
+  trip?: { k: "checkin" | "fly" | "walk"; to: string | null; fare: number | null }[] | null;
 };
+
+/** A flight a copy could take to a far place (mirror_flight): the airport nearest it, the one nearest the place. */
+export type MirrorAirport = { id: number; name: string; code: string | null; lng: number; lat: number; metres: number };
+export type MirrorFlight = { ok: boolean; reason?: string; from: MirrorAirport; to: MirrorAirport; flightM: number; fare: number; checkinS: number; flyS: number; coins: number };
+
+/** Further than this in a straight line, a copy is offered a flight. */
+export const FLY_FROM_M = 40_000;
+
+/** The ground mode a copy takes to the airport: the fastest of the hunter's vehicles it can take, else on foot. */
+export const groundFor = (vehicles: MirrorVehicle[]): MirrorMode =>
+  (["car", "motorbike", "bicycle"] as const).find((k) => vehicles.some((v) => v.kind === k && !v.why)) ?? "walk";
 
 export type MirrorVehicle = { kind: Exclude<MirrorMode, "walk">; fuel: number; why: string | null };
 
@@ -114,6 +129,7 @@ export function sendCost(mode: MirrorMode, metres: number, secondsLeft: number) 
 
 export const MIRROR_MODE_NAME: Record<MirrorMode, string> = { walk: "Walk", bicycle: "Bicycle", motorbike: "Motorbike", car: "Car" };
 export const MIRROR_MODE_ICON: Record<MirrorMode, string> = { walk: "🚶", bicycle: "🚲", motorbike: "🏍️", car: "🚗" };
+export const COPY_MODE_ICON: Record<CopyMode, string> = { ...MIRROR_MODE_ICON, plane: "✈️" };
 
 /** Why one of the hunter's vehicles can't go with a copy. */
 export const MIRROR_VEHICLE_WHY: Record<string, string> = {
@@ -123,7 +139,7 @@ export const MIRROR_VEHICLE_WHY: Record<string, string> = {
   recovering: "on the recovery truck",
   broken: "broken down",
   flat: "flat tyre",
-  stranded: "parked at a roadside",
+  stranded: "parked away from you",
 };
 
 export const MIRROR_REFUSED: Record<string, string> = {
@@ -141,4 +157,8 @@ export const MIRROR_REFUSED: Record<string, string> = {
   jailed: "Not from a cell.",
   rental: "Return your rented vehicle first.",
   not_over: "The Mirror hasn't broken yet.",
+  flying: "That copy is in the air: wait till it lands.",
+  checkin: "That copy is checking in for its flight.",
+  airport: "Couldn't find an airport for that trip.",
+  same_airport: "That's near the same airport: no flight needed. Send it by road.",
 };

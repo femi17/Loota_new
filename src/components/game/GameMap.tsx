@@ -61,7 +61,7 @@ import { JailCard } from "./JailCard";
 import { ChallengeBar, ShowdownPanel, TrackerCard, type ShowdownApi, type ShowdownTarget, type ShowdownView, type TrackedHolder } from "./ShowdownPanel";
 import { SupplyDrop, type DropApi, type DropNews } from "./SupplyDrop";
 import { MirrorChip, MirrorOverlays, type MirrorApi, type MirrorView } from "./MirrorPanel";
-import { MIRROR_REFUSED, copyAt, copyTravelled, thinMirrorPath, travelledText, type MirrorMode, type MirrorState } from "@/game/mirror";
+import { FLY_FROM_M, MIRROR_REFUSED, copyAt, copyTravelled, groundFor, mirrorSpeed, thinMirrorPath, travelledText, type MirrorFlight, type MirrorMode, type MirrorState } from "@/game/mirror";
 import { UpdateBanner } from "./UpdateBanner";
 import { ScrollIcon, StoryScroll, useHuntStory } from "./StoryScroll";
 import { DETOUR_REACH_M, LampPanel, type LampActions, type LampDetour, type LampItem, type LampQuestion, type LampResult, type LampState } from "./LampPanel";
@@ -756,6 +756,7 @@ export function GameMap({
     () => ({
       choose: (n) => mirrorApiRef.current?.choose(n),
       send: (m) => mirrorApiRef.current?.send(m),
+      fly: () => mirrorApiRef.current?.fly(),
       myself: () => mirrorApiRef.current?.myself(),
       cancel: () => mirrorApiRef.current?.cancel(),
       openList: () => mirrorApiRef.current?.openList(),
@@ -2881,19 +2882,20 @@ export function GameMap({
       // them where it has them (copyAt: the server's own sums), tells the hunters around each copy where it is (to them it's
       // the hunter: hunters_near has the copies too), and swaps the hunter into one (mirror_become). Road stops never meet
       // a copy: they're this phone's, for the body it controls. When the Mirror breaks with the bodies apart, the hunter
-      // picks the one that stays (mirror_keep).
+      // picks the one that stays (mirror_keep). A far place (another state or country: owner, 22 Dec 2026) can be flown to:
+      // by road to the nearest airport, check in (the fare from the hunter's coins), fly, walk on (mirror_send_fly).
       let mirror: { state: MirrorState; untilMs: number } | null = null; // untilMs: by the server's clock
       let mirrorAt = 0;
       let mirrorAsking = false;
       /** A place entered while the Mirror lasts: who goes there (owner: "to call the mirror, it has to be a location entered that you are sending them too"). */
-      let mirrorAsk: { to: LngLat; name: string; go: () => void; picked: 1 | 2 | null; metres: number | null; finding: boolean } | null = null;
+      let mirrorAsk: { to: LngLat; name: string; go: () => void; picked: 1 | 2 | null; metres: number | null; finding: boolean; flight: MirrorFlight | null } | null = null;
       let mirrorList = false; // the copies' window, from the chip
       let mirrorBusy = false;
       let mirrorEnding = false; // the end's question is up (or answered)
       let endChoices: { n: 1 | 2; metres: number }[] | null = null;
       let mirrorViewAt = 0;
       let copyAnnounceAt = 0;
-      const copyBodies = new Map<number, { entity: import("@/game/ThreeMapLayer").MapEntity; avatar: ReturnType<typeof models.buildAvatar>; road?: { plate: import("three").Object3D; text: string; at: number } }>();
+      const copyBodies = new Map<number, { entity: import("@/game/ThreeMapLayer").MapEntity; avatar: ReturnType<typeof models.buildAvatar>; road?: { plate: import("three").Object3D; text: string; at: number }; plane?: { entity: import("@/game/ThreeMapLayer").MapEntity; body: import("three").Object3D } }>();
       /** Live channels of areas a copy is in that the hunter's own nine don't cover (only sent on). */
       const copyChannels = new Map<string, import("@supabase/supabase-js").RealtimeChannel>();
       type MirrorSwap = { ok: boolean; reason?: string; lng?: number; lat?: number; mode?: MirrorMode; energy?: number; left?: { lng: number; lat: number; mode: MirrorMode } };
@@ -2925,11 +2927,22 @@ export function GameMap({
           const spent = (c.energyUsed ?? 0) - (b.energyUsed ?? 0);
           if (spent) traveller.energy = Math.max(0, Math.min(100, traveller.energy - spent));
           // What it decided on its way
-          const fresh = c.state !== b.state || c.note !== b.note;
-          if (fresh && c.state === "rest") say(`🪞 Copy ${c.n} is tired: it's resting a moment.`);
+          const fresh = c.state !== b.state || c.note !== b.note || c.mode !== b.mode;
+          const to = (c.trip ?? []).find((l) => l.k === "fly")?.to;
+          if (fresh && c.mode === "plane" && b.mode !== "plane") {
+            say(`✈️ Copy ${c.n} took off. It lands in about ${Math.max(1, Math.round((c.pathM - c.goneM) / c.speed / 60))} min.`);
+            copyBye(b); // (off the maps around the airport: no one meets a copy in the air)
+          } else if (fresh && c.state === "checkin") {
+            say(`🛫 Copy ${c.n} checked in${to ? ` for ${to}` : ""}: −${(c.coinsUsed ?? 0) - (b.coinsUsed ?? 0)} coins. Boarding in 3 min.`);
+            void refreshVehicles(); // (its vehicle stays parked at the airport)
+          } else if (fresh && c.state === "stuck" && c.note === "fare") {
+            say(`🎫 Copy ${c.n} is at the airport, but you're short of the fare: it waits for coins.`, true);
+            void refreshVehicles();
+          } else if (fresh && c.note === "landed" && b.note !== "landed") say(`🛬 Copy ${c.n} landed and walks on.`);
+          else if (fresh && c.state === "rest") say(`🪞 Copy ${c.n} is tired: it's resting a moment.`);
           else if (fresh && c.state === "fuel") say(`🪞 Copy ${c.n} stopped for fuel: −${(c.coinsUsed ?? 0) - (b.coinsUsed ?? 0)} coins.`);
-          else if (fresh && c.state === "stuck") say(`🪞 Copy ${c.n}'s ${c.mode} is out of fuel and you're out of coins: it waits.`, true);
-          else if (c.arrived && !b.arrived && c.pathM > 0) say(`🪞 Copy ${c.n} has arrived.`);
+          else if (fresh && c.state === "stuck" && c.note !== "fare") say(`🪞 Copy ${c.n}'s ${c.mode} is out of fuel and you're out of coins: it waits.`, true);
+          else if (c.arrived && !b.arrived && c.pathM > 0 && !(c.trip ?? []).length) say(`🪞 Copy ${c.n} has arrived.`);
         }
         if (typeof r.coins === "number") setHud((h) => (h.coins === r.coins ? h : { ...h, coins: r.coins! }));
         mirror = { state: r, untilMs: Date.parse(r.until) };
@@ -2942,6 +2955,7 @@ export function GameMap({
         for (const [n, body] of copyBodies) {
           if (live.some((c) => c.n === n)) continue;
           copyRoad(body, null);
+          copyPlane(body, false);
           layer.remove(body.entity);
           copyBodies.delete(n);
         }
@@ -2975,11 +2989,24 @@ export function GameMap({
         body.road = { plate, text, at: performance.now() };
       }
 
+      /** A copy in the air is drawn as a plane, its body hidden; on the ground again, the body. */
+      function copyPlane(body: { entity: import("@/game/ThreeMapLayer").MapEntity; avatar: ReturnType<typeof models.buildAvatar>; plane?: { entity: import("@/game/ThreeMapLayer").MapEntity; body: import("three").Object3D } }, on: boolean) {
+        body.avatar.root.visible = !on;
+        if (on && !body.plane) {
+          const plane = models.makePlane();
+          body.plane = { entity: layer.add({ object: plane.group, lng: body.entity.lng, lat: body.entity.lat, heading: body.entity.heading ?? 0, scaleBy: 0.45 }), body: plane.body };
+        } else if (!on && body.plane) {
+          layer.remove(body.plane.entity);
+          body.plane = undefined;
+        }
+      }
+
       /** The Mirror's gone: the copies off the map and off everyone else's. */
       function mirrorGone() {
         for (const c of mirror?.state.copies ?? []) if (!c.shattered) copyBye(c);
         for (const body of copyBodies.values()) {
           copyRoad(body, null);
+          copyPlane(body, false);
           layer.remove(body.entity);
         }
         copyBodies.clear();
@@ -3007,7 +3034,17 @@ export function GameMap({
           body.entity.lng = p.lng;
           body.entity.lat = p.lat;
           if (p.moving) body.entity.heading = geo.turnTowards(body.entity.heading ?? p.heading, p.heading, Math.min(1, 6 * dt));
-          models.animateAvatar(body.avatar, { mode: c.mode, phase: "idle", moving: p.moving ? 1 : 0, distance: moved < 50 ? moved / layer.enlargement() : 0 }, dt, t);
+          const flying = c.mode === "plane" && !c.shattered;
+          copyPlane(body, flying);
+          if (body.plane) {
+            body.plane.entity.lng = p.lng;
+            body.plane.entity.lat = p.lat;
+            body.plane.entity.heading = body.entity.heading;
+            // Up after take-off and down to land (as a hunter's own flight)
+            const edge = Math.min(p.gone, c.pathM - p.gone);
+            const height = Math.min(1, edge / 20000);
+            body.plane.body.position.y = 1.6 + 8 * height * height * (3 - 2 * height);
+          } else models.animateAvatar(body.avatar, { mode: c.mode === "plane" ? "walk" : c.mode, phase: "idle", moving: p.moving ? 1 : 0, distance: moved < 50 ? moved / layer.enlargement() : 0 }, dt, t);
           copyRoad(body, travelledText(copyTravelled(c, p.gone)));
         }
         announceCopies(now, sNow);
@@ -3033,11 +3070,23 @@ export function GameMap({
               moving: p.moving,
               etaS: Math.ceil((c.pathM - p.gone) / c.speed),
               shattered: c.shattered,
-              status: !c.shattered && !p.arrived && c.state !== "go" ? c.state : null,
+              status: c.shattered
+                ? null
+                : c.mode === "plane"
+                  ? "fly"
+                  : c.state === "checkin"
+                    ? "checkin"
+                    : c.state === "stuck" && c.note === "fare"
+                      ? "fare"
+                      : !p.arrived && c.state !== "go"
+                        ? c.state
+                        : null,
               travelled: travelledText(copyTravelled(c, p.gone)),
             };
           }),
-          ask: mirrorAsk ? { name: mirrorAsk.name, picked: mirrorAsk.picked, metres: mirrorAsk.metres === null ? null : Math.round(mirrorAsk.metres), finding: mirrorAsk.finding } : null,
+          ask: mirrorAsk
+            ? { name: mirrorAsk.name, picked: mirrorAsk.picked, metres: mirrorAsk.metres === null ? null : Math.round(mirrorAsk.metres), finding: mirrorAsk.finding, flight: flightView(mirrorAsk.flight, m, mirrorAsk.picked) }
+            : null,
           vehicles: m.state.vehicles ?? [],
           energy: Math.floor(traveller.energy),
           coins: m.state.coins ?? 0,
@@ -3046,6 +3095,19 @@ export function GameMap({
           busy: mirrorBusy,
         };
         setMirrorView((v) => (JSON.stringify(v) === JSON.stringify(view) ? v : view));
+      }
+
+      /** The flight on offer, for the window: the airports' codes, about how long in all (road + check-in + flight + walk), the fare. */
+      function flightView(f: MirrorFlight | null, m: { state: MirrorState; untilMs: number }, n: 1 | 2 | null) {
+        if (!f) return null;
+        const via = copyGround(m.state.copies?.find((c) => c.n === n), m.state);
+        const s = Math.round((f.from.metres * 1.3) / mirrorSpeed(via) + f.checkinS + f.flyS + (f.to.metres * 1.3) / mirrorSpeed("walk"));
+        return { from: f.from.code ?? f.from.name, to: f.to.code ?? f.to.name, fare: f.fare, seconds: s, reaches: serverMs() + s * 1000 <= m.untilMs, via };
+      }
+
+      /** What a copy takes to the airport: the vehicle it is on already, else the fastest of the hunter's free ones, else on foot. */
+      function copyGround(c: import("@/game/mirror").MirrorCopy | undefined, st: MirrorState): MirrorMode {
+        return c && c.mode !== "walk" && c.mode !== "plane" ? c.mode : groundFor(st.vehicles ?? []);
       }
 
       /** The Mirror's time is up: with a copy standing apart, ask which of them stays (owner: "they decide to pick a user they want to turn to if all are not in the same location"). */
@@ -3059,7 +3121,7 @@ export function GameMap({
         ask?.go(); // (a place was being asked about: the hunter goes there)
         const here: [number, number] = [traveller.pos.lng, traveller.pos.lat];
         const apart = (m.state.copies ?? [])
-          .filter((c) => !c.shattered)
+          .filter((c) => !c.shattered && c.mode !== "plane")
           .map((c) => {
             const p = copyAt(c, m.untilMs, m.untilMs);
             return { n: c.n, metres: Math.round(geo.distanceM(here, [p.lng, p.lat])) };
@@ -3126,7 +3188,7 @@ export function GameMap({
       function mirrorOffer(to: LngLat, name: string, go: () => void) {
         const m = mirror;
         if (!m || mirrorEnding || mirrorBusy || serverMs() >= m.untilMs - 5000 || !(m.state.copies ?? []).some((c) => !c.shattered)) return false;
-        mirrorAsk = { to, name, go, picked: null, metres: null, finding: false };
+        mirrorAsk = { to, name, go, picked: null, metres: null, finding: false, flight: null };
         mirrorList = false;
         mirrorShow();
         return true;
@@ -3139,16 +3201,28 @@ export function GameMap({
           if (!a || !c || !mirror || c.shattered) return;
           a.picked = n;
           a.metres = null;
+          a.flight = null;
           a.finding = true;
           mirrorShow();
           const from = copyAt(c, mirror.untilMs, serverMs());
-          const way = await copyRoute(from, a.to, "walk");
+          // Far away (another state or country): a flight is offered too, found while the road is
+          const far = geo.distanceM([from.lng, from.lat], [a.to.lng, a.to.lat]) > FLY_FROM_M;
+          const [way, flight] = await Promise.all([
+            copyRoute(from, a.to, "walk"),
+            far
+              ? supabase
+                  .rpc("mirror_flight", { p_n: n, p_to_lng: a.to.lng, p_to_lat: a.to.lat })
+                  .then(({ data }) => ((data as MirrorFlight | null)?.ok ? (data as MirrorFlight) : null), () => null)
+              : Promise.resolve(null),
+          ]);
           if (disposed || mirrorAsk !== a || a.picked !== n) return;
           a.finding = false;
-          if (!way) {
+          a.flight = flight;
+          if (way) a.metres = pathLength(way) + geo.distanceM([from.lng, from.lat], way[0]);
+          else if (!flight) {
             a.picked = null;
             say(`Couldn't find a way there by road for Copy ${n}.`, true);
-          } else a.metres = pathLength(way) + geo.distanceM([from.lng, from.lat], way[0]);
+          }
           mirrorShow();
         },
         myself() {
@@ -3199,6 +3273,60 @@ export function GameMap({
           } else say(MIRROR_REFUSED[r?.reason ?? ""] ?? "Couldn't send it just now. Try again.", true);
           mirrorShow();
         },
+        async fly() {
+          const a = mirrorAsk;
+          const f = a?.flight;
+          const n = a?.picked;
+          const c = n ? mirror?.state.copies?.find((x) => x.n === n) : null;
+          if (!a || !f || !n || !c || !mirror || mirrorBusy) return;
+          mirrorBusy = true;
+          mirrorShow();
+          const via = copyGround(c, mirror.state);
+          const from = copyAt(c, mirror.untilMs, serverMs() + 1500);
+          const airportA: [number, number] = [f.from.lng, f.from.lat];
+          const airportB: [number, number] = [f.to.lng, f.to.lat];
+          // To the airport (on its vehicle, else on foot), and from the other airport on foot to the place
+          let mode: MirrorMode = via;
+          let way1 = await copyRoute(from, { lng: airportA[0], lat: airportA[1] }, via);
+          if (!way1 && via !== "walk") {
+            mode = "walk";
+            way1 = await copyRoute(from, { lng: airportA[0], lat: airportA[1] }, "walk");
+          }
+          let way2 = await copyRoute({ lng: airportB[0], lat: airportB[1] }, a.to, "walk");
+          if (disposed) return;
+          if (!mirror || mirrorAsk !== a) {
+            mirrorBusy = false;
+            mirrorShow();
+            return;
+          }
+          way1 = way1 ?? [[from.lng, from.lat], airportA];
+          if (geo.distanceM(way1[0], [from.lng, from.lat]) > 1) way1 = [[from.lng, from.lat], ...way1];
+          if (geo.distanceM(way1[way1.length - 1], airportA) > 1) way1 = [...way1, airportA];
+          way2 = way2 ?? [airportB, [a.to.lng, a.to.lat]];
+          if (geo.distanceM(way2[0], airportB) > 1) way2 = [airportB, ...way2];
+          const { data } = await supabase.rpc("mirror_send_fly", {
+            p_n: n,
+            p_path: thinMirrorPath(way1, 1500),
+            p_mode: mode,
+            p_from: f.from.id,
+            p_to: f.to.id,
+            p_after: thinMirrorPath(way2, 1500),
+          });
+          mirrorBusy = false;
+          const r = data as { ok: boolean; reason?: string; seconds?: number; reaches?: boolean; fare?: number } | null;
+          if (disposed) return;
+          if (r?.ok) {
+            mirrorAsk = null;
+            const mins = Math.max(1, Math.round((r.seconds ?? 0) / 60));
+            say(
+              `✈️ Copy ${n} heads to ${f.from.name} to fly to ${f.to.name}: there in about ${mins} min (${r.fare ?? f.fare} coins at check-in)${r.reaches === false ? ", but the Mirror may break before it gets all the way" : ""}.`,
+            );
+            void refreshVehicles();
+            mirrorAt = 0;
+            void pullMirror();
+          } else say(MIRROR_REFUSED[r?.reason ?? ""] ?? "Couldn't send it just now. Try again.", true);
+          mirrorShow();
+        },
         async become(n) {
           if (!mirror || mirrorBusy) return;
           mirrorBusy = true;
@@ -3231,17 +3359,17 @@ export function GameMap({
       function announceCopies(now: number, sNow: number) {
         const m = mirror;
         if (!m) return;
-        const at = (m.state.copies ?? []).filter((c) => !c.shattered).map((c) => ({ c, p: copyAt(c, m.untilMs, sNow) }));
+        const at = (m.state.copies ?? []).filter((c) => !c.shattered && c.mode !== "plane").map((c) => ({ c, p: copyAt(c, m.untilMs, sNow), mode: c.mode as MirrorMode }));
         if (now - copyAnnounceAt < (at.some((x) => x.p.moving) ? 1000 : 8000)) return;
         copyAnnounceAt = now;
         const want = new Set<string>();
-        for (const { c, p } of at) {
+        for (const { c, p, mode } of at) {
           const { ax, ay } = liveArea(p.lng, p.lat);
           const key = `${ax}_${ay}`;
           want.add(key);
           const channel = areaChannels.get(key) ?? copyChannel(key);
           if (channel?.state !== "joined") continue;
-          const update: HunterUpdate = { id: `${playerId}:m${c.n}`, name: username, look: JSON.parse(lookKey) as AvatarLook, lng: p.lng, lat: p.lat, heading: p.heading, mode: c.mode, moving: p.moving, t: Date.now() };
+          const update: HunterUpdate = { id: `${playerId}:m${c.n}`, name: username, look: JSON.parse(lookKey) as AvatarLook, lng: p.lng, lat: p.lat, heading: p.heading, mode, moving: p.moving, t: Date.now() };
           void channel.send({ type: "broadcast", event: "pos", payload: update });
         }
         for (const [key, ch] of copyChannels) {

@@ -2,6 +2,8 @@
 // (walking, or on your own vehicles); nothing paid up front: a copy spends your energy and its vehicle's fuel as it goes,
 // rests when tired and buys fuel from your coins (or waits when you have none); a vehicle with a copy can't be ridden;
 // others see the copies as you; a duel on a copy shatters it; become a copy; when it ends, keep the body you choose.
+// A far place: by road to the nearest airport (the vehicle parked there), check in (the fare from your coins, or it
+// waits), fly (unseen, can't be challenged or become), walk on from the moment it lands.
 // Two throwaway admin players (not prize-eligible) in a test-only "(automated)" hunt that started an hour ago (no
 // reminder emails: test-only hunts are skipped, and it has already started). Everything is deleted afterwards.
 //   node scripts/tests/mirror-api-test.mjs
@@ -252,6 +254,69 @@ try {
   check("…there, the bicycle back in the pocket", metres(aEnd, aWas) < 3 && aEnd.mode === "walk" && bikeEnd.in_use === false);
   check("the Mirror is gone", (await A.rpc("mirror_state"))?.active === false);
   check("the bicycle is free again", (await A.rpc("start_vehicle", { p_kind: "bicycle", p_lng: aEnd.lng, p_lat: aEnd.lat, p_rent: false }))?.ok === true);
+
+  // ---- Far away: a copy flies (owner, 22 Dec 2026: "another country or state… use the travel plan, like plane")
+  // By road to the nearest airport (its vehicle parked there), check in 3 min (the fare from A's coins), fly, walk on.
+  const { data: w2 } = await admin.from("player_wonders").insert({ user_id: A.id, wonder: "mirror_of_many" }).select("id").single();
+  check("a second Mirror breaks", (await A.rpc("use_wonder", { p_wonder: w2.id, p_lng: aEnd.lng, p_lat: aEnd.lat }))?.ok === true);
+  const port = async (code) => (await admin.from("transit_stops").select("id, name, code, lng, lat").eq("kind", "plane").eq("code", code).single()).data;
+  const LOS = await port("LOS"), ABV = await port("ABV");
+  const abuja = { lng: 7.4951, lat: 9.0579 };
+  const atPort = (n, p) => admin.from("mirror_copies").update({ path: [[p.lng, p.lat]], path_m: 0, gone_m: 0, leg_end_m: 0, mode: "walk", state: "go", state_until: null, note: null, departed_at: ago(0), settled_at: ago(0) }).eq("user_id", A.id).eq("n", n);
+  await atPort(1, LOS);
+  await admin.from("player_positions").update({ energy: 100 }).eq("user_id", A.id);
+  const near1 = await A.rpc("mirror_flight", { p_n: 1, p_to_lng: north(300).lng, p_to_lat: north(300).lat });
+  check("a flight to Yaba from Lagos airport: no flight needed", near1?.ok === false && near1.reason === "same_airport", JSON.stringify(near1));
+  const fl = await A.rpc("mirror_flight", { p_n: 1, p_to_lng: abuja.lng, p_to_lat: abuja.lat });
+  check("a flight to Abuja: Lagos → Abuja airports, a fare, 3 min check-in", fl?.ok && fl.from.code === "LOS" && fl.to.code === "ABV" && fl.fare > 100 && fl.checkinS === 180 && fl.flightM > 450000 && fl.flightM < 600000, JSON.stringify(fl));
+  const coins0 = (await A.rpc("mirror_state")).coins;
+  const toPort = [[LOS.lng, LOS.lat], [LOS.lng + 0.002, LOS.lat]]; // (a short ride: the way must end at the airport, within 400 m)
+  const badFly = await A.rpc("mirror_send_fly", { p_n: 1, p_path: [[LOS.lng, LOS.lat], [LOS.lng + 0.02, LOS.lat]], p_mode: "motorbike", p_from: fl.from.id, p_to: fl.to.id, p_after: [[ABV.lng, ABV.lat], [abuja.lng, abuja.lat]] });
+  check("a way that doesn't end at the airport: refused", badFly?.ok === false, JSON.stringify(badFly));
+  const sf = await A.rpc("mirror_send_fly", { p_n: 1, p_path: toPort, p_mode: "motorbike", p_from: fl.from.id, p_to: fl.to.id, p_after: [[ABV.lng, ABV.lat], [abuja.lng, abuja.lat]] });
+  check("Copy 1 sent to fly to Abuja, by motorbike to the airport", sf?.ok && sf.fare === fl.fare && sf.seconds > 180 + fl.flyS, JSON.stringify(sf));
+  check("…nothing paid yet", (await A.rpc("mirror_state")).coins === coins0);
+  await wind(A.id, 1, 10);
+  st = await A.rpc("mirror_state");
+  c1 = st.copies.find((c) => c.n === 1);
+  check("at the airport: checking in, the fare paid from A's coins", c1.state === "checkin" && c1.note === `fare:${fl.fare}` && st.coins === coins0 - fl.fare && metres(c1, LOS) < 5, `${c1.state} ${c1.note} 🪙${coins0} → ${st.coins}`);
+  check("…the trip ahead: fly, then walk", JSON.stringify(c1.trip?.map((l) => l.k)) === '["fly","walk"]', JSON.stringify(c1.trip));
+  const { data: ticket } = await admin.from("coin_transactions").select("amount, kind, reason").eq("user_id", A.id).ilike("reason", "Plane ticket%");
+  check("…a ticket on A's coin record", ticket?.length === 1 && ticket[0].amount === -fl.fare && ticket[0].kind === "spend", JSON.stringify(ticket));
+  const { data: motoRow } = await admin.from("player_vehicles").select("in_use, stranded_at, lng, lat").eq("user_id", A.id).eq("kind", "motorbike").single();
+  check("…the motorbike parked at the airport", motoRow.in_use === false && motoRow.stranded_at && metres(motoRow, LOS) < 5, JSON.stringify(motoRow));
+  await wind(A.id, 1, 0, { state_until: ago(1) });
+  st = await A.rpc("mirror_state");
+  c1 = st.copies.find((c) => c.n === 1);
+  check("boarded: in the air to Abuja", c1.mode === "plane" && c1.note === "flying" && c1.state === "go" && Math.abs(c1.pathM - fl.flightM) < 2000, `${c1.mode} ${c1.note} ${c1.pathM}`);
+  await admin.from("player_positions").update({ lng: LOS.lng, lat: LOS.lat + 0.0003, updated_at: ago(60) }).eq("user_id", B.id);
+  check("…no one sees a copy in the air", !(await B.rpc("hunters_near")).hunters.some((h) => h.id === `${A.id}:m1`));
+  check("…nor can challenge it", !(await B.rpc("showdown_targets")).some((t) => t.id === `copy:${A.id}:1`));
+  const pos0 = await posOf(A);
+  check("…can't become it", (await A.rpc("mirror_become", { p_n: 1, p_lng: pos0.lng, p_lat: pos0.lat }))?.reason === "flying");
+  check("…nor send it elsewhere", (await A.rpc("mirror_send", { p_n: 1, p_path: [[c1.lng, c1.lat], [c1.lng + 0.001, c1.lat]], p_mode: "walk" }))?.reason === "flying");
+  const eFly = (await posOf(A)).energy;
+  await wind(A.id, 1, Math.ceil(fl.flyS) + 60);
+  st = await A.rpc("mirror_state");
+  c1 = st.copies.find((c) => c.n === 1);
+  const off = metres(c1, ABV);
+  check("landed at Abuja airport a minute ago: walking on towards the place", c1.mode === "walk" && c1.note === "landed" && c1.state === "go" && off > 400 && off < 1500 && !c1.trip, `${c1.mode} ${c1.note} ${off.toFixed(0)} m from ABV`);
+  check("…the flight cost no energy, the walk does", Math.abs(eFly - (await posOf(A)).energy - off * WALK_E) < 1, `${eFly} → ${(await posOf(A)).energy}`);
+  check("…its distance counts the flight", c1.travelledM > fl.flightM, String(c1.travelledM));
+
+  // ---- Short of the fare: it waits at the airport, and checks in once there are coins
+  await atPort(2, LOS);
+  const fl2 = await A.rpc("mirror_flight", { p_n: 2, p_to_lng: abuja.lng, p_to_lat: abuja.lat });
+  const have = (await A.rpc("mirror_state")).coins;
+  await admin.rpc("apply_coin_change", { p_user: A.id, p_amount: -have, p_kind: "admin", p_reason: "Mirror test", p_reference: null });
+  const sf2 = await A.rpc("mirror_send_fly", { p_n: 2, p_path: [[LOS.lng, LOS.lat], [LOS.lng + 0.001, LOS.lat]], p_mode: "walk", p_from: fl2.from.id, p_to: fl2.to.id, p_after: [[ABV.lng, ABV.lat], [abuja.lng, abuja.lat]] });
+  check("Copy 2 sent to fly, on foot to the airport, A out of coins", sf2?.ok === true, JSON.stringify(sf2));
+  await wind(A.id, 2, 20);
+  let c2f = (await A.rpc("mirror_state")).copies.find((c) => c.n === 2);
+  check("…at the airport it waits for the fare", c2f.state === "stuck" && c2f.note === "fare", `${c2f.state} ${c2f.note}`);
+  await admin.rpc("apply_coin_change", { p_user: A.id, p_amount: 1000, p_kind: "admin", p_reason: "Mirror test", p_reference: null });
+  c2f = (await A.rpc("mirror_state")).copies.find((c) => c.n === 2);
+  check("…coins in: it checks in", c2f.state === "checkin" && c2f.note === `fare:${fl2.fare}`, `${c2f.state} ${c2f.note}`);
 } catch (e) {
   fails++;
   console.log("ERROR", e.message);

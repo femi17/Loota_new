@@ -117,6 +117,8 @@ export function PlaceSearch({
           className={`${inline ? "mt-2" : "absolute inset-x-0 top-12 z-10 shadow-lg"} flex max-h-72 flex-col overflow-y-auto rounded-xl bg-ink p-1`}
           role="listbox"
           aria-label="Places found"
+          data-keys-above=""
+          style={keys ? { maxHeight: "min(18rem, var(--keys-gap, 18rem))" } : undefined}
         >
           {status === "none" && <li className="p-3 text-sm text-muted">No places found. Try a street, area or landmark name.</li>}
           {status === "error" && <li className="p-3 text-sm text-muted">Place search isn&apos;t available right now. Tap the map instead.</li>}

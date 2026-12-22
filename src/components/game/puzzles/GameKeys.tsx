@@ -90,30 +90,74 @@ export function GameKeys({ className = "", follow = false }: { className?: strin
   }, [touch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Following a box in a scrolling panel: room under the keys (`room`), and the panel scrolled so the box being typed
-  // in shows just above them, never under them
+  // in shows just above them, never under them. Its results (the box's list marked `data-keys-above`, owner, 22 Dec
+  // 2026: "when the result from the search drops down, the keyboard covers the result") show between the box and the
+  // keys: the panel scrolls the box up to make room, and the list is never taller than that room (`--keys-gap`, which
+  // the list reads as its max height).
   const [room, setRoom] = useState(0);
   useEffect(() => {
     if (!follow || !touch || !mode) return;
-    const frame = window.requestAnimationFrame(() => {
-      const keys = here.current;
-      const box = document.activeElement;
-      if (!keys || !(box instanceof HTMLInputElement)) return;
-      let scroller: HTMLElement | null = null;
-      for (let p = keys.parentElement; p && !scroller; p = p.parentElement) {
-        const o = getComputedStyle(p).overflowY;
-        if (o === "auto" || o === "scroll") scroller = p;
-      }
-      if (!scroller) return; // (a panel whose list scrolls on its own: the keys simply take the bottom)
-      setRoom(keys.offsetHeight);
-      window.requestAnimationFrame(() => {
-        const view = scroller.getBoundingClientRect();
+    const keys = here.current;
+    const root = scope();
+    if (!keys || !root) return;
+    let scroller: HTMLElement | null = null;
+    for (let p = keys.parentElement; p && !scroller; p = p.parentElement) {
+      const o = getComputedStyle(p).overflowY;
+      if (o === "auto" || o === "scroll") scroller = p;
+    }
+    let frame = 0;
+    let trim = 0; // what the panel itself takes off the room (its padding, a header): learnt from the first fit
+    const fit = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        const box = document.activeElement;
+        if (!(box instanceof HTMLInputElement) || !root.contains(box)) return;
+        const kh = keys.offsetHeight;
         const b = box.getBoundingClientRect();
-        const k = keys.getBoundingClientRect();
-        if (b.top < view.top || b.bottom > k.top - 4) scroller.scrollTop += b.top - view.top - 8;
-        else if (k.bottom > view.bottom) scroller.scrollTop += k.bottom - view.bottom;
+        if (!scroller) {
+          // (no scrolling panel: the keys follow the list, so the list takes what's left of the screen under the box)
+          root.style.setProperty("--keys-gap", `${Math.max(64, Math.round(window.innerHeight - b.bottom - kh - 16))}px`);
+          return;
+        }
+        setRoom(kh);
+        const view = scroller.getBoundingClientRect();
+        // Box at the top of the panel, then the list, then the keys at the bottom
+        const gap = Math.max(64, Math.round(view.height - kh - b.height - 28 - trim));
+        root.style.setProperty("--keys-gap", `${gap}px`);
+        window.requestAnimationFrame(() => {
+          const v = scroller.getBoundingClientRect();
+          const bx = box.getBoundingClientRect();
+          const k = keys.getBoundingClientRect();
+          const list = root.querySelector<HTMLElement>("[data-keys-above]");
+          const end = list ? Math.max(bx.bottom, list.getBoundingClientRect().bottom) : bx.bottom;
+          const up = bx.top - v.top - 8; // how far it can scroll and still show the box
+          if (bx.top < v.top || bx.bottom > k.top - 4) scroller.scrollTop += up;
+          else if (end > k.top - 4) scroller.scrollTop += Math.min(end - (k.top - 4), up);
+          else if (k.bottom > v.bottom) scroller.scrollTop += k.bottom - v.bottom;
+          // A full list still reaching under the keys: take that much off the room (once it settles, it stays)
+          window.requestAnimationFrame(() => {
+            const l = list?.getBoundingClientRect();
+            const over = l ? l.bottom - (keys.getBoundingClientRect().top - 4) : 0;
+            if (l && over > 0.5 && l.height >= gap - 1 && gap > 64) {
+              trim += Math.ceil(over);
+              fit();
+            }
+          });
+        });
       });
-    });
-    return () => window.cancelAnimationFrame(frame);
+    };
+    fit();
+    // Again when results come or go, another box takes the focus, or the screen turns
+    const grow = new ResizeObserver(fit);
+    grow.observe(root);
+    if (scroller) grow.observe(scroller);
+    root.addEventListener("focusin", fit);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      grow.disconnect();
+      root.removeEventListener("focusin", fit);
+      root.style.removeProperty("--keys-gap");
+    };
   }, [follow, touch, mode]);
 
   // The page knows the keyboard is up (sideways, the lines it can do without step aside)
@@ -187,21 +231,21 @@ export function GameKeys({ className = "", follow = false }: { className?: strin
         <div className="mx-auto flex max-w-3xl flex-col gap-1.5">
           {(numbers ? NUMBER_ROWS : ROWS.slice(0, 2)).map((row, r) => (
             <div key={r} className={`flex gap-1.5 ${!numbers && r === 1 ? "px-[4.5%]" : ""}`}>
-              {[...row].map((ch) => key(ch, ch, `${plain} short:h-9`))}
+              {[...row].map((ch) => key(ch, ch, `${plain} short:h-8!`))}
             </div>
           ))}
           <div className="flex gap-1.5">
-            {key("numbers", numbers ? "ABC" : "123", "bg-line text-paper flex-[1.5] text-sm short:h-9")}
-            {[...(numbers ? ".,?!#+" : ROWS[2])].map((ch) => key(ch, ch, `${plain} short:h-9`))}
-            {key("back", "⌫", "bg-line text-paper flex-[1.5] short:h-9")}
+            {key("numbers", numbers ? "ABC" : "123", "bg-line text-paper flex-[1.5] text-sm short:h-8!")}
+            {[...(numbers ? ".,?!#+" : ROWS[2])].map((ch) => key(ch, ch, `${plain} short:h-8!`))}
+            {key("back", "⌫", "bg-line text-paper flex-[1.5] short:h-8!")}
           </div>
           <div className="flex gap-1.5">
-            {key("hide", "⌄", "bg-line text-paper short:h-9")}
-            {key("phone", "⌨", "bg-line text-paper text-base short:h-9")}
-            {key(",", ",", `${plain} short:h-9`)}
-            {key(" ", "space", `${plain} flex-[4] text-sm short:h-9`)}
-            {key(".", ".", `${plain} short:h-9`)}
-            {key("enter", "Go", "bg-gold text-ink flex-[1.5] text-base short:h-9")}
+            {key("hide", "⌄", "bg-line text-paper short:h-8!")}
+            {key("phone", "⌨", "bg-line text-paper text-base short:h-8!")}
+            {key(",", ",", `${plain} short:h-8!`)}
+            {key(" ", "space", `${plain} flex-[4] text-sm short:h-8!`)}
+            {key(".", ".", `${plain} short:h-8!`)}
+            {key("enter", "Go", "bg-gold text-ink flex-[1.5] text-base short:h-8!")}
           </div>
         </div>
       ) : mode === "digits" ? (

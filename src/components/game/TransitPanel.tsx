@@ -164,7 +164,7 @@ function AirportSearch({
       {found === "searching" && <p className="text-xs text-muted">Searching…</p>}
       {Array.isArray(found) &&
         (found.length ? (
-          <ul className="flex flex-col gap-1.5">
+          <ul className="flex flex-col gap-1.5 overflow-y-auto" data-keys-above="" style={keys ? { maxHeight: "min(18rem, var(--keys-gap, 18rem))" } : undefined}>
             {found.map((d) => (
               <DestinationRow key={d.id} d={d} disabled={disabled} onPick={() => onPick(d)} />
             ))}

@@ -88,9 +88,10 @@ try {
   check("the places found show", found);
   const order = await page.evaluate((s) => {
     const list = document.querySelector(`${s} [role="listbox"]`)?.getBoundingClientRect(), keys = document.querySelector(`${s} [data-game-keys]`)?.getBoundingClientRect(), input = document.querySelector(`${s} input`)?.getBoundingClientRect();
-    return list && keys && input ? { listAboveKeys: list.top < keys.top, boxOnScreen: input.top >= 0 && input.bottom <= innerHeight, firstPlaceOnScreen: list.top + 40 <= keys.top } : null;
+    return list && keys && input ? { listAboveKeys: list.top < keys.top, boxOnScreen: input.top >= 0 && input.bottom <= innerHeight, firstPlaceOnScreen: list.top + 40 <= keys.top, wholeListAboveKeys: list.bottom <= keys.top + 1, listUnderBox: list.top >= input.bottom - 1, list: [Math.round(list.top), Math.round(list.bottom)], keysTop: Math.round(keys.top) } : null;
   }, D);
   check("…above the keys, with the box and the first place on the screen", !!order && order.listAboveKeys && order.boxOnScreen && order.firstPlaceOnScreen, JSON.stringify(order));
+  check("…the whole list between the box and the keys (none of it under the keys)", !!order && order.wholeListAboveKeys && order.listUnderBox, JSON.stringify(order));
   await page.screenshot({ path: `${OUT}/text-keys-1-directions.png` });
   if (found) {
     await typeKeys(["enter"]);
@@ -127,6 +128,17 @@ try {
     check("…and type into it", typed === "Yaba", String(typed));
     const st = await seen(T);
     check("…the taxi box shows above the keys, not under them", !!st?.ok, JSON.stringify(st));
+    const tf = await until(page, () => [...document.querySelectorAll('[data-drawer] [role="listbox"] button')].length > 0, 20000);
+    check("…the taxi places found show", tf);
+    await wait(500);
+    const to = await page.evaluate(() => {
+      const b = document.activeElement, list = b?.closest("[data-keys-scope]")?.querySelector('[role="listbox"]'), keys = b?.closest("[data-keys-scope]")?.querySelector("[data-game-keys]");
+      if (!(b instanceof HTMLInputElement) || !list || !keys) return null;
+      const r = b.getBoundingClientRect(), l = list.getBoundingClientRect(), k = keys.getBoundingClientRect();
+      return { box: [Math.round(r.top), Math.round(r.bottom)], list: [Math.round(l.top), Math.round(l.bottom)], keysTop: Math.round(k.top), ok: r.top >= 0 && l.top >= r.bottom - 1 && l.bottom <= k.top + 1 && l.height >= 60 };
+    });
+    check("…the taxi places sit between the box and the keys, none under the keys", !!to?.ok, JSON.stringify(to));
+    await page.screenshot({ path: `${OUT}/text-keys-2b-taxi-places.png` });
     await page.screenshot({ path: `${OUT}/text-keys-2-taxi.png` });
   }
   await page.evaluate(() => document.querySelector('button[data-tool="transit"]')?.click());

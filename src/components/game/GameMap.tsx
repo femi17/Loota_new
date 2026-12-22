@@ -3621,7 +3621,7 @@ export function GameMap({
         if (r.relic === "lockdown_orb" || r.relic === "rain_charm") strike(RELIC_ICON[r.relic], RELICS[r.relic].colour, true); // it reaches others
         if (r.relic === "lockdown_orb") {
           lastDomes = 0;
-          return "Dome raised over your key area for an hour! Hunters outside can't get in unless enough of them attack it together. The Orb now hides somewhere new.";
+          return "Dome raised over your key area for 30 minutes! Hunters outside can't get in unless enough of them attack it together. The Orb now hides somewhere new.";
         }
         if (r.relic === "second_wind") {
           traveller.energy = Math.min(100, traveller.energy + (r.energy ?? 50));
@@ -9122,6 +9122,8 @@ export function GameMap({
         gone: "That Wonder has faded.",
         passive: "The Djinn's Coin works by itself: once, it spares you a wipe, a throw-back or the whirlwind.",
         no_hunt: "Its power wakes only in a live hunt you've joined. Keep it secret until then.",
+        final_key: "The Lockdown Orb can't be raised on a hunt's final key.",
+        dome_up: "A dome is already up in this hunt. Only one at a time.",
         where: "Pick a place for the carpet first.",
         trip: "Get off the bus, train or plane first.",
         no_map: "The Seer's Seal works on the Djinn's map: pass his gate while a Wager is on, then break it before you choose a seal.",
@@ -9199,7 +9201,7 @@ export function GameMap({
         }
       }
       /** Wonders that reach other players (the rest only help their holder). */
-      const STRIKES = new Set(["cataclysm_orb", "orb_of_oblivion", "orb_of_return", "eye_of_the_djinn", "hourglass_of_ages", "thiefs_hand", "djinns_bargain", "sandstorm_crown", "mirror_of_many"]);
+      const STRIKES = new Set(["lockdown_orb", "cataclysm_orb", "orb_of_oblivion", "orb_of_return", "eye_of_the_djinn", "hourglass_of_ages", "thiefs_hand", "djinns_bargain", "sandstorm_crown", "mirror_of_many"]);
 
       /** A banner for each piece of news, one after another. */
       function showWonder(wonder: string, text: string, hit: boolean) {
@@ -9711,6 +9713,7 @@ export function GameMap({
         }
         if (CHANGES_KEYS.has(wonder)) window.dispatchEvent(new Event("loota:hunt-changed"));
         if (wonder === "seers_seal") void refreshDjinn();
+        if (wonder === "lockdown_orb") lastDomes = 0; // its dome, drawn at once
         await wonderNews(); // the Eye, the Cloak and the Mirror start now
         if (wonder === "eye_of_the_djinn") void lookWithEye();
         return message;
@@ -9993,8 +9996,6 @@ export function GameMap({
         const now = Date.now();
         const has = (r: RelicId) => relicHeld.has(r) && (relicQuiet.get(r) ?? 0) <= now;
         const hunt = huntId ? huntHudRef.current : null;
-        const [held, total] = (hunt?.keys ?? "").split("/").map(Number);
-        const finalKey = !!total && held + 1 >= total;
         const mine = ownInUse();
         // Running low
         if (has("second_wind") && traveller.energy < 30 && !restingNow())
@@ -10003,8 +10004,6 @@ export function GameMap({
           return { relic: "jerry_can", title: "Your Jerry Can would help", text: `Fuel almost gone (${Math.round(mine.fuel)}%). Pour it in: your tank goes to 65%.` };
         // In a key's area
         if (hunt && heat) {
-          if (has("lockdown_orb") && !finalKey)
-            return { relic: "lockdown_orb", title: "Use your Lockdown Orb here?", text: `You're in Key ${heat.key}'s area. Raise a dome over it: for an hour other hunters can't get in.` };
           if (has("radar") && !heat.exact && radarUntil <= now)
             return { relic: "radar", title: "Your Radar would help", text: "Here it points straight at the key's chest, for an hour." };
           if (has("sands_of_time") && !sandsReady)

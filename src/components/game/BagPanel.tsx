@@ -38,6 +38,7 @@ const WONDER_LABEL: Record<string, string> = {
   sandstorm_crown: "Wear",
   eye_of_the_djinn: "Open",
   hourglass_of_ages: "Turn",
+  lockdown_orb: "Raise dome",
 };
 
 const RARITY_STYLE: Record<string, string> = {

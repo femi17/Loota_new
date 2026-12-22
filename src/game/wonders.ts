@@ -111,7 +111,7 @@ export const WONDERS: Record<WonderId, { name: string; icon: string; effect: str
 
 type WonderInfo = { name: string; icon: string; effect: string; boast: string };
 
-/** The Lockdown Orb is a relic, but since 20 Dec 2026 it falls from supply drops like the Wonders. */
+/** The Lockdown Orb: from supply drops since 20 Dec 2026, a Wonder since 22 Dec 2026 (use_wonder raises its dome, 30 min). */
 const LOCKDOWN_ORB: WonderInfo = {
   name: "the Lockdown Orb",
   icon: RELIC_ICON.lockdown_orb,

@@ -21,6 +21,8 @@ export const RELICS: Record<RelicId, { name: string; colour: string; effect: str
   second_wind: { name: "Second Wind", colour: "#FF8A3D", effect: "Restores 50 energy.", rarity: "Common" },
   jerry_can: { name: "Jerry Can", colour: "#E5484D", effect: "A full jerry can: a motorbike or car's tank to 65%, even one that ran dry at the roadside (stand beside it).", rarity: "Common" },
   // Rain Charm, Tracker and Lockdown Orb touch other players: since 20 Dec 2026 they only fall from supply drops in a hunt.
+  // The Lockdown Orb is a Wonder since 22 Dec 2026 (owner: "orb should be put under wonders"): kept here for its words
+  // and icon (wonders.ts), never given as a relic.
   rain_charm: { name: "Rain Charm", colour: "#8FC7E8", effect: "Rain over 5 km for an hour. Slows walkers and bikes.", rarity: "Legendary" },
   radar: { name: "Radar", colour: "#F4B41A", effect: "Points to the nearest relic for an hour.", rarity: "Rare" },
   // Help only the one who uses them (owner, 20 Dec 2026: "minor items that benefits the player directly")
@@ -34,7 +36,7 @@ export const RELICS: Record<RelicId, { name: string; colour: string; effect: str
   lockdown_orb: {
     name: "Lockdown Orb",
     colour: "#9B5DE5",
-    effect: "One in the world. Raises a 1 km dome over your current key area for an hour: hunters outside can't get in unless they break it together. Not on the final key.",
+    effect: "One in the world. Raises a 1 km dome over your current key area for 30 minutes: hunters outside can't get in unless they break it together. Not on the final key.",
     rarity: "Legendary",
   },
 };

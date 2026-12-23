@@ -23,13 +23,32 @@ export function JailCard({
   coins: number;
   onBail: () => Promise<void> | void;
 }) {
-  const [now, setNow] = useState(() => Date.now());
   const [paying, setPaying] = useState(false);
+  // The cell's clock only runs while the game is on screen (the server counts it so), so the card's does too: away (another
+  // tab, the phone locked) it waits, never showing 4:00 left to jump back to 24:00 when they return (owner, 23 Dec 2026)
+  const [left, setLeft] = useState(() => jail.until - Date.now());
   useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 500);
-    return () => window.clearInterval(t);
-  }, []);
-  const left = jail.until - now;
+    // The server's word (a fresh until) first, then on from there while they're here
+    let last = Date.now();
+    let fresh = true;
+    const tick = () => {
+      const at = Date.now();
+      if (fresh) {
+        fresh = false;
+        setLeft(jail.until - at);
+      } else if (document.visibilityState === "visible") {
+        const step = at - last;
+        setLeft((l) => l - step);
+      }
+      last = at;
+    };
+    const first = window.setTimeout(tick, 0);
+    const t = window.setInterval(tick, 500);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(t);
+    };
+  }, [jail.until]);
   return (
     <div className="pointer-events-auto fixed inset-0 z-[60] flex items-center justify-center bg-ink/80 p-4 backdrop-blur-sm" role="alertdialog" aria-label="Locked in a cell" data-jail>
       <div className="relative w-full max-w-sm overflow-hidden rounded-3xl bg-[#1E232B] p-5 text-paper shadow-2xl ring-2 ring-[#3A4250]">

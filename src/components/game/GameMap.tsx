@@ -1014,6 +1014,8 @@ export function GameMap({
           },
           // The other hunters drawn, and their names (scripts/tests/security-attack-test.mjs)
           __lootaOthers: () => [...others.keys()],
+          // Where each one is drawn this frame (scripts/tests/others-smooth-browser-test.mjs)
+          __lootaOthersAt: () => [...others].map(([id, o]) => ({ id, lng: o.entity.lng, lat: o.entity.lat })),
           __lootaShowdown: () => sdView,
           __lootaCrowd: () => ({ heard: heard.size, shown: others.size, aside: [...others.values()].filter((o) => o.aside.e || o.aside.n).length }),
           // A police chase: how it stands, and a test steering it: the police blind, their time seeing you (scripts/tests/police-chase-browser-test.mjs)
@@ -4163,7 +4165,61 @@ export function GameMap({
       // once, then if they pass 10 indicate the count"): every hunter heard nearby is kept track of (`heard`), but only the
       // ten nearest are drawn (`others`; clanmates first), chosen again every second and a half as people move (one drawn
       // stays until three nearer ones pass it, so no one flickers); the chip says how many more there are.
-      type HeardHunter = { name: string; look: AvatarLook; to: { lng: number; lat: number; heading: number }; mode: Mode; moving: boolean; seen: number };
+      type HeardHunter = {
+        name: string;
+        look: AvatarLook;
+        to: { lng: number; lat: number; heading: number };
+        mode: Mode;
+        moving: boolean;
+        seen: number;
+        /** The spots they sent, by their clock (Date.now() ms when sent), oldest first: drawn between them, a little behind. */
+        trail: TrailSpot[];
+        /** How long their last few took to arrive (our clock minus theirs): the smallest is their clock's offset. */
+        lags: number[];
+        lastSent: number;
+        /** Our clock minus theirs, as drawn: eased towards the smallest lag, so a quick one doesn't make them lurch. */
+        offset: number | null;
+      };
+      type TrailSpot = { t: number; lng: number; lat: number; heading: number };
+      // Smooth, not jumping (owner, 23 Dec 2026: "when the other part moves, it is not smooth as me moving on my screen.
+      // It skips, like jumping"): a hunter sends their spot about once a second, so the others are drawn this far in the
+      // past, sliding at an even speed between the spots they sent (a late one doesn't make them stop and lurch).
+      const OTHERS_DELAY_MS = 1300;
+      function addSpot(h: HeardHunter, u: HunterUpdate, arrived: number) {
+        // (an older app sends no time: its spots are timed as they arrive, and its offset is 0)
+        const sent = typeof u.t === "number" && Number.isFinite(u.t) ? u.t : arrived;
+        if (sent <= h.lastSent) return; // an older one, arriving late
+        h.lastSent = sent;
+        h.lags.push(arrived - sent);
+        if (h.lags.length > 12) h.lags.shift();
+        if (h.offset === null) h.offset = arrived - sent;
+        let at = sent;
+        const last = h.trail[h.trail.length - 1];
+        // A jump (thrown 2 km, the end of a ride, back after a while): straight there, no slide across the map
+        if (last && geo.distanceM([last.lng, last.lat], [u.lng, u.lat]) > 400) h.trail = [];
+        const prev = h.trail[h.trail.length - 1];
+        if (prev && at <= prev.t) at = prev.t + 1;
+        h.trail.push({ t: at, lng: u.lng, lat: u.lat, heading: u.heading });
+        while (h.trail.length > 2 && h.trail[1].t < sent - OTHERS_DELAY_MS - 4000) h.trail.shift();
+      }
+      /** Where a hunter is drawn at `rt` (their clock): between the two spots around it, or carried on a moment past the last. */
+      function othersSpotAt(tr: TrailSpot[], rt: number): TrailSpot | null {
+        if (!tr.length) return null;
+        if (rt <= tr[0].t) return tr[0];
+        for (let i = tr.length - 1; i > 0; i--) {
+          const a = tr[i - 1];
+          const b = tr[i];
+          if (rt < a.t || rt > b.t) continue;
+          const f = (rt - a.t) / Math.max(1, b.t - a.t);
+          return { t: rt, lng: a.lng + (b.lng - a.lng) * f, lat: a.lat + (b.lat - a.lat) * f, heading: b.heading };
+        }
+        const b = tr[tr.length - 1];
+        const a = tr[tr.length - 2];
+        if (!a || b.t - a.t > 3000) return b;
+        // Late: on along their way for up to 0.8 s more, then wait for them
+        const f = Math.min(rt - b.t, 800) / Math.max(1, b.t - a.t);
+        return { t: rt, lng: b.lng + (b.lng - a.lng) * f, lat: b.lat + (b.lat - a.lat) * f, heading: b.heading };
+      }
       const heard = new Map<string, HeardHunter>();
       const others = new Map<string, OtherHunter>();
       const SHOW_MAX = 10;
@@ -4276,12 +4332,15 @@ export function GameMap({
         const known = heard.get(u.id);
         if (known) {
           Object.assign(known, { to, mode: u.mode, moving: u.moving, seen: now });
+          addSpot(known, u, Date.now());
           const o = others.get(u.id);
           if (o) Object.assign(o, { to, mode: u.mode, moving: u.moving, seen: now });
           return;
         }
         if (heard.size >= HEARD_MAX) return;
-        heard.set(u.id, { name: u.name, look: u.look, to, mode: u.mode, moving: u.moving, seen: now });
+        const fresh: HeardHunter = { name: u.name, look: u.look, to, mode: u.mode, moving: u.moving, seen: now, trail: [], lags: [], lastSent: -Infinity, offset: null };
+        addSpot(fresh, u, Date.now());
+        heard.set(u.id, fresh);
         lastAnnounce = 0; // a newcomer: let them see us straight away too
         if (others.size < SHOW_MAX) drawHunter(u.id);
         else crowdAt = 0; // full: choose again (they may be nearer than someone drawn)
@@ -4673,18 +4732,31 @@ export function GameMap({
           crowdAt = now;
           chooseCrowd();
         }
-        const k = Math.min(1, 3 * dt);
-        for (const o of others.values()) {
+        // Drawn a little behind, between the spots they sent (othersSpotAt); the quick ease only softens small corrections.
+        // Their clock against ours drifts towards the smallest lag seen at a tenth of real time at most (their speed on
+        // screen changes by 10% at most while it does), or jumps if it's a second out.
+        for (const h of heard.values()) {
+          if (h.offset === null || !h.lags.length) continue;
+          const want = Math.min(...h.lags);
+          const gap = want - h.offset;
+          h.offset = Math.abs(gap) > 1000 ? want : h.offset + Math.max(-100 * dt, Math.min(100 * dt, gap));
+        }
+        const k = Math.min(1, 10 * dt);
+        for (const [id, o] of others) {
           const before = { lng: o.entity.lng, lat: o.entity.lat };
-          const toLng = o.to.lng + o.aside.e / (111320 * Math.cos((o.to.lat * Math.PI) / 180));
-          const toLat = o.to.lat + o.aside.n / 110574;
+          const h = heard.get(id);
+          const at = (h && h.offset !== null ? othersSpotAt(h.trail, Date.now() - h.offset - OTHERS_DELAY_MS) : null) ?? o.to;
+          const toLng = at.lng + o.aside.e / (111320 * Math.cos((at.lat * Math.PI) / 180));
+          const toLat = at.lat + o.aside.n / 110574;
           o.entity.lng += (toLng - o.entity.lng) * k;
           o.entity.lat += (toLat - o.entity.lat) * k;
-          o.entity.heading = geo.turnTowards(o.entity.heading ?? o.to.heading, o.to.heading, Math.min(1, 6 * dt));
+          o.entity.heading = geo.turnTowards(o.entity.heading ?? at.heading, at.heading, Math.min(1, 6 * dt));
           const moved = geo.distanceM([before.lng, before.lat], [o.entity.lng, o.entity.lat]);
+          // Legs going while they're really moving on screen (their own "moving" is 1.3 s ahead of where they're drawn)
+          const going = dt > 0 && moved / dt > 0.4;
           models.animateAvatar(
             o.avatar,
-            { mode: o.mode, phase: "idle", moving: o.moving ? 1 : 0, distance: moved / layer.enlargement() },
+            { mode: o.mode, phase: "idle", moving: going || (o.moving && moved > 0) ? 1 : 0, distance: moved / layer.enlargement() },
             dt,
             t,
           );

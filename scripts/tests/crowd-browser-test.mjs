@@ -57,7 +57,7 @@ try {
   game.on("pageerror", (e) => problems.push(e.message));
   await game.setCookie(...[...jar].map(([n, value]) => ({ name: n, value, domain: "localhost", path: "/" })));
   await game.evaluateOnNewDocument((id) => { try { localStorage.setItem(`loota:welcome:${id}`, "1"); } catch {} }, me.id);
-  await game.goto("http://localhost:3000/play", { waitUntil: "domcontentloaded", timeout: 120000 });
+  await game.goto(`${process.env.BASE ?? "http://localhost:3000"}/play`, { waitUntil: "domcontentloaded", timeout: 120000 });
   await until(() => game.evaluate(() => !!window.__lootaMap && !!window.__lootaCrowd).catch(() => false), 120000, 1000);
   await wait(6000);
 

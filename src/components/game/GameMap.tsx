@@ -98,6 +98,8 @@ type Hud = {
   alert: boolean;
   coins: number;
   relics: number;
+  /** Wonders in the bag, not yet used (with the relics on the bag button's badge: owner, 23 Dec 2026). */
+  wondersHeld: number;
   leads: number;
   /** Turn waiting for the next junction: −1 left, +1 right. */
   turn: -1 | 0 | 1;
@@ -449,8 +451,10 @@ export function GameMap({
     skipRelicTip: () => void;
     /** Use a small item (the tyre kit). */
     useItem: (item: "tyre_kit") => Promise<string>;
-    /** Use a Wonder from the bag (`to`: where the Carpet of Kings flies); resolves to a message. */
-    useWonder: (id: string, to?: LngLat) => Promise<string>;
+    /** Use a Wonder from the bag (`to`: where the Carpet of Kings flies); resolves to whether it worked, and a message. */
+    useWonder: (id: string, to?: LngLat) => Promise<{ ok: boolean; text: string }>;
+    /** Count the relics and Wonders in the bag again (the bag button's badge). */
+    recount: () => void;
     /** Attack the dome the hunter is standing at the edge of. */
     attackDome: () => void;
     /** Stop, or go on along the drawn way. */
@@ -511,6 +515,7 @@ export function GameMap({
     alert: false,
     coins: initialCoins,
     relics: 0,
+    wondersHeld: 0,
     leads: 0,
     turn: 0,
     vehicle: null,
@@ -2670,6 +2675,17 @@ export function GameMap({
             setHud((h) => ({ ...h, relics: live.length }));
             computeActions();
           });
+        // The Wonders in the bag too (owner, 23 Dec 2026: "we have wonders there too, user can forget")
+        void supabase
+          .from("player_wonders")
+          .select("expires_at")
+          .is("used_at", null)
+          .then(({ data }) => {
+            if (disposed || !data) return;
+            const now = Date.now();
+            const held = data.filter((w) => new Date(w.expires_at).getTime() > now).length;
+            setHud((h) => (h.wondersHeld === held ? h : { ...h, wondersHeld: held }));
+          });
         void supabase
           .from("player_items")
           .select("item, qty")
@@ -2796,6 +2812,7 @@ export function GameMap({
         skipRelicTip: () => skipRelicTip(),
         useItem: (item) => applyItem(item),
         useWonder: (id, to) => useWonder(id, to),
+        recount: () => countRelics(),
         attackDome: () => void attackDome(),
         toggleDrive: () => toggleDrive(),
         endHold: () => {
@@ -9202,6 +9219,7 @@ export function GameMap({
                 : `🧞 ${wonderOf(r.wonder).name.replace(/^the /, "The ")} is yours! It's in your bag, and only you know.`,
               true,
             );
+            countRelics(); // the bag button's badge
           } else if (r.outcome === "coin") {
             say("🪙 Your Djinn's Coin glowed and crumbled to dust: the whirlwind died at your feet. Face the chamber again.", true);
           }
@@ -9764,6 +9782,7 @@ export function GameMap({
       function dropNews(d: DropNews | null, skew: number) {
         const prev = dropSeen;
         dropSeen = d;
+        if (d?.mine && d.claimedBy && !(prev?.id === d.id && prev.mine && prev.claimedBy)) countRelics(); // won it: in the bag
         const serverNow = Date.now() + skew;
         if (d && !d.claimedBy && serverNow < Date.parse(d.endsAt) && d.id !== dropTold) {
           dropTold = d.id;
@@ -9853,21 +9872,22 @@ export function GameMap({
         say("⏱ Out of time at the supply drop: thrown 2 km away! The puzzles you solved still count. Get back there.", true);
       }
 
-      async function useWonder(id: string, to?: LngLat): Promise<string> {
+      async function useWonder(id: string, to?: LngLat): Promise<{ ok: boolean; text: string }> {
         if (to && rental) {
           const text = "Return your rental first (vehicle button, then Get off), then fly: the carpet carries only you.";
           say(text, true);
-          return text;
+          return { ok: false, text };
         }
         await savePosition();
         const { data, error } = await supabase.rpc("use_wonder", { p_wonder: id, p_lng: to?.lng ?? null, p_lat: to?.lat ?? null });
         const r = data as { ok: boolean; reason?: string; wonder?: string; message?: string; lng?: number; lat?: number; finished?: boolean } | null;
-        if (disposed) return "";
+        if (disposed) return { ok: false, text: "" };
         if (error || !r || !r.ok) {
           const text = (r && WONDER_REFUSED[r.reason ?? ""]) ?? "The Wonder didn't stir. Try again.";
           if (to) say(text, true);
-          return text;
+          return { ok: false, text };
         }
+        countRelics(); // one fewer in the bag
         const wonder = r.wonder ?? "";
         const message = `${r.message ?? ""}${r.finished ? " That was the last key: you've finished the hunt!" : ""}`;
         showWonder(wonder, message, false);
@@ -9886,7 +9906,7 @@ export function GameMap({
         if (wonder === "lockdown_orb") lastDomes = 0; // its dome, drawn at once
         await wonderNews(); // the Eye, the Cloak and the Mirror start now
         if (wonder === "eye_of_the_djinn") void lookWithEye();
-        return message;
+        return { ok: true, text: message };
       }
 
       /** The Eye of the Djinn: every other hunter in the hunt, and the key areas they chase. */
@@ -11615,12 +11635,12 @@ export function GameMap({
               setBagOwned(actions.current?.vehicles() ?? []);
               setBagOpen(true);
             }}
-            aria-label={`Inventory${hud.relics > 0 ? `: ${hud.relics} relics` : ""}`}
-            title="Inventory: gear, papers, relics"
+            aria-label={`Inventory${hud.relics + hud.wondersHeld > 0 ? `: ${[hud.relics ? `${hud.relics} relic${hud.relics === 1 ? "" : "s"}` : "", hud.wondersHeld ? `${hud.wondersHeld} Wonder${hud.wondersHeld === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ")}` : ""}`}
+            title="Inventory: gear, papers, relics, Wonders"
             className={`${tool} relative bg-ink text-[#C3A6FF]`}
           >
             <BagIcon />
-            {hud.relics > 0 && <span className={`${badge} bg-paper text-ink`}>{hud.relics}</span>}
+            {hud.relics + hud.wondersHeld > 0 && <span data-bag-badge className={`${badge} bg-paper text-ink`}>{hud.relics + hud.wondersHeld}</span>}
           </button>
         </div>
         {/* A phone held upright has no room beside the clock: the keys and the hunters in a strip under it */}
@@ -12253,7 +12273,7 @@ export function GameMap({
                   <li className="flex items-center gap-2"><span className="text-paper"><VehicleIcon kind={hud.vehicle?.kind ?? null} /></span> Walk, or ride a bicycle, motorbike or car</li>
                   <li className="flex items-center gap-2"><span className="text-paper"><BusIcon /></span> Bus, train, plane or taxi (gold at a stop)</li>
                   <li className="flex items-center gap-2"><span className="text-gold"><LampIcon /></span> The lamp, in free roam: Detours and finds (it glows) and the Djinn (purple smoke); its arrow points the way. It rests while you race in a hunt</li>
-                  <li className="flex items-center gap-2"><span className="text-[#C3A6FF]"><BagIcon /></span> Inventory: gear, papers, relics</li>
+                  <li className="flex items-center gap-2"><span className="text-[#C3A6FF]"><BagIcon /></span> Inventory: gear, papers, relics, Wonders</li>
                   <li className="flex items-center gap-2"><span className="text-[#2EC4B6]"><RadioIcon /></span> Radio: live stations from where you are (and Nigeria&apos;s) while you move</li>
                 </ul>
                 <details className="rounded-xl bg-ink-2 p-2.5">
@@ -12749,9 +12769,17 @@ export function GameMap({
               setCarpetFor(id);
               return null;
             }
-            return (await actions.current?.useWonder(id)) ?? "The map isn't ready yet.";
+            const r = await actions.current?.useWonder(id);
+            if (!r) return "The map isn't ready yet.";
+            if (!r.ok) return r.text; // refused: the bag stays open with why
+            // It worked: the bag closes so the Wonder is seen at work (owner, 23 Dec 2026); its banner says what it did
+            setBagOpen(false);
+            return null;
           }}
-          onClose={() => setBagOpen(false)}
+          onClose={() => {
+            setBagOpen(false);
+            actions.current?.recount();
+          }}
         />
       )}
       {garage && (

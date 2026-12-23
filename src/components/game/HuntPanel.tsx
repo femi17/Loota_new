@@ -164,6 +164,24 @@ export function HuntPanel({
   const [story, setStory] = useState<{ lines: StoryLine[]; mood: "sly" | "cross" | "beaten" } | null>(null);
   const [board, setBoard] = useState<BoardRow[] | null>(null);
   const [feed, setFeed] = useState<HuntFeed | null>(null);
+  // "🔥 N hunters are already in your key's area" is a hint, not a fixture (owner, 23 Dec 2026: "it should not stay,
+  // treat as only a hint"): it shows for a few seconds when the count first appears or rises (or after a new key), then goes.
+  const [areaHint, setAreaHint] = useState(0);
+  const areaSeen = useRef<{ key: number; n: number }>({ key: -1, n: 0 });
+  const areaCount = feed?.inMyArea ?? 0;
+  const areaKey = state?.keysHeld ?? -1;
+  useEffect(() => {
+    const seen = areaSeen.current;
+    const rose = areaKey !== seen.key ? areaCount > 0 : areaCount > seen.n;
+    areaSeen.current = { key: areaKey, n: areaCount };
+    if (!rose) {
+      setAreaHint(0); // the same or fewer: nothing new to say (and a re-run has cleared the timer, so never leave it up)
+      return;
+    }
+    setAreaHint(areaCount);
+    const t = setTimeout(() => setAreaHint(0), 8000);
+    return () => clearTimeout(t);
+  }, [areaCount, areaKey]);
   const [now, setNow] = useState(() => Date.now());
   const [revealed, setRevealed] = useState<string | null>(null); // the riddle being revealed (the start of the hunt)
   const [clock, setClock] = useState<(RiddleClock & { skew: number; at: number }) | null>(null);
@@ -655,7 +673,7 @@ export function HuntPanel({
     tick?.phase === "wait" ||
     clock?.phase === "locked" ||
     showClue ||
-    (!!feed && (feed.inMyArea > 0 || feed.rivals.length > 0)) ||
+    (!!feed && (areaHint > 0 || feed.rivals.length > 0)) ||
     (!!tip && tip.key === state.keysHeld + 1) ||
     (!!feedback && (inArea || !feedback.hot));
   const searchButton = canSearch && (
@@ -864,11 +882,11 @@ export function HuntPanel({
                 )}
               </>
             )}
-            {racing && feed && (feed.inMyArea > 0 || feed.rivals.length > 0) && (
+            {racing && feed && (areaHint > 0 || feed.rivals.length > 0) && (
               <div className="flex flex-col gap-1 rounded-xl bg-ink-2 p-2 text-xs" aria-label="Your rivals">
-                {feed.inMyArea > 0 && (
-                  <span className="font-bold text-[#FF9A5C]">
-                    🔥 {feed.inMyArea} hunter{feed.inMyArea > 1 ? "s are" : " is"} already in your key&apos;s area
+                {areaHint > 0 && (
+                  <span data-area-hint className="font-bold text-[#FF9A5C]">
+                    🔥 {areaHint} hunter{areaHint > 1 ? "s are" : " is"} already in your key&apos;s area
                   </span>
                 )}
                 {feed.rivals.slice(0, 3).map((r) => {

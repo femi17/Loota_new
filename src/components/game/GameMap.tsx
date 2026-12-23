@@ -4506,8 +4506,10 @@ export function GameMap({
         meta: object | null;
         ended: number | null;
         saving: boolean;
-        /** The key's place: where they walk, [server ms, x, z, facing, inside 0/1], waiting to be saved. */
+        /** The key's place, or a supply drop's puzzles: its puzzle lines are taken (worldTalk). */
         world: boolean;
+        /** The scene's own token (a supply drop's), so an end sent for it never closes a newer one. */
+        token: string | null;
         track: [number, number, number, number, number][];
         trackSaving: boolean;
         trackAt: number;
@@ -4522,7 +4524,8 @@ export function GameMap({
       const serverMs = () => Math.round(Date.now() + (serverSkew ?? 0));
       function sceneStarted(data: object) {
         if (!huntId || serverSkew === null) return;
-        const rec: SceneRec = { id: null, queue: [], said: 0, asked: "", meta: null, ended: null, saving: true, world: (data as { kind?: string }).kind === "keyworld", track: [], trackSaving: false, trackAt: 0, board: [], pose: "", poseFlags: "", poseAt: -Infinity };
+        const kind = (data as { kind?: string }).kind;
+        const rec: SceneRec = { id: null, queue: [], said: 0, asked: "", meta: null, ended: null, saving: true, world: kind === "keyworld" || kind === "drop", token: (data as { token?: string }).token ?? null, track: [], trackSaving: false, trackAt: 0, board: [], pose: "", poseFlags: "", poseAt: -Infinity };
         sceneRec = rec;
         void supabase.rpc("scene_start", { p_ms: serverMs(), p_data: data }).then(({ data: r }) => {
           rec.saving = false;
@@ -4591,7 +4594,11 @@ export function GameMap({
         }
         const rec = sceneRec;
         if (!rec?.world) return;
-        if (d.type === "end") return sceneEnded();
+        if (d.type === "end") {
+          const token = (d.data as { token?: string } | undefined)?.token;
+          if (token && token !== rec.token) return; // a supply drop's end, sent late: its scene is already over
+          return sceneEnded();
+        }
         if (d.type === "answers") {
           // The last ten (a few seconds: as far as the broadcast plays behind), in its data, replaced each time
           const b = d.data as { n: number; a: unknown };

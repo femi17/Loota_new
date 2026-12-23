@@ -1,12 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PUZZLE_NAMES, STEPPED_KINDS, type PuzzleKind } from "@/game/puzzles/names";
 import { wonderOf } from "@/game/wonders";
 import { PuzzleBoard, preloadWords } from "./puzzles/lazy";
 import { cue } from "@/game/sound";
 import { SideDrawer } from "./SideDrawer";
 import { RiddleStage, type StepVerdict } from "./puzzles/RiddleStage";
+import { AnswerMirror } from "./puzzles/mirror";
+
+/**
+ * For the broadcast (owner, 23 Dec 2026: "the supply drop challenge is not televised on the broadcast"): the drop's
+ * puzzles told to the game as a scene of their own, as a key's place tells its boxes (QuarterScene's tellShow): the
+ * puzzle, how far along, the answers as they're put in, how it ended. GameMap saves it (scene_start / scene_update).
+ */
+const tellShow = (type: string, data?: unknown) => window.dispatchEvent(new CustomEvent("loota:world", { detail: { type, data } }));
 
 /**
  * Supply drops (owner, 20 Dec 2026: "Like we light up a location in the 3d world … we know what is there any they race
@@ -210,10 +218,57 @@ function DropPuzzles({ drop, api, onClose }: { drop: DropNews; api: DropApi; onC
     closeRef.current = onClose;
   }, [onClose]);
   const w = wonderOf(drop.wonder);
+  // The scene on the broadcast: begun when the puzzles open, ended a few seconds after they close (so the viewers see
+  // how it ended); its token, so a late end never closes a newer scene
+  const shownN = useRef(0);
+  const ended = useRef(false);
+  const sceneToken = useRef<string | null>(null);
+  const sceneEnd = useRef(0);
+  useEffect(() => {
+    // Begun once: mounted again at once (React does in development), the same scene goes on, its end called off
+    window.clearTimeout(sceneEnd.current);
+    if (!sceneToken.current) {
+      sceneToken.current = `drop-${drop.id}-${Date.now()}`;
+      tellShow("start", { kind: "drop", wonder: drop.wonder, drop: drop.id, token: sceneToken.current });
+    }
+    return () => {
+      const token = sceneToken.current;
+      sceneEnd.current = window.setTimeout(() => {
+        if (sceneToken.current === token) sceneToken.current = null;
+        tellShow("end", { token });
+      }, 5000);
+    };
+  }, [drop.id, drop.wonder]);
+  const told = useCallback((result: { right?: boolean; late?: boolean; outcome?: string }) => {
+    if (!shownN.current || ended.current) return;
+    if (result.right ? result.outcome === "won" : result.late) ended.current = true;
+    tellShow("result", { n: shownN.current, ...result });
+  }, []);
+  // The board's answers as they're put in, at most every 0.6 s (as a key's place's)
+  const answers = useRef<{ n: number; a: Record<string, unknown>; sent: string; at: number; timer: number }>({ n: 0, a: {}, sent: "", at: 0, timer: 0 });
+  const answerMirror = useMemo(
+    () => ({
+      record: (key: string, value: unknown) => {
+        const a = answers.current;
+        a.a = { ...a.a, [key]: value };
+        window.clearTimeout(a.timer);
+        a.timer = window.setTimeout(() => {
+          const now = JSON.stringify(a.a);
+          if (now === a.sent) return;
+          a.sent = now;
+          a.at = Date.now();
+          tellShow("answers", { n: a.n, a: a.a });
+        }, Math.max(0, 600 - (Date.now() - a.at)));
+      },
+    }),
+    [],
+  );
+  const lastProgress = useRef(-1);
 
   const show = useCallback(
     (s: DropStep | null) => {
       if (!s?.ok) {
+        told(s?.reason === "claimed" ? { late: true, outcome: "claimed" } : { late: true });
         if (s?.reason === "thrown") {
           closeRef.current(); // (the map has put them where they landed and said so)
           return;
@@ -224,8 +279,15 @@ function DropPuzzles({ drop, api, onClose }: { drop: DropNews; api: DropApi; onC
       setNote(null);
       setStep(s);
       setUntil(Date.now() + (s.secondsLeft ?? s.seconds ?? 60) * 1000);
+      if (s.step && s.kind && s.puzzle != null && !ended.current) {
+        shownN.current = s.step;
+        window.clearTimeout(answers.current.timer);
+        answers.current = { n: s.step, a: {}, sent: "", at: 0, timer: 0 };
+        lastProgress.current = -1;
+        tellShow("puzzle", { n: s.step, kind: s.kind, puzzle: s.puzzle, seconds: s.secondsLeft ?? s.seconds ?? 60 });
+      }
     },
-    [],
+    [told],
   );
   const next = useCallback(async () => {
     if (loading.current) return;
@@ -257,22 +319,26 @@ function DropPuzzles({ drop, api, onClose }: { drop: DropNews; api: DropApi; onC
       if (r?.ok) {
         if (!r.right && r.out) {
           // The last heart gone: a moment to see it break, then the round is lost as at nought (the server throws them)
+          told({ late: true });
           window.setTimeout(() => void next(), 1600);
           return "out";
         }
+        if (!r.right) told({ right: false });
         return r.right ? "right" : "wrong";
       }
       if (r?.reason === "late") {
+        told({ late: true });
         void next();
         return "stop";
       }
       if (r?.reason === "claimed" || r?.reason === "gone") {
+        told({ late: true, outcome: "claimed" });
         setEnd({ won: false, text: r.reason === "claimed" ? "So close! Someone cracked it first." : WHY.gone });
         return "stop";
       }
       return "wrong";
     },
-    [drop.id, next],
+    [drop.id, next, told],
   );
 
   const done = useCallback(
@@ -282,25 +348,32 @@ function DropPuzzles({ drop, api, onClose }: { drop: DropNews; api: DropApi; onC
       const r = await api.solve(drop.id, answer);
       setBusy(false);
       if (!r) return setNote("Couldn't reach the drop. Try again.");
-      if (r.late) return closeRef.current();
+      if (r.late) {
+        told({ late: true });
+        return closeRef.current();
+      }
       if (r.right === false) {
+        told({ right: false });
         cue("wrong");
         setShake((k) => k + 1);
         return setNote(`Not quite${r.rightOf ? ` (${r.rightOf.right} of ${r.rightOf.of} right)` : ""}: keep going!`);
       }
       if (r.won) {
+        told({ right: true, outcome: "won" });
         cue("solved");
         return setEnd({ won: true, text: `${w.name.replace(/^the /, "The ")} is yours! ${w.effect} It's in your bag until the hunt ends: use it well.` });
       }
       if (r.ok === false) {
+        told({ late: true, outcome: r.reason === "claimed" ? "claimed" : undefined });
         cue("wrong");
         return setEnd({ won: false, text: r.reason === "claimed" ? `So close! ${r.by ?? "Someone"} cracked it first.` : (WHY[r.reason ?? ""] ?? "The drop closed.") });
       }
+      told({ right: true, outcome: "next" });
       cue("solved");
       setStep(null);
       void next();
     },
-    [api, busy, drop.id, next, step, w.name, w.effect],
+    [api, busy, drop.id, next, step, w.name, w.effect, told],
   );
 
   const n = step?.step ?? Math.min(3, drop.solved + 1);
@@ -353,7 +426,22 @@ function DropPuzzles({ drop, api, onClose }: { drop: DropNews; api: DropApi; onC
           className={`relative w-full ${stepped ? "flex flex-1 justify-center" : "max-w-[min(100%,30rem,62dvh)] short:max-w-4xl"} ${shake ? (shake % 2 ? "loota-shake" : "loota-shake-again") : ""}`}
           data-drop-board={step.kind}
         >
-          <PuzzleBoard kind={step.kind} puzzle={step.puzzle} warn={false} disabled={busy} onDone={(a) => void done(a)} check={stepped ? checkOne : undefined} misses={step.misses ?? 0} />
+          <AnswerMirror.Provider value={answerMirror}>
+            <PuzzleBoard
+              kind={step.kind}
+              puzzle={step.puzzle}
+              warn={false}
+              disabled={busy}
+              onDone={(a) => void done(a)}
+              check={stepped ? checkOne : undefined}
+              misses={step.misses ?? 0}
+              onProgress={(p) => {
+                if (Math.abs(p - lastProgress.current) < 0.05 && p < 1) return;
+                lastProgress.current = p;
+                tellShow("progress", Math.round(p * 100) / 100);
+              }}
+            />
+          </AnswerMirror.Provider>
         </div>
       ) : (
         <p className="py-10 text-sm text-paper/70">Prising it open…</p>

@@ -315,7 +315,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
   const [sceneCard, setSceneCard] = useState<
     | { kind: "ask"; who: string; options: string[]; pick: string | null; question: string | null; asker: string }
     | { kind: "game"; who: string; game: RoadGame; result: RoadGameResult | null; live: RoadGameLive; left: number | null; total: number; shuffling: boolean }
-    | { kind: "puzzle"; who: string; n: number; puzzleKind: string; puzzle: unknown; left: number; progress: number; result: { right?: boolean; late?: boolean; outcome?: string | null } | null; answers: Record<string, unknown> | null }
+    | { kind: "puzzle"; who: string; n: number; puzzleKind: string; puzzle: unknown; left: number; progress: number; result: { right?: boolean; late?: boolean; outcome?: string | null } | null; answers: Record<string, unknown> | null; drop: { wonder: string } | null }
     | null
   >(null);
   /** The key's place the followed hunter is at (step 3): their own arrangement, played from their track. */
@@ -651,6 +651,8 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
         vehicle?: { prop: string; x: number; y: number; z: number; ry: number; rz: number; s: number };
         title?: string;
         keeperName?: string;
+        /** A supply drop's puzzles (kind "drop"): the Wonder it holds. */
+        wonder?: string;
       };
       /**
        * The people in a place as their game last saved it ("pose" lines): the keeper and the hunter, each [where they're
@@ -676,6 +678,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
       /** What a scene is, as an icon and a few words. */
       const sceneLabel = (sc: Scene): { icon: string; what: string } => {
         if (sc.data.kind === "keyworld") return { icon: "🗝", what: "searching the key's place" };
+        if (sc.data.kind === "drop") return { icon: "📦", what: "cracking the supply drop" };
         const m = sc.data.model?.make ?? "";
         if (m === "makeCheckpointScene") return { icon: "🚓", what: "at a police checkpoint" };
         if (m === "makeTravellerScene") return { icon: "🧳", what: "with a stranded traveller" };
@@ -1348,6 +1351,10 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
       // should show each user 1 min before moving"), the whole field between rounds. Someone doing something goes
       // next, without cutting the current minute short.
       let wantNext: string | null = null;
+      // Until when the hunter on camera is kept (owner, 23 Dec 2026: "If we switch to a user, and they are playing a
+      // puzzle. Can we not skip to another user till they either miss or got it right, so viewers can enjoy the
+      // thrill"): pushed on each frame a puzzle or a game is under way for them, a few seconds past its end
+      let holdUntil = 0;
       let shownSince = Date.now();
       let shownView = "field";
       const cam = newAutoCam();
@@ -1359,7 +1366,13 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           shownView = key; // a new view (also one chosen by hand): its minute starts now
           shownSince = Date.now();
         }
-        if (!autoRef.current || Date.now() - shownSince < (cur.kind === "field" ? FIELD_MS : DWELL_MS)) return;
+        if (!autoRef.current) return;
+        if (cur.kind === "follow" && Date.now() < holdUntil) return; // their puzzle or game first
+        // Someone cracking the supply drop (owner, 23 Dec 2026): on the air next, as soon as the current turn allows
+        const T = motionSkew !== null ? Date.now() + motionSkew - motionDelay : null;
+        const racing = T === null ? null : (latest.hunters.find((h) => h.place == null && shown.has(h.id) && h.id !== key && sceneAt(h.id, T)?.data.kind === "drop")?.id ?? null);
+        if (racing) wantNext = racing;
+        if (Date.now() - shownSince < (cur.kind === "field" ? (racing ? 3000 : FIELD_MS) : DWELL_MS)) return;
         // The leaders in turn, a spotlight on someone else every few turns (src/game/autocam.ts): those on the map still
         // hunting (a finished hunter roams off the show), leaders first
         const here = latest.hunters.filter((h) => h.place == null && shown.has(h.id)).map((h) => h.id);
@@ -2030,7 +2043,10 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
             const T = motionSkew !== null ? drawnWall + motionSkew - motionDelay : 0;
             const anyScene = motionSkew !== null && !ride ? sceneAt(h.id, T) : null;
             const world = anyScene?.data.kind === "keyworld" ? anyScene : null;
-            const sc = world ? null : anyScene; // a scene built at the kerb
+            // A supply drop's puzzles (owner, 23 Dec 2026: "the supply drop challenge is not televised"): their board on a
+            // card, as a key's place's box, over the map at the drop
+            const dropScene = anyScene?.data.kind === "drop" ? anyScene : null;
+            const sc = world || dropScene ? null : anyScene; // a scene built at the kerb
             // Their way as drawn, for the vulcanizer to walk behind them
             if (!trail || trail.id !== h.id) {
               // Begun a few metres behind them, the way they face (followed from here on), so no one starts on top of them
@@ -2222,7 +2238,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
               const { icon, what } = sceneLabel(anyScene);
               next = {
                 icon,
-                title: world ? `${h.name} ${what}: ${anyScene.data.title ?? ""}` : (anyScene.data.title ?? `${h.name} ${what}`),
+                title: world ? `${h.name} ${what}: ${anyScene.data.title ?? ""}` : dropScene ? `${h.name} ${what}` : (anyScene.data.title ?? `${h.name} ${what}`),
                 lines: anyScene.lines
                   .filter((l) => l[0] <= T && (l[1] === "them" || l[1] === "you" || l[1] === "note"))
                   .slice(world ? -1 : -2)
@@ -2288,11 +2304,12 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
                   card = { kind: "ask", who: h.name, options: a.options, pick: a.pickAt !== null && T >= a.pickAt ? a.pick : null, question: q?.text ?? null, asker: sc.data.keeperName ?? "" };
               }
             }
-            if (world) {
-              // A box's puzzle, as they have it: the board, the time left, how far they've got, and how it ended
+            const puzzled = world ?? dropScene;
+            if (puzzled) {
+              // A box's puzzle (or a drop's), as they have it: the board, the time left, how far they've got, and how it ended
               type Opened = { at: number; n: number; kind: string; puzzle: unknown; seconds: number; progress: number; result: { right?: boolean; late?: boolean; outcome?: string | null } | null; endedAt: number | null };
               let open: Opened | null = null;
-              for (const l of world.lines) {
+              for (const l of puzzled.lines) {
                 if (l[0] > T) break;
                 if (l[1] === "puzzle") {
                   const p = parse<{ n: number; kind: string; puzzle: unknown; seconds: number }>(l[2]);
@@ -2307,7 +2324,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
               if (open && (!open.endedAt || T - open.endedAt < 5000)) {
                 // What they'd put in by then
                 let answers: Record<string, unknown> | null = null;
-                for (const [at, n, a] of ((world.data as { board?: [number, number, Record<string, unknown>][] }).board ?? [])) if (at <= T && n === open.n) answers = a;
+                for (const [at, n, a] of ((puzzled.data as { board?: [number, number, Record<string, unknown>][] }).board ?? [])) if (at <= T && n === open.n) answers = a;
                 card = {
                   answers,
                   kind: "puzzle",
@@ -2318,10 +2335,13 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
                   left: Math.max(0, Math.ceil(open.seconds - ((open.endedAt ?? T) - open.at) / 1000)),
                   progress: open.result?.right ? 1 : open.progress,
                   result: open.result,
+                  drop: dropScene ? { wonder: dropScene.data.wonder ?? "" } : null,
                 };
               }
             }
             gameStaged = card?.kind === "game";
+            // The auto camera stays while a puzzle or a game is on, and a moment after it ends (owner, 23 Dec 2026)
+            if ((card?.kind === "puzzle" && !card.result?.right && !card.result?.late) || (card?.kind === "game" && !card.result)) holdUntil = Date.now() + 5000;
             const cardNow = JSON.stringify(card);
             if (cardNow !== cardKey) {
               cardKey = cardNow;
@@ -2634,9 +2654,33 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           <div className="flex h-full w-[min(100%,56rem)] flex-col overflow-hidden rounded-3xl bg-ink/95 p-5 text-paper shadow-2xl ring-4 ring-gold">
             {sceneCard.kind === "puzzle" ? (
               <>
+                {sceneCard.drop && (
+                  // A supply drop's race: which of its 3 puzzles, and what it holds
+                  <div className="mb-1.5 flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.2em] text-paper/80" data-drop-card={sceneCard.n}>
+                    <span>📦 Supply drop</span>
+                    <span className="text-gold">
+                      {wonderOf(sceneCard.drop.wonder).icon} {wonderOf(sceneCard.drop.wonder).name.replace(/^the /, "The ")}
+                    </span>
+                    <span className="ml-auto flex items-center gap-1" aria-label={`Puzzle ${sceneCard.n} of 3`}>
+                      {[1, 2, 3].map((i) => (
+                        <span key={i} className={`h-2 w-7 rounded-full ${i < sceneCard.n || (i === sceneCard.n && sceneCard.result?.right) ? "bg-gold" : i === sceneCard.n ? "bg-gold/50" : "bg-ink-2 ring-1 ring-paper/20"}`} />
+                      ))}
+                    </span>
+                  </div>
+                )}
                 <div className="mb-2 flex items-center gap-3">
                   <p className="min-w-0 flex-1 font-display text-xl font-extrabold leading-tight text-gold">
-                    {sceneCard.result?.right
+                    {sceneCard.drop
+                      ? sceneCard.result?.right
+                        ? sceneCard.result.outcome === "won"
+                          ? `🏆 ${sceneCard.who} cracked the drop!`
+                          : `✓ ${sceneCard.who} solved puzzle ${sceneCard.n} of 3`
+                        : sceneCard.result?.late
+                          ? sceneCard.result.outcome === "claimed"
+                            ? `📦 Too late: someone else cracked it first`
+                            : `⏳ ${sceneCard.who}: out of time, thrown 2 km away`
+                          : `${sceneCard.who} · Puzzle ${sceneCard.n} of 3 · ${PUZZLE_NAMES[sceneCard.puzzleKind as keyof typeof PUZZLE_NAMES]?.name ?? "A puzzle"}`
+                      : sceneCard.result?.right
                       ? `✓ ${sceneCard.who} opened ${boxLabel(sceneCard.n)}${sceneCard.result.outcome ? `: ${sceneCard.result.outcome === "key" ? "the key!" : sceneCard.result.outcome === "lock" ? "on to the next lock" : sceneCard.result.outcome}` : ""}`
                       : sceneCard.result?.late
                         ? `⏳ ${sceneCard.who}: too slow, the lock jams`

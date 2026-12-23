@@ -5,7 +5,9 @@
 //      puzzle, the miss, the solve, puzzle 2, the answers as they typed them); puzzle 2 is left open;
 //   2. the owner's broadcast (a laptop), with a second hunter on the map: the auto camera goes from the whole field to
 //      the one cracking the drop, shows their puzzle on the drop's card (which of 3, the Wonder, the board), and stays
-//      on them past the usual minute while it's open.
+//      on them past the usual minute while it's open, with no caption at the bottom centre;
+//   3. someone else cracks the drop while that puzzle is open (the racer's phone is closed, so it never says so): the
+//      board says too late and goes, the notice on the left says who cracked it, the camera moves on.
 // The hunt and the accounts are deleted.   SHOTS=<folder> BASE=http://localhost:3001 node scripts/tests/broadcast-drop-browser-test.mjs
 import { createRequire } from "node:module";
 import puppeteer from "puppeteer-core";
@@ -122,8 +124,11 @@ try {
   const went = await until(show, () => !!document.querySelector("[data-drop-card]"), 90000);
   const shownCount = await show.evaluate(() => Object.keys(window.__broadcastShown()).filter((k) => /^[0-9a-f-]{36}$/.test(k)).length);
   check("2. the auto camera goes to the one cracking the drop, and its card is on", went, `following ${await followedName()}, hunters on the map ${shownCount}`);
+  await until(show, () => /Puzzle 2 of 3/.test(document.querySelector('[aria-label="Scene card"]')?.innerText ?? ""), 20000); // (puzzle 1's "solved" shows for a few seconds first)
   const card = await show.evaluate(() => { const c = document.querySelector('[aria-label="Scene card"]'); return c ? { text: c.innerText.replace(/\s+/g, " ").slice(0, 200), n: document.querySelector("[data-drop-card]")?.getAttribute("data-drop-card"), board: !!c.querySelector("[data-step], [data-question], input, [data-answer]") } : null; });
   check("…which of the 3, the Wonder, their name and the puzzle", card && card.n === "2" && /supply drop/i.test(card.text) && /Master Key/i.test(card.text) && /Puzzle 2 of 3/.test(card.text) && card.text.includes("Racer"), card?.text ?? "none");
+  const lower = await show.evaluate(() => document.querySelector("[data-lower-third]")?.innerText ?? null);
+  check("…and no extra caption at the bottom centre (the drop's notice is on the left)", lower === null, lower ?? "");
   await wait(2000);
   await show.screenshot({ path: `${OUT}/bdrop-2-broadcast.png` });
   const firstAt = Date.now();
@@ -132,6 +137,32 @@ try {
   const still = await followedName();
   const cardStill = await show.evaluate(() => !!document.querySelector("[data-drop-card]"));
   check("…and stays on them past the usual minute while it's open", shownCount >= 2 && who && still === who && cardStill, `${Math.round((Date.now() - firstAt) / 1000)} s later following ${still}`);
+  // 3. Someone else cracks the drop while the racer's puzzle is still open (their phone is closed: it never says so)
+  await admin.from("hunt_drops").update({ claimed_by: other.id, claimed_at: new Date().toISOString() }).eq("id", drop.id);
+  let sawLate = false;
+  const gone = await (async () => {
+    for (let t = 0; t < 60000; t += 500) {
+      const txt = await show.evaluate(() => document.querySelector('[aria-label="Scene card"]')?.innerText ?? null);
+      if (txt && /Too late/i.test(txt)) sawLate = true;
+      if (!txt && !(await show.evaluate(() => !!document.querySelector("[data-drop-card]")))) return true;
+      await wait(500);
+    }
+    return false;
+  })();
+  check("3. cracked by someone else: the board says too late, then goes", gone && sawLate, `gone ${gone}, too late shown ${sawLate}`);
+  const leftText = () => show.evaluate(() => document.querySelector("[data-drop-shown]")?.innerText?.replace(/\s+/g, " ") ?? null);
+  for (let t = 0; t < 20000 && !/cracked it/i.test((await leftText()) ?? ""); t += 500) await wait(500);
+  const leftCard = await leftText();
+  check("…the drop's notice on the left says who cracked it", !!leftCard && /cracked it/i.test(leftCard) && leftCard.includes("Stroller"), leftCard ?? "none");
+  const lower2 = await show.evaluate(() => document.querySelector("[data-lower-third]")?.innerText ?? null);
+  check("…and nothing left at the bottom centre about the drop", !lower2 || !/supply drop/i.test(lower2), lower2 ?? "");
+  const tags = await show.evaluate(() => document.body.innerText.match(/[^\n]*cracking the supply drop[^\n]*/g) ?? []);
+  check("…and no name tag still says they're cracking it", tags.length === 0, tags.join(" | "));
+  // (off the racer: it may already be on whoever cracked it, who made it happen)
+  let moved = (await followedName()) !== still;
+  for (let t = 0; t < 40000 && !moved; t += 1000) { await wait(1000); moved = (await followedName()) !== still; }
+  check("…and the camera is free to move on", moved, `was ${still}, now ${await followedName()}`);
+  await show.screenshot({ path: `${OUT}/bdrop-3-cracked.png` });
   check("no page errors", problems.length === 0, problems.slice(0, 3).join(" | "));
 } catch (e) {
   fails++;
@@ -142,9 +173,11 @@ try {
   if (huntId) {
     await admin.from("drop_runs").delete().in("user_id", users);
     await admin.from("hunt_drops").delete().eq("hunt_id", huntId);
+    await admin.from("hunt_drop_clock").delete().eq("hunt_id", huntId);
     await admin.from("hunt_players").delete().eq("hunt_id", huntId);
     await admin.from("hunt_keys").delete().eq("hunt_id", huntId);
-    await admin.from("hunts").delete().eq("id", huntId);
+    const { error: hErr } = await admin.from("hunts").delete().eq("id", huntId);
+    if (hErr) console.log("cleanup: the test hunt was NOT deleted:", hErr.message);
   }
   for (const id of users) await admin.auth.admin.deleteUser(id);
   console.log(fails ? `${fails} failed` : "all passed");

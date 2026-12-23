@@ -734,6 +734,21 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           return null;
         }
       };
+      /**
+       * A supply drop's scene is over by server time `T` once the drop is cracked (by them or anyone else) or their run
+       * ended (out of time), even while the drop's panel is still open on their phone (owner, 23 Dec 2026: the broadcast
+       * still showed Fenzy cracking the drop long after it was cracked).
+       */
+      const dropOver = (sc: Scene, T: number) => {
+        for (const l of sc.lines) {
+          if (l[0] > T) break;
+          if (l[1] !== "result") continue;
+          const r = parse<{ right?: boolean; late?: boolean; outcome?: string | null }>(l[2]);
+          if ((r?.right && r.outcome === "won") || r?.late) return true;
+        }
+        const d = latest?.drop;
+        return !!d?.claimedAt && String(d.id) === String((sc.data as { drop?: unknown }).drop) && Date.parse(d.claimedAt) <= T;
+      };
 
       // ---- Why they slow down (owner, 9 Nov 2026: "add the traffic light, the traffic, so viewers can know the reason the
       // slows down is because of the traffic or traffic light"). Around the hunter followed: the real traffic lights in 3D
@@ -1409,7 +1424,14 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
         if (cur.kind === "follow" && Date.now() < holdUntil) return; // their puzzle or game first
         // Someone cracking the supply drop (owner, 23 Dec 2026): on the air next, as soon as the current turn allows
         const T = motionSkew !== null ? Date.now() + motionSkew - motionDelay : null;
-        const racing = T === null ? null : (latest.hunters.find((h) => h.place == null && shown.has(h.id) && h.id !== key && sceneAt(h.id, T)?.data.kind === "drop")?.id ?? null);
+        const racing =
+          T === null
+            ? null
+            : (latest.hunters.find((h) => {
+                if (h.place != null || !shown.has(h.id) || h.id === key) return false;
+                const sc = sceneAt(h.id, T);
+                return sc?.data.kind === "drop" && !dropOver(sc, T);
+              })?.id ?? null);
         if (racing) wantNext = racing;
         if (Date.now() - shownSince < (cur.kind === "field" ? (racing ? 3000 : FIELD_MS) : DWELL_MS)) return;
         // The leaders in turn, a spotlight on someone else every few turns (src/game/autocam.ts): those on the map still
@@ -1673,7 +1695,9 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           const r = tripOf(h.id);
           const inThreeD = !!r && h.id === following; // the 3D vehicle is drawn instead
           const icon = r && !inThreeD ? (TRIP_ICON[r.trip.mode] ?? "🚌") : "";
-          const inScene = motionSkew !== null ? sceneAt(h.id, drawnWall + motionSkew - motionDelay) : null;
+          const sceneT = motionSkew !== null ? drawnWall + motionSkew - motionDelay : 0;
+          const sceneNow = motionSkew !== null ? sceneAt(h.id, sceneT) : null;
+          const inScene = sceneNow && !(sceneNow.data.kind === "drop" && dropOver(sceneNow, sceneT)) ? sceneNow : null; // not "cracking the drop" once it's cracked
           const slow = motionSkew !== null ? whySlow(h.id, drawnWall + motionSkew - motionDelay) : 0;
           const care = careAt(h.id, careT);
           const arrestNow = jailAt(h.id, careT);
@@ -2273,7 +2297,9 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
             }
             // The caption: the last two lines said, in the order they were said, and by whom
             let next: typeof caption = null;
-            if (anyScene) {
+            // None for a supply drop (owner, 23 Dec 2026: "There is no need of an extra notification in the bottom center…
+            // the bottom left already shows the notification about the supply drop"): its puzzle card is enough
+            if (anyScene && !dropScene) {
               const { icon, what } = sceneLabel(anyScene);
               next = {
                 icon,
@@ -2358,6 +2384,13 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
                   open.result = parse<{ right?: boolean; late?: boolean; outcome?: string | null }>(l[2]);
                   if (open.result?.right || open.result?.late) open.endedAt = l[0];
                 }
+              }
+              // The drop cracked while their puzzle was still open, and their game never said so (closed, offline): over at
+              // the moment it was cracked, as theirs would have shown it
+              const cracked = dropScene && latest?.drop?.claimedAt && String(latest.drop.id) === String((dropScene.data as { drop?: unknown }).drop) ? Date.parse(latest.drop.claimedAt) : null;
+              if (open && !open.endedAt && cracked !== null && cracked <= T) {
+                open.endedAt = cracked;
+                open.result = latest?.drop?.claimedBy === h.name ? { right: true, outcome: "won" } : { late: true, outcome: "claimed" };
               }
               // Shown while it's open, and a few seconds after it ends
               if (open && (!open.endedAt || T - open.endedAt < 5000)) {
@@ -2681,11 +2714,11 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
           </div>
         </div>
       )}
-      {sceneCard && caption && sceneCard.kind === "puzzle" && (
+      {sceneCard && sceneCard.kind === "puzzle" && (caption || sceneCard.drop) && (
         // The Key Trial's puzzle as they play it: centred and big too, above the caption (owner, 19 Nov 2026)
         <div
           className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center bg-ink/45 px-4 pt-[96px]"
-          style={{ bottom: 0, paddingBottom: `calc(${captionH}px + 2rem)` }}
+          style={{ bottom: 0, paddingBottom: caption ? `calc(${captionH}px + 2rem)` : riddleShown ? "5rem" : "2rem" }}
           role="status"
           aria-label="Scene card"
           data-card-centre

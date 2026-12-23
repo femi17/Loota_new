@@ -15,6 +15,7 @@ import { ADDONS, ADDON_AT, CALL_OUT_PRICE, FLAT_FIX_PRICE, KEG_CAPACITY, KEG_PRI
 import { cue, setSound, soundOn } from "@/game/sound";
 import { leaveFullscreen, playFullscreen, useCanFullscreen, useFullscreen } from "@/lib/fullscreen";
 import { SideDrawer } from "./SideDrawer";
+import { GetHelp } from "./GetHelp";
 import { BoardDrawer } from "./BoardDrawer";
 import { RepairScene, type RepairActions, type RepairJob } from "./RepairScene";
 import { RentalScene, type RentalActions, type RentalOffer } from "./RentalScene";
@@ -12204,6 +12205,8 @@ export function GameMap({
                     ✕
                   </button>
                 </div>
+                {/* Get help, first (owner, 23 Dec 2026): it goes to support@playloota.com */}
+                <GetHelp inHunt={!!huntId} />
                 <p className="text-xs font-bold uppercase tracking-wider text-gold">A hunt, step by step</p>
                 <ol className="flex flex-col gap-2">
                   {(huntStory.story

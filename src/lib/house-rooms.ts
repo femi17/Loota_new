@@ -10,7 +10,9 @@ import type { createAdminClient } from "@/lib/supabase/admin";
  */
 // Adire, Plots and Patchwork too (owner, 23 Dec 2026: categories "should never be repeated in every key location once
 // it has been given in one"): every kind the game has that a box can hold
-export const ROOM_KINDS: PuzzleKind[] = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku", "chain", "ladder", "acronyms", "adire", "plots", "patchwork"];
+// (Adire out again, 23 Dec 2026: "This adire is not clear, it is impossible to finish it": a 6×6 logic grid in 75 s on a
+// phone, and in a dark room a white square looks like an undyed one. It stays in the Key Trial.)
+export const ROOM_KINDS: PuzzleKind[] = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku", "chain", "ladder", "acronyms", "plots", "patchwork"];
 
 /** A seed from the hunter, the hunt, the key, the room and the try (the same puzzle every time they ask, a new one after
  * the time runs out, and another at the next key). */
@@ -52,7 +54,7 @@ export async function pickRoomKind(admin: ReturnType<typeof createAdminClient>, 
   ]);
   const mine = (rooms ?? []) as { key_n: number; room: number; kind: string }[];
   const kept = mine.find((r) => r.key_n === key && r.room === room)?.kind;
-  if (kept) return kept as PuzzleKind;
+  if (kept && ROOM_KINDS.includes(kept as PuzzleKind)) return kept as PuzzleKind; // (a kind since taken out of the boxes: a new one)
   const had: string[] = mine.map((r) => r.kind);
   for (const r of (runs ?? []) as unknown as { solved: number; kind: string | null; hunt_drops: { kinds: string[] } | { kinds: string[] }[] }[]) {
     const d = Array.isArray(r.hunt_drops) ? r.hunt_drops[0] : r.hunt_drops;

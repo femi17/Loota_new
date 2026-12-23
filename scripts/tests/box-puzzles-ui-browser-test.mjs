@@ -36,7 +36,7 @@ const HOUSE = { title: "Kumiko's corner by the station", style: "manor", items: 
 ] };
 
 // As src/lib/house-rooms.ts deals them (kept the same)
-const ROOM_KINDS = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku", "chain", "ladder", "acronyms"];
+const ROOM_KINDS = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku", "chain", "ladder", "acronyms", "plots", "patchwork"];
 function roomSeed(uid, hunt, key, room, attempt = 0) {
   let n = 2166136261;
   for (const ch of `${uid}:${hunt}:${key}:${room}${attempt ? `:${attempt}` : ""}`) n = Math.imul(n ^ ch.charCodeAt(0), 16777619) >>> 0;
@@ -93,12 +93,13 @@ async function round(kind, key, mode = "") {
     await c.auth.signInWithPassword({ email, password });
     context = await browser.createBrowserContext();
     const page = await context.newPage();
-    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+    // SIDEWAYS=1: a phone held sideways, as the game goes full screen on Android
+    await page.setViewport(process.env.SIDEWAYS ? { width: 844, height: 390, deviceScaleFactor: 1, isMobile: true, hasTouch: true, isLandscape: true } : { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
     const problems = [];
     page.on("pageerror", (e) => problems.push(e.message));
     await page.setCookie(...[...jar].map(([n, value]) => ({ name: n, value, domain: "localhost", path: "/" })));
     await page.evaluateOnNewDocument((hh, u) => { try { localStorage.setItem(`loota:riddle-seen:${hh}`, "1"); localStorage.setItem(`loota:welcome:${u}`, "1"); localStorage.setItem(`loota:story:${hh}:start`, "1"); } catch {} }, huntId, uid);
-    await page.goto(`http://localhost:3000/play?hunt=${huntId}`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await page.goto(`${process.env.BASE ?? "http://localhost:3000"}/play?hunt=${huntId}`, { waitUntil: "domcontentloaded", timeout: 120000 });
     const SCENE = '[aria-label="The key\'s place"]';
     const attr = (n) => page.evaluate((sel, k) => document.querySelector(sel)?.getAttribute(k), SCENE, n);
     const idle = () => until(async () => (await attr("data-busy")) === "false", 20000);
@@ -180,6 +181,29 @@ async function round(kind, key, mode = "") {
           await page.evaluate((s, k) => document.querySelector(`${s} [data-cell="${k}"]`)?.click(), B, i);
           await page.evaluate((s, d) => document.querySelector(`${s} [aria-label="Number ${d}"]`)?.click(), B, answers[i]);
         }
+      } else if (kind === "adire") {
+        // A tap dyes a square indigo, a second white (owner, 23 Dec 2026: "I click on the square but nothing is dyed")
+        const before = await page.evaluate((s) => [...document.querySelectorAll(`${s} [data-cell]`)].filter((b) => !b.disabled).map((b) => Number(b.getAttribute("data-cell"))), B);
+        if (!before.length) check("adire: some squares can be tapped", false, "every square is disabled");
+        // What a finger at each square's middle lands on (something over the board would swallow the tap)
+        const hits = await page.evaluate((s, cells) => cells.map((k) => {
+          const b = document.querySelector(`${s} [data-cell="${k}"]`);
+          const r = b.getBoundingClientRect();
+          const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return { k, w: Math.round(r.width), on: b.contains(at), top: at ? `${at.tagName}.${String(at.className).slice(0, 60)}` : "nothing" };
+        }), B, before);
+        const blocked = hits.filter((h) => !h.on);
+        check("adire: a finger on each square lands on that square", blocked.length === 0, blocked.length ? `${blocked.length}/${hits.length} covered, e.g. by ${blocked[0].top}` : `square ${hits[0]?.w}px`);
+        for (const i of before) {
+          const taps = answers[i] === 1 ? 1 : 2;
+          for (let t = 0; t < taps; t++) {
+            const box = await (await page.$(`${B} [data-cell="${i}"]`)).boundingBox();
+            await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+            await wait(120);
+          }
+        }
+        const dyed = await page.evaluate((s) => [...document.querySelectorAll(`${s} [data-cell]`)].filter((b) => /not dyed/.test(b.getAttribute("aria-label") ?? "")).length, B);
+        check("adire: every tapped square took its dye", dyed === 0, `${dyed} squares still not dyed`);
       }
       await wait(400);
     };

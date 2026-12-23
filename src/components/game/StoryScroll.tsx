@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { HuntStoryView } from "@/game/hunt";
+import { createClient } from "@/lib/supabase/client";
 
 /** The scroll remembers the chapter each hunter was reading, per hunt (a convenience: fine if storage is off). */
 const chapterKey = (hunt: string) => `loota_story_page_${hunt}`;
@@ -147,6 +148,23 @@ export function StoryScroll({ huntId, story, onClose, reload }: { huntId: string
     return () => window.removeEventListener("resize", onResize);
   }, []);
   const locked = !!c && c.paragraphs.length === 0 && c.opening.length === 0;
+  // How long this chapter is open on their screen, told every 5 s (owner, 23 Dec 2026: reaching a key's place without
+  // reading its chapter is cheating: the police, 30 min, no bail; the server counts at most the time really passed)
+  const readN = c && !locked ? c.n : null;
+  useEffect(() => {
+    if (readN == null) return;
+    const supabase = createClient();
+    const tell = () => {
+      if (document.visibilityState !== "visible") return;
+      void supabase.rpc("chapter_reading", { p_hunt: huntId, p_n: readN }).then(() => undefined); // (sent only with .then)
+    };
+    tell();
+    const t = window.setInterval(tell, 5000);
+    return () => {
+      window.clearInterval(t);
+      tell();
+    };
+  }, [huntId, readN]);
   const prev = at > 0 ? chapters[at - 1] : null;
   const next = at < chapters.length - 1 ? chapters[at + 1] : null;
 

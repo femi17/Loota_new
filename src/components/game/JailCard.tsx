@@ -46,7 +46,7 @@ export function JailCard({
             <>
               <h2 className="font-display text-2xl font-extrabold">Too fast to be fair</h2>
               <p className="text-sm text-paper/80" data-jail-cheat>
-                You named the place before anyone could have read the chapter. Hunters who already know the answers spoil the hunt for
+                You went for this key without reading its chapter first. Hunters who already know the answers spoil the hunt for
                 everyone, so it&apos;s 30 minutes in the cell, with no bail. Read each chapter, then hunt.
               </p>
             </>

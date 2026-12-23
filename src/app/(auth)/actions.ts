@@ -49,7 +49,7 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   if (checkError) return { error: "Couldn't check that hunter name. Please try again." };
   if (!available) return { error: "That hunter name isn't available. Try another." };
 
-  const origin = (await headers()).get("origin") ?? "";
+  const origin = authOrigin((await headers()).get("origin") ?? "");
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
@@ -91,6 +91,14 @@ export async function logOut() {
 }
 
 /**
+ * Where an email link may send the player back to. Supabase only sends players to addresses on its list (Authentication →
+ * URL Configuration), and www.playloota.com wasn’t on it, so every reset link fell back to the home page, with nowhere
+ * to type a new password (owner, 23 Dec 2026). playloota.com is on the list and forwards to www, path and all.
+ */
+function authOrigin(origin: string) {
+  return origin.replace(/^https:\/\/www\.playloota\.com$/, "https://playloota.com");
+}
+/**
  * "Forgot password?" (owner, 4 Dec 2026, with the Supabase email templates): emails a link that signs the player in
  * and opens /reset-password. Always the same answer, so nobody can find out which emails have accounts.
  */
@@ -98,7 +106,7 @@ export async function requestPasswordReset(_prev: AuthState, formData: FormData)
   const email = String(formData.get("email") ?? "").trim();
   if (!EMAIL.test(email)) return { error: "Enter a valid email address." };
   const supabase = await createClient();
-  const origin = (await headers()).get("origin") ?? "";
+  const origin = authOrigin((await headers()).get("origin") ?? "");
   const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${origin}/auth/confirm?next=/reset-password` });
   if (error && /rate|seconds/i.test(error.message)) return { error: "Please wait a minute before asking for another link." };
   return { message: `If ${email} has a Loota account, we've sent it a link to choose a new password. Check your inbox (and spam).` };

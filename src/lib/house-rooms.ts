@@ -1,4 +1,5 @@
 import type { PuzzleKind } from "@/game/puzzles";
+import type { createAdminClient } from "@/lib/supabase/admin";
 
 /**
  * The puzzles on the key's chest and the boxes in the town's houses (owner, 3 Nov 2026: "they complete the puzzle";
@@ -7,7 +8,9 @@ import type { PuzzleKind } from "@/game/puzzles";
  * Used by the game's server only (/api/house/room). Its own for each key too (owner, 8 Nov 2026: "I get same puzzle for
  * key 1 and key 2"), and harder from key to key ("the questions are cheap not tasking"): roomLevel.
  */
-export const ROOM_KINDS: PuzzleKind[] = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku", "chain", "ladder", "acronyms"];
+// Adire, Plots and Patchwork too (owner, 23 Dec 2026: categories "should never be repeated in every key location once
+// it has been given in one"): every kind the game has that a box can hold
+export const ROOM_KINDS: PuzzleKind[] = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku", "chain", "ladder", "acronyms", "adire", "plots", "patchwork"];
 
 /** A seed from the hunter, the hunt, the key, the room and the try (the same puzzle every time they ask, a new one after
  * the time runs out, and another at the next key). */
@@ -33,6 +36,42 @@ export function roomKind(_uid: string, hunt: string, key: number, room: number):
   const before = room === 6 ? [roomKind("", hunt, key, 1)] : room === 7 ? [roomKind("", hunt, key, 1), roomKind("", hunt, key, 6)] : [];
   while (before.includes(k)) k = kinds[(kinds.indexOf(k) + 1) % kinds.length];
   return k;
+}
+
+/**
+ * The kind of puzzle a box gives this hunter (owner, 23 Dec 2026: "It categories should never be repeated in every key
+ * location once it has been given in one"): a kind they haven't had yet in this hunt, in its boxes or its supply drops'
+ * puzzles, until they've had every kind; never one they've had at this key. A box they've opened before keeps its kind
+ * (a new try after running out of time). Among the kinds left, the hunt's own order for the key and the box, so hunters
+ * who've had the same kinds get the same one (the 8 Nov rule, where it can hold).
+ */
+export async function pickRoomKind(admin: ReturnType<typeof createAdminClient>, uid: string, hunt: string, key: number, room: number): Promise<PuzzleKind> {
+  const [{ data: rooms }, { data: runs }] = await Promise.all([
+    admin.from("house_room_puzzles").select("key_n, room, kind, created_at").eq("user_id", uid).eq("hunt_id", hunt).order("created_at"),
+    admin.from("drop_runs").select("solved, kind, hunt_drops!inner(kinds, hunt_id)").eq("user_id", uid).eq("hunt_drops.hunt_id", hunt),
+  ]);
+  const mine = (rooms ?? []) as { key_n: number; room: number; kind: string }[];
+  const kept = mine.find((r) => r.key_n === key && r.room === room)?.kind;
+  if (kept) return kept as PuzzleKind;
+  const had: string[] = mine.map((r) => r.kind);
+  for (const r of (runs ?? []) as unknown as { solved: number; kind: string | null; hunt_drops: { kinds: string[] } | { kinds: string[] }[] }[]) {
+    const d = Array.isArray(r.hunt_drops) ? r.hunt_drops[0] : r.hunt_drops;
+    had.push(...(d?.kinds ?? []).slice(0, Math.min(3, (r.solved ?? 0) + (r.kind ? 1 : 0)))); // the drop's puzzles they saw
+  }
+  const kinds = kindsAt(key);
+  const here = new Set(mine.filter((r) => r.key_n === key).map((r) => r.kind));
+  const times = (k: string) => had.filter((h) => h === k).length;
+  let left = kinds.filter((k) => !here.has(k));
+  if (!left.length) left = kinds;
+  const least = Math.min(...left.map(times));
+  left = left.filter((k) => times(k) === least);
+  // The hunt's order at this key and box: from where roomKind would start, round the list
+  const start = kinds.indexOf(roomKind("", hunt, key, room));
+  for (let i = 0; i < kinds.length; i++) {
+    const k = kinds[(start + i) % kinds.length];
+    if (left.includes(k)) return k;
+  }
+  return left[0];
 }
 
 /** How hard: never the easiest (owner, 8 Nov 2026: "the questions are cheap not tasking"), the hardest from the third key. */

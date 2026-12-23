@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { makeFreshPuzzle, puzzleCount, puzzleSeconds, puzzleTask } from "@/game/puzzles";
-import { roomKind, roomLevel, roomSeed } from "@/lib/house-rooms";
+import { pickRoomKind, roomLevel, roomSeed } from "@/lib/house-rooms";
 import { puzzleFor } from "@/lib/puzzle-for";
 import { rememberPuzzle, seenInBoxes } from "@/lib/seen-puzzles";
 import { withAids } from "@/lib/aids";
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   // The key the hunter is at (house_room_try has checked they're inside its building): a puzzle of its own.
   const { data: hp } = await admin.from("hunt_players").select("house_key, keys_held").eq("hunt_id", body.hunt).eq("user_id", uid).single();
   const key = hp?.house_key ?? (hp?.keys_held ?? 0) + 1;
-  const kind = roomKind(uid, body.hunt, key, room);
+  const kind = await pickRoomKind(admin, uid, body.hunt, key, room); // one they haven't had yet in this hunt
   const level = roomLevel(key);
   // `peek`: what the box holds, before its clock starts (owner, 21 Dec 2026: the category and the time, "with a push
   // start button"). Only for a new puzzle: one already under way (a reload) opens straight back into it.

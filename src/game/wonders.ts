@@ -68,8 +68,8 @@ export const WONDERS: Record<WonderId, { name: string; icon: string; effect: str
   phantom_cloak: {
     name: "the Phantom Cloak",
     icon: "🧥",
-    effect: "For the rest of a hunt, invisible on the map and the broadcast; untouched by every Wonder but the Cataclysm.",
-    boast: "a cloak that makes you a ghost for a whole hunt",
+    effect: "For an hour, invisible on the map and the broadcast; untouched by every Wonder but the Cataclysm.",
+    boast: "a cloak that makes you a ghost for an hour",
   },
   carpet_of_kings: {
     name: "the Carpet of Kings",

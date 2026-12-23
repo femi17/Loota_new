@@ -405,7 +405,7 @@ The prize is never real money. It is a **Wonder**: a relic so strong that every 
 | The Eye of the Djinn | For 10 minutes, see every hunter on the map and the area of the key each is chasing. |
 | The Hourglass of Ages | Freezes every other hunter in place for 3 minutes. |
 | The Master Key | Opens one key without its trial (the place must still be found and reached). |
-| The Phantom Cloak | For the rest of the hunt: off other players' maps and the broadcast, unseen by the Eye, and untouched by every Wonder except the Cataclysm. |
+| The Phantom Cloak | For an hour (owner, 23 Dec 2026; was the rest of the hunt): off other players' maps and the broadcast, unseen by the Eye, and untouched by every Wonder except the Cataclysm. |
 | The Carpet of Kings | One instant flight to anywhere in the world (a place search), on foot, any time; set down on the nearest road. |
 | The Thief's Hand | Takes the latest key from every hunter within 1 km and keeps one of them. |
 | The Djinn's Bargain | Swap places on the map with the hunter in the lead. |

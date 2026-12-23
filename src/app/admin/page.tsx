@@ -37,6 +37,9 @@ export default function AdminPage({ searchParams }: { searchParams: SearchParams
           <Link href="/admin/prizes" className="text-sm font-bold text-gold">
             Prizes
           </Link>
+          <Link href="/admin/spending" className="text-sm font-bold text-gold">
+            Spending
+          </Link>
           <Link href="/admin/questions" className="text-sm font-bold text-gold">
             Questions
           </Link>

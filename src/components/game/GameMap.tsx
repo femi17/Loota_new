@@ -323,8 +323,18 @@ const HERE_TAP_MS = 600;
 type StatusPill = { id: string; icon: ReactNode; badge: string | null; tone: string; call: boolean; label: string; place?: string };
 /** How long a new status card shows in full on a phone before folding to its icon. */
 const CARD_PEEK_MS = 4000;
+/** Cards open at once down the left on a phone (owner, 23 Dec 2026): the rest wait as icons. */
+const MAX_LEFT_CARDS = 3;
 const PHONE_QUERY = "(max-width: 600px)";
 const isPhone = () => window.matchMedia(PHONE_QUERY).matches;
+/** A phone held sideways: short and touch. It keeps the laptop layout, but the cards down the left still stop at three. */
+const SIDEWAYS_QUERY = "(max-height: 500px) and (pointer: coarse)";
+const isSideways = () => window.matchMedia(SIDEWAYS_QUERY).matches;
+function onSidewaysChange(fn: () => void) {
+  const q = window.matchMedia(SIDEWAYS_QUERY);
+  q.addEventListener("change", fn);
+  return () => q.removeEventListener("change", fn);
+}
 function onPhoneChange(fn: () => void) {
   const q = window.matchMedia(PHONE_QUERY);
   q.addEventListener("change", fn);
@@ -925,7 +935,19 @@ export function GameMap({
        * On a phone the hunter rides low on the screen, two-thirds of the way down, so more of the road ahead shows
        * (owner, 28 Oct 2026: "we are too close to the front"); a laptop's screen is big enough to keep them centred.
        */
-      const chasePad = () => ({ top: small ? Math.round(window.innerHeight * 0.34) : 0, bottom: 0, left: 0, right: 0 });
+      // Where the hunter stands on the screen (owner, 23 Dec 2026: "on mobile, can you move the avatar backward a little
+      // more… when the notification icons for the slow traffic, weather etc extends, there is little room to see the
+      // front"): lower on a phone, so more of the way ahead shows under the chips and cards at the top. 73% of the way
+      // down held upright (was 67%), 62% held sideways (was the middle), the middle on a laptop. Asked each frame, so it
+      // follows the phone as it turns.
+      const coarse = window.matchMedia("(pointer: coarse)");
+      const chasePad = () => {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const phone = w <= 600 || (h <= 500 && coarse.matches);
+        const at = !phone ? 0.5 : h > w ? 0.73 : 0.62;
+        return { top: Math.round((2 * at - 1) * h), bottom: 0, left: 0, right: 0 };
+      };
       // Mouse and keyboard, or touch: the hints describe the controls the player has.
       const traveller = movement.createTraveller({ lng: startLng, lat: startLat }, startMode);
 
@@ -1026,6 +1048,12 @@ export function GameMap({
           __lootaOthers: () => [...others.keys()],
           // Where each one is drawn this frame (scripts/tests/others-smooth-browser-test.mjs)
           __lootaOthersAt: () => [...others].map(([id, o]) => ({ id, lng: o.entity.lng, lat: o.entity.lat })),
+          // A Radar on, and a warning card, without a relic or a long walk (scripts/tests/left-cards-browser-test.mjs)
+          __lootaRadarFor: (s: number) => {
+            radarUntil = Date.now() + s * 1000;
+            lastRadarPing = Infinity; // the server isn't asked (it would say there's none)
+          },
+          __lootaAdvice: (title: string) => setHud((h) => ({ ...h, advice: { key: "test", title, text: title, where: null, place: null } })),
           __lootaShowdown: () => sdView,
           __lootaCrowd: () => ({ heard: heard.size, shown: others.size, aside: [...others.values()].filter((o) => o.aside.e || o.aside.n).length }),
           // A police chase: how it stands, and a test steering it: the police blind, their time seeing you (scripts/tests/police-chase-browser-test.mjs)
@@ -11363,6 +11391,7 @@ export function GameMap({
   // icon and the time badge"). One card opens at a time: the one tapped, else one waiting for the player (Get in,
   // Board), else a new one for a few seconds so it's noticed.
   const phone = useSyncExternalStore(onPhoneChange, isPhone, () => false);
+  const sideways = useSyncExternalStore(onSidewaysChange, isSideways, () => false);
   const statusCards: StatusPill[] = [];
   if (hud.journey && !inside && !hud.ride && !hud.care)
     statusCards.push({
@@ -11413,6 +11442,7 @@ export function GameMap({
     });
   const cardIds = statusCards.map((c) => c.id).join("|");
   const [cardChoice, setCardChoice] = useState<string | null>(null); // tapped open, or "none" (all folded)
+  const [noticePick, setNoticePick] = useState<string | null>(null); // a card tapped open from its icon (MAX_LEFT_CARDS)
   const [cardPeek, setCardPeek] = useState<string | null>(null);
   const seenCards = useRef<string[]>([]);
   useEffect(() => {
@@ -11432,6 +11462,24 @@ export function GameMap({
       : (statusCards.find((c) => c.id === cardChoice) ?? statusCards.find((c) => c.call) ?? statusCards.find((c) => c.id === cardPeek))?.id ?? null;
   /** Whether a status card shows in full: always on a laptop; on a phone, the one open. */
   const cardShown = (id: string) => !phone || openCard === id;
+  // Three cards at most down the left on a phone (owner, 23 Dec 2026: "the toast notification that shows on the left
+  // screen on mobile. We can limit that to 3 not to overcrowd the screen"): the status card that's open first (it may
+  // want a tap: Get in, Board, Use), then the Tracker, the Eye, the Radar and a hunt to join, in that order. The rest
+  // wait as icons in the row of icons; tapping one opens it, in place of the last one open.
+  type Notice = { id: string; icon: string; badge: string | null; label: string; tone: string };
+  const notices: Notice[] = [];
+  const left = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  if (tracker && !showdown) notices.push({ id: "tracker", icon: "🎯", badge: String(tracker.holders.length), label: "Tracker", tone: "bg-ink ring-1 ring-[#FF4D6D]" });
+  if (hud.wonders.eye) notices.push({ id: "eye", icon: "👁", badge: left(hud.wonders.eye.seconds), label: "The Eye of the Djinn", tone: "bg-[#2A1747] ring-1 ring-[#9B5DE5]" });
+  if (hud.radar) notices.push({ id: "radar", icon: "📡", badge: left(hud.radar.secondsLeft), label: "Radar", tone: "bg-[#3B2F0A] ring-1 ring-gold" });
+  if (!huntId && openHunt && !inviteOff && !inside && !touring && !helpOpen) notices.push({ id: "invite", icon: "🔑", badge: "Join", label: "A hunt is live", tone: "bg-ink ring-1 ring-gold" });
+  // (held sideways the status cards all show, so they count against the three)
+  const noticeRoom = phone ? Math.max(0, MAX_LEFT_CARDS - (openCard ? 1 : 0)) : sideways ? Math.max(0, MAX_LEFT_CARDS - statusCards.length) : notices.length;
+  const noticeOrder = noticePick ? [...notices.filter((n) => n.id === noticePick), ...notices.filter((n) => n.id !== noticePick)] : notices;
+  const noticesOpen = new Set(noticeOrder.slice(0, noticeRoom).map((n) => n.id));
+  const noticesFolded = notices.filter((n) => !noticesOpen.has(n.id));
+  /** Whether one of those cards shows in full: always on a laptop; on a phone, upright or sideways, three at most. */
+  const noticeShown = (id: string) => noticesOpen.has(id);
 
   if (failed) {
     return (
@@ -11745,6 +11793,7 @@ export function GameMap({
                   )
                 )}
                 {hud.wonders.eye &&
+                  noticeShown("eye") &&
                   (() => {
                     const eye = hud.wonders.eye;
                     const h = eye.hunter;
@@ -11804,7 +11853,7 @@ export function GameMap({
                       </div>
                     );
                   })()}
-                {hud.radar && (
+                {hud.radar && noticeShown("radar") && (
                   <div className={`${chip} bg-[#3B2F0A] text-paper ring-1 ring-gold`} aria-label="Radar">
                     <span className="text-gold">Radar</span>
                     {hud.radar.relic ? (
@@ -11906,9 +11955,9 @@ export function GameMap({
             )}
 
             {/* On a phone: the status cards as icons with a badge; tap one to open it (the cards below). */}
-            {phone && statusCards.length > 0 && (
+            {((phone && statusCards.length > 0) || noticesFolded.length > 0) && (
               <div className="flex flex-wrap items-center gap-1.5" aria-label="What's going on">
-                {statusCards.map((c) => (
+                {phone && statusCards.map((c) => (
                   <button
                     key={c.id}
                     type="button"
@@ -11934,6 +11983,21 @@ export function GameMap({
                     ) : (
                       c.badge && <span className="text-xs tabular-nums">{c.badge}</span>
                     )}
+                  </button>
+                ))}
+                {noticesFolded.map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    data-notice-pill={n.id}
+                    onClick={() => setNoticePick(n.id)}
+                    aria-label={`${n.label}${n.badge ? ` · ${n.badge}` : ""}`}
+                    className={`pointer-events-auto flex min-h-9 items-center gap-1 rounded-full px-2.5 text-sm font-bold text-paper shadow-lg ${n.tone}`}
+                  >
+                    <span className="flex items-center text-base leading-none" aria-hidden="true">
+                      {n.icon}
+                    </span>
+                    {n.badge && <span className="text-xs tabular-nums">{n.badge}</span>}
                   </button>
                 ))}
               </div>
@@ -12273,7 +12337,7 @@ export function GameMap({
             <UpdateBanner />
             {penalty && <PenaltyCard penalty={penalty} onClose={() => setPenalty(null)} />}
             {hud.jail && <JailCard jail={hud.jail} coins={hud.coins} onBail={() => actions.current?.payBail()} />}
-            {tracker && !showdown && <TrackerCard holders={tracker.holders} until={tracker.until} mapBearing={mapBearing} chasing={chasing} onChase={sdApi.chase} onStop={sdApi.stopChase} />}
+            {tracker && !showdown && noticeShown("tracker") && <TrackerCard holders={tracker.holders} until={tracker.until} mapBearing={mapBearing} chasing={chasing} onChase={sdApi.chase} onStop={sdApi.stopChase} />}
             {!showdown && challengeable.length > 0 && <ChallengeBar targets={challengeable} stake={50} busy={hud.busy} onChallenge={(id) => void sdApi.challenge(id)} />}
             {showdown && <ShowdownPanel view={showdown.view} skew={showdown.skew} api={sdApi} />}
             {mirrorView && <MirrorOverlays view={mirrorView} api={mirrorApi} look={look} />}
@@ -12367,7 +12431,7 @@ export function GameMap({
 
             {/* The hunt (riddle, keys, Search here) */}
             {/* (Out of the way in a scene, but kept: its race news and timers carry on.) */}
-            {!huntId && openHunt && !inviteOff && !inside && !touring && !helpOpen && <HuntInvite hunt={openHunt} onDismiss={() => setInviteOff(true)} />}
+            {!huntId && openHunt && !inviteOff && !inside && !touring && !helpOpen && noticeShown("invite") && <HuntInvite hunt={openHunt} onDismiss={() => setInviteOff(true)} />}
             {huntId && huntShown && (
               <div className={inside && inside !== "trial" ? "hidden" : "contents"}>
                 <HuntPanel huntId={huntId} username={username} actions={huntActions} onHide={hideHunt} scene={inside === "trial"} keeper={trialKeeper} inArea={!!hud.heat} storyHunt={!!huntStory.story} />

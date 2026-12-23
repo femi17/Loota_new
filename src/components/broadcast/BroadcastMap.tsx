@@ -831,12 +831,31 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
       let lastWhy = 0;
       /** The hunter followed: the server sends all of them (and their motion) whatever their place (broadcast_state). */
       const followedId = () => (viewRef.current.kind === "follow" ? viewRef.current.id : null);
+      // One question at a time, and fewer when the server is slow (23 Dec 2026: the 1 s poll used to pile up behind a busy
+      // database, making a slowdown worse).
+      let motionAsking = false;
+      let motionNextAt = 0;
       async function pollMotion() {
+        if (disposed || motionAsking || Date.now() < motionNextAt) return;
+        motionAsking = true;
+        const t0 = Date.now();
+        let ok = false;
+        try {
+          ok = await pollMotionOnce();
+        } catch {
+          ok = false;
+        } finally {
+          motionAsking = false;
+          const took = Date.now() - t0;
+          motionNextAt = Date.now() + (!ok ? Math.min(15_000, Math.max(2000, took * 2)) : took > 1500 ? Math.min(10_000, took * 2) : 0);
+        }
+      }
+      async function pollMotionOnce(): Promise<boolean> {
         const t0 = Date.now();
         const { data } = await supabase.rpc("broadcast_motion", { p_hunt: huntId, p_follow: followedId() });
         const t1 = Date.now();
         const r = data as { now: number; hunters: { id: string; way: number; keys: Key[]; mode: Mode }[]; scenes?: Scene[] } | null;
-        if (disposed || !r) return;
+        if (disposed || !r) return !!r;
         const sample = r.now - (t0 + t1) / 2;
         motionReplies++;
         if (motionSkew === null || (motionReplies <= 5 && t1 - t0 < motionRtt)) motionSkew = sample;
@@ -873,6 +892,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
         }
         const listed = new Set((r.scenes ?? []).map((sc) => sc.id));
         for (const id of [...scenes.keys()]) if (!listed.has(id)) scenes.delete(id);
+        return true;
       }
       void pollMotion();
       const motionTimer = window.setInterval(() => void pollMotion(), MOTION_POLL_MS);
@@ -1208,15 +1228,33 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
       const finishedSeen = new Set<string>(); // hunters already finished (those finished before the show opened: no cheer)
       let first = true;
       let misses = 0; // in a row, before the first answer
+      // One at a time too, and spaced out while the server is slow or failing (23 Dec 2026).
+      let stateAsking = false;
+      let stateNextAt = 0;
       async function poll() {
+        if (disposed || stateAsking || Date.now() < stateNextAt) return;
+        stateAsking = true;
+        const t0 = Date.now();
+        let ok = false;
+        try {
+          ok = await pollOnce();
+        } catch {
+          ok = false;
+        } finally {
+          stateAsking = false;
+          const took = Date.now() - t0;
+          stateNextAt = Date.now() + (!ok ? Math.min(20_000, Math.max(4000, took * 2)) : took > 3000 ? Math.min(15_000, took * 2) : 0);
+        }
+      }
+      async function pollOnce(): Promise<boolean> {
         const { data, error } = await supabase.rpc("broadcast_state", { p_hunt: huntId, p_follow: followedId() });
-        if (disposed) return;
+        if (disposed) return true;
         if (error || !data) {
           // Only when it's refused (not the owner), the hunt isn't there, or it's failed a minute running: a slow or busy
           // moment (a timeout) is tried again at the next poll, not the end of the broadcast
           misses++;
           if (first && (!error || /Owner only/i.test(error.message ?? "") || misses >= 15)) setFailed(true);
-          return;
+          return false;
         }
         misses = 0;
         if (first) setFailed(false);
@@ -1324,12 +1362,13 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
         narratorRef.current?.observe(latest, fresh, first);
         if (first) {
           first = false;
-          return; // events from before the broadcast opened don't get banners
+          return true; // events from before the broadcast opened don't get banners
         }
         // Banners, oldest first, one after another (several can happen in one poll); joins are the least exciting.
         const big = fresh.filter((e) => e.kind !== "joined");
         queue.push(...(big.length ? big : fresh.slice(0, 1)).reverse());
         if (!showing) nextBanner();
+        return true;
       }
       const queue: ShowEvent[] = [];
       let showing = false;

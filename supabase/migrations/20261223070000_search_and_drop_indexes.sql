@@ -9,3 +9,6 @@ create index concurrently if not exists places_name_trgm on public.places using 
 create index concurrently if not exists cruise_drops_cell_expires on public.cruise_drops (cell, expires_at);
 
 -- Also run once by hand (not repeated here): cron.job_run_details older than 7 days deleted (19k rows since 3 Dec).
+
+-- Nightly at 03:30 UTC (owner said yes): keep only the last 7 days of scheduled-job history.
+select cron.schedule('cron-history-trim', '30 3 * * *', $$delete from cron.job_run_details where end_time < now() - interval '7 days'$$);

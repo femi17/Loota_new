@@ -225,7 +225,15 @@ type Hud = {
   wonders: {
     frozen: number | null;
     sand: { seconds: number; by: string | null } | null;
-    eye: { seconds: number; hunters: { name: string; keysHeld: number; metres: number; bearing: number }[] } | null;
+    /** The Eye of the Djinn: one hunter at a time, leaders first (`index` of `total`, `dwell` s each, since `since`). */
+    eye: {
+      seconds: number;
+      total: number;
+      index: number;
+      dwell: number;
+      since: number;
+      hunter: { name: string; keysHeld: number; coins: number | null; metres: number; bearing: number; where: string | null } | null;
+    } | null;
     cloaked: boolean;
     mirrored: boolean;
   };
@@ -438,6 +446,8 @@ export function GameMap({
     toggleDrive: () => void;
     /** Out of the cell at once, for the bail (the idling law). */
     payBail: () => void;
+    /** The Eye of the Djinn: the next (1) or the last (-1) hunter. */
+    eyeStep: (by: number) => void;
     /** A police chase: hide where they are (a market, a buka, a park), or the way to the nearest place to hide. */
     chaseHide: () => void;
     chaseToHide: () => void;
@@ -2743,6 +2753,7 @@ export function GameMap({
         getOff: () => void getOff(),
         getOut: () => void getOut(),
         payBail: () => void payBail(),
+        eyeStep: (by) => eyeStep(by),
         chaseHide: () => chaseHide(),
         chaseToHide: () => chaseToHide(),
         releaseVehicle: (id) => void releaseVehicle(id),
@@ -9185,7 +9196,15 @@ export function GameMap({
         mirrorUntil: string | null;
         drop?: DropNews | null;
       };
-      type EyeHunter = { name: string; lng: number; lat: number; keysHeld: number; chasing: { key: number; lng: number; lat: number; radiusM: number } | null };
+      type EyeHunter = {
+        id?: string;
+        name: string;
+        lng: number;
+        lat: number;
+        keysHeld: number;
+        coins?: number;
+        chasing: { key: number; lng: number; lat: number; radiusM: number } | null;
+      };
       const WONDER_POLL_MS = 8000;
       /** Wonders that move whoever they hit, and ones that take or give keys. */
       const MOVES = new Set(["cataclysm_orb", "orb_of_return", "djinns_bargain"]);
@@ -9231,6 +9250,47 @@ export function GameMap({
       let eyeUntil = 0;
       let eyeAt = -Infinity;
       let eyeSeen: EyeHunter[] = [];
+      // One at a time (owner, 23 Dec 2026: "what if we have 50 users… it just run through each user, one at a time showing
+      // the state or street name they are in and the number of keys they have, and the total coins… for like 20sec
+      // each"): leaders first, in a fixed turn (newcomers join the end, so no one jumps about), 20 s each, less when
+      // there are more than 30 so everyone comes up in the Eye's 10 minutes (8 s at least); ◀ ▶ to look sooner.
+      let eyeOrder: string[] = [];
+      let eyeIdx = 0;
+      let eyeShownAt = 0; // Date.now() the one shown came up
+      const eyeKey = (h: EyeHunter) => h.id ?? h.name;
+      const eyeDwell = () => Math.round(Math.min(20, Math.max(8, 600 / Math.max(1, eyeOrder.length))));
+      /** Where they are, in words ("Allen Avenue, Ikeja, Lagos"): per ~100 m square, and the last known for each. */
+      const eyeWhere = new Map<string, string | null>();
+      const eyeLastWhere = new Map<string, string>();
+      let eyeWhereAsking = false;
+      const whereSquare = (h: EyeHunter) => `${h.lng.toFixed(3)},${h.lat.toFixed(3)}`;
+      function askWhere(h: EyeHunter) {
+        const sq = whereSquare(h);
+        const known = eyeWhere.get(sq);
+        if (known) eyeLastWhere.set(eyeKey(h), known);
+        if (eyeWhereAsking || eyeWhere.has(sq)) return;
+        eyeWhereAsking = true;
+        fetch(`/api/world/where?lng=${h.lng.toFixed(5)}&lat=${h.lat.toFixed(5)}`)
+          .then((r) => (r.ok ? (r.json() as Promise<{ where?: string | null }>) : null))
+          .then((d) => {
+            eyeWhere.set(sq, d?.where ?? null);
+            if (d?.where) eyeLastWhere.set(eyeKey(h), d.where);
+          })
+          .catch(() => eyeWhere.set(sq, null))
+          .finally(() => {
+            eyeWhereAsking = false;
+            if (eyeWhere.size > 2000) eyeWhere.clear();
+            if (!disposed) showWonders();
+          });
+      }
+      function eyeStep(by: number) {
+        const n = eyeOrder.length;
+        if (!n) return;
+        eyeIdx = (((eyeIdx + by) % n) + n) % n;
+        eyeShownAt = Date.now();
+        drawEye();
+        showWonders();
+      }
       let lastWonderHud = 0;
       const banners: { icon: string; text: string; hit: boolean; flash: boolean }[] = [];
       let bannerN = 0;
@@ -9806,6 +9866,25 @@ export function GameMap({
         const { data } = await supabase.rpc("eye_view");
         if (disposed) return;
         eyeSeen = (data ?? []) as EyeHunter[];
+        const ranked = [...eyeSeen]
+          .sort((a, b) => b.keysHeld - a.keysHeld || (b.coins ?? 0) - (a.coins ?? 0) || a.name.localeCompare(b.name))
+          .map(eyeKey);
+        if (!eyeOrder.length) {
+          eyeOrder = ranked;
+          eyeIdx = 0;
+          eyeShownAt = Date.now();
+        } else {
+          const here = new Set(ranked);
+          const shown = eyeOrder[eyeIdx];
+          const had = new Set(eyeOrder);
+          eyeOrder = [...eyeOrder.filter((k) => here.has(k)), ...ranked.filter((k) => !had.has(k))];
+          const at = shown ? eyeOrder.indexOf(shown) : -1;
+          if (at >= 0) eyeIdx = at;
+          else {
+            eyeIdx = eyeOrder.length ? Math.min(eyeIdx, eyeOrder.length - 1) : 0; // they left: the next one, now
+            eyeShownAt = Date.now();
+          }
+        }
         drawEye();
       }
       const ringAround = (lng: number, lat: number, r: number) =>
@@ -9819,7 +9898,8 @@ export function GameMap({
         const features: GeoJSON.Feature[] = [];
         const areas = new Set<number>();
         for (const h of eyeSeen) {
-          features.push({ type: "Feature", properties: { label: `${h.name} · ${h.keysHeld} keys` }, geometry: { type: "Point", coordinates: [h.lng, h.lat] } });
+          const focus = eyeOrder[eyeIdx] === eyeKey(h) ? 1 : 0;
+          features.push({ type: "Feature", properties: { label: `${h.name} · ${h.keysHeld} keys`, focus, rank: 1 - focus }, geometry: { type: "Point", coordinates: [h.lng, h.lat] } });
           const c = h.chasing;
           if (c && !areas.has(c.key)) {
             areas.add(c.key);
@@ -9827,6 +9907,35 @@ export function GameMap({
           }
         }
         source.setData({ type: "FeatureCollection", features });
+      }
+
+      /** The Eye's card: whose turn it is (moving on when their time is up), where they are, their keys and coins. */
+      function eyeCard(here: [number, number]): NonNullable<Hud["wonders"]["eye"]> {
+        const n = eyeOrder.length;
+        if (n && Date.now() - eyeShownAt >= eyeDwell() * 1000) {
+          eyeIdx = (eyeIdx + 1) % n;
+          eyeShownAt = Date.now();
+          drawEye();
+        }
+        const h = n ? eyeSeen.find((x) => eyeKey(x) === eyeOrder[eyeIdx]) : undefined;
+        if (h) askWhere(h);
+        return {
+          seconds: Math.max(0, Math.ceil((eyeUntil - Date.now()) / 1000)),
+          total: n,
+          index: n ? eyeIdx + 1 : 0,
+          dwell: eyeDwell(),
+          since: eyeShownAt,
+          hunter: h
+            ? {
+                name: h.name,
+                keysHeld: h.keysHeld,
+                coins: typeof h.coins === "number" ? h.coins : null,
+                metres: Math.round(geo.distanceM(here, [h.lng, h.lat])),
+                bearing: Math.round(geo.compassFromHeading(geo.headingOf(here, [h.lng, h.lat])) - map.getBearing()),
+                where: eyeWhere.get(whereSquare(h)) ?? eyeLastWhere.get(eyeKey(h)) ?? null,
+              }
+            : null,
+        };
       }
 
       function showWonders() {
@@ -9840,20 +9949,7 @@ export function GameMap({
         const view: Hud["wonders"] = {
           frozen: left(frozenUntil) || null,
           sand: sandLeft ? { seconds: sandLeft, by: sandBy } : null,
-          eye: left(eyeUntil)
-            ? {
-                seconds: left(eyeUntil),
-                hunters: eyeSeen
-                  .map((h) => ({
-                    name: h.name,
-                    keysHeld: h.keysHeld,
-                    metres: Math.round(geo.distanceM(here, [h.lng, h.lat])),
-                    bearing: Math.round(geo.compassFromHeading(geo.headingOf(here, [h.lng, h.lat])) - map.getBearing()),
-                  }))
-                  .sort((a, b) => a.metres - b.metres)
-                  .slice(0, 5),
-              }
-            : null,
+          eye: left(eyeUntil) ? eyeCard(here) : null,
           cloaked: Date.now() < cloakedUntil,
           mirrored: Date.now() < mirroredUntil,
         };
@@ -9867,6 +9963,8 @@ export function GameMap({
         if (eyeOpen && now - eyeAt > 5000) void lookWithEye();
         if (!eyeOpen && eyeSeen.length) {
           eyeSeen = [];
+          eyeOrder = [];
+          eyeIdx = 0;
           drawEye();
         }
         if (now - lastWonderHud > 1000) {
@@ -11113,15 +11211,20 @@ export function GameMap({
           type: "circle",
           source: "eye",
           filter: isHunter,
-          paint: { "circle-radius": 7, "circle-color": "#9B5DE5", "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2 },
+          paint: {
+            "circle-radius": ["case", ["==", ["get", "focus"], 1], 10, 7],
+            "circle-color": ["case", ["==", ["get", "focus"], 1], "#F4B41A", "#9B5DE5"],
+            "circle-stroke-color": "#FFFFFF",
+            "circle-stroke-width": 2,
+          },
         });
         map.addLayer({
           id: "eye-name",
           type: "symbol",
           source: "eye",
           filter: isHunter,
-          layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 12, "text-offset": [0, 1.2], "text-anchor": "top" },
-          paint: { "text-color": "#FFFFFF", "text-halo-color": "#2A1747", "text-halo-width": 2 },
+          layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 12, "text-offset": [0, 1.2], "text-anchor": "top", "symbol-sort-key": ["get", "rank"] },
+          paint: { "text-color": ["case", ["==", ["get", "focus"], 1], "#FFD45C", "#FFFFFF"], "text-halo-color": "#2A1747", "text-halo-width": 2 },
         });
         // A supply drop: the zone, the column of light, its name
         map.addSource("drop", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -11641,28 +11744,66 @@ export function GameMap({
                     </div>
                   )
                 )}
-                {hud.wonders.eye && (
-                  <div className="pointer-events-auto flex w-full max-w-xs flex-col gap-1 rounded-lg bg-[#2A1747] px-2.5 py-2 text-xs font-bold text-paper ring-1 ring-[#9B5DE5]" aria-label="The Eye of the Djinn">
-                    <span className="flex items-center gap-1.5 text-[#C3A6FF]">
-                      <span aria-hidden="true">👁</span> The Eye sees · {mmss(hud.wonders.eye.seconds)}
-                    </span>
-                    {hud.wonders.eye.hunters.length === 0 ? (
-                      <span className="font-semibold text-paper/70">No other hunter in the hunt</span>
-                    ) : (
-                      hud.wonders.eye.hunters.map((h, i) => (
-                        <span key={i} className="flex items-center gap-1.5">
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="#C3A6FF" aria-hidden="true" style={{ transform: `rotate(${h.bearing}deg)` }}>
-                            <path d="M12 2l6 18-6-4-6 4z" />
-                          </svg>
-                          <span className="truncate">{h.name}</span>
-                          <span className="font-semibold text-paper/70">
-                            {distanceText(h.metres)} · {h.keysHeld} {h.keysHeld === 1 ? "key" : "keys"}
-                          </span>
+                {hud.wonders.eye &&
+                  (() => {
+                    const eye = hud.wonders.eye;
+                    const h = eye.hunter;
+                    return (
+                      <div
+                        className="pointer-events-auto flex w-[17.5rem] max-w-full flex-col gap-1 rounded-lg bg-[#2A1747] px-2.5 py-2 text-xs font-bold text-paper ring-1 ring-[#9B5DE5]"
+                        aria-label="The Eye of the Djinn"
+                        data-eye-card
+                      >
+                        <span className="flex items-center gap-1.5 text-[#C3A6FF]">
+                          <span aria-hidden="true">👁</span>
+                          <span>The Eye sees · {mmss(eye.seconds)}</span>
+                          {eye.total > 0 && (
+                            <span className="ml-auto tabular-nums text-paper/70" data-eye-count>
+                              {eye.index} of {eye.total}
+                            </span>
+                          )}
                         </span>
-                      ))
-                    )}
-                  </div>
-                )}
+                        {!h ? (
+                          <span className="font-semibold text-paper/70">No other hunter in the hunt</span>
+                        ) : (
+                          <>
+                            <span className="flex items-center gap-1.5">
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="#C3A6FF" aria-hidden="true" className="shrink-0" style={{ transform: `rotate(${h.bearing}deg)` }}>
+                                <path d="M12 2l6 18-6-4-6 4z" />
+                              </svg>
+                              <span className="min-w-0 flex-1 truncate text-sm" data-eye-name>
+                                {h.name}
+                              </span>
+                              <span className="shrink-0 text-gold" data-eye-keys>
+                                🗝 {h.keysHeld} {h.keysHeld === 1 ? "key" : "keys"}
+                              </span>
+                            </span>
+                            <span className="truncate font-semibold text-paper/85" data-eye-where>
+                              📍 {h.where ?? "Looking…"}
+                            </span>
+                            <span className="flex items-center gap-1.5 font-semibold text-paper/80">
+                              <span data-eye-coins>🪙 {h.coins === null ? "?" : h.coins.toLocaleString()} coins</span>
+                              <span className="truncate text-paper/60">· {distanceText(h.metres)} away</span>
+                              {eye.total > 1 && (
+                                <span className="ml-auto flex shrink-0 gap-1">
+                                  <button type="button" onClick={() => actions.current?.eyeStep(-1)} aria-label="The hunter before" className="grid h-7 w-7 place-items-center rounded-full bg-paper/10 text-paper">
+                                    ◀
+                                  </button>
+                                  <button type="button" onClick={() => actions.current?.eyeStep(1)} aria-label="The next hunter" className="grid h-7 w-7 place-items-center rounded-full bg-paper/10 text-paper" data-eye-next>
+                                    ▶
+                                  </button>
+                                </span>
+                              )}
+                            </span>
+                            {/* Their time on the card, running down */}
+                            <span className="h-0.5 overflow-hidden rounded bg-paper/15" aria-hidden="true">
+                              <span key={eye.since} className="loota-dodge-bar block h-full bg-[#C3A6FF]" style={{ animationDuration: `${eye.dwell}s` }} />
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })()}
                 {hud.radar && (
                   <div className={`${chip} bg-[#3B2F0A] text-paper ring-1 ring-gold`} aria-label="Radar">
                     <span className="text-gold">Radar</span>

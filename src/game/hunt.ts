@@ -208,6 +208,23 @@ export const CATEGORY_NAMES: Record<TrialCategory, string> = {
   logic: "Logic puzzles",
 };
 
+/** A key's time on the leaderboards (owner, 23 Dec 2026: "readable terms like 11:30s"): m:ss, h:mm:ss past an hour. */
+export function keyTime(seconds: number) {
+  const s = Math.max(0, Math.round(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}s` : `${m}:${ss}s`;
+}
+
+/** Each hunter's time per key (hunt_key_times), by user id and by name (hunt_board rows carry only the name). */
+export type KeyTimes = { id: string; name: string; times: number[] }[];
+
+/** "K1 11:30s · K2 8:05s" under a name on a leaderboard. */
+export function keyTimesLine(times: number[] | undefined) {
+  return (times ?? []).map((t, i) => `K${i + 1} ${keyTime(t)}`).join(" · ");
+}
+
 /** "1st", "2nd", "3rd", "4th"… */
 export function ordinal(n: number) {
   const rest = n % 100;

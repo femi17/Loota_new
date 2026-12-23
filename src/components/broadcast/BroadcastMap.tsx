@@ -7,7 +7,7 @@ import { keeperLook, normalizeLook } from "@/lib/avatar";
 import { hunterFigureSvg } from "@/lib/hunter-figure-svg";
 import { daylight } from "@/game/clock";
 import { WEATHER_CREDIT, weatherDim, weatherIcon, weatherWords, type Weather } from "@/game/weather";
-import { ordinal } from "@/game/hunt";
+import { keyTimesLine, ordinal, type KeyTimes } from "@/game/hunt";
 import { baseSpeed, type Mode } from "@/game/movement";
 import { TRAIN_CARS, alongPath, busZoom, cumulativeOf, trainAlong, trainZoom } from "@/game/transit";
 import { foldAttribution } from "@/game/attribution";
@@ -272,6 +272,30 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
   const [controls, setControls] = useState(true);
   // The leaderboard folds to its 🏆 button (folded to start with on a phone).
   const [board, setBoard] = useState(true);
+  /** Each hunter's time per key (owner, 23 Dec 2026), under their name: asked every 30 s while the board is open. */
+  const [keyTimes, setKeyTimes] = useState<Map<string, number[]>>(new Map());
+  useEffect(() => {
+    if (!board) return;
+    let gone = false;
+    let asking = false;
+    const load = async () => {
+      if (asking) return;
+      asking = true;
+      try {
+        const { createClient } = await import("@/lib/supabase/client");
+        const { data } = await createClient().rpc("hunt_key_times", { p_hunt: huntId });
+        if (!gone && data) setKeyTimes(new Map((data as KeyTimes).map((t) => [t.id, t.times])));
+      } finally {
+        asking = false;
+      }
+    };
+    void load();
+    const t = setInterval(() => void load(), 30_000);
+    return () => {
+      gone = true;
+      clearInterval(t);
+    };
+  }, [board, huntId]);
   const [now, setNow] = useState(() => Date.now());
   const [failed, setFailed] = useState(false);
   /** A hunter who has just collected the last key: confetti over the show (owner, 19 Nov 2026). */
@@ -2923,7 +2947,14 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
                     className={`flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1 text-left text-xs ${following?.id === h.id ? "bg-gold text-ink" : "hover:bg-ink-2"}`}
                   >
                     <span className="min-w-4 shrink-0 font-bold opacity-70">{i + 1}</span>
-                    <span className="min-w-0 flex-1 truncate font-bold">{h.name}</span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-bold">{h.name}</span>
+                      {!!keyTimes.get(h.id)?.length && (
+                        <span className="truncate font-mono text-[9px] tracking-tighter opacity-75" data-key-times="">
+                          {keyTimesLine(keyTimes.get(h.id))}
+                        </span>
+                      )}
+                    </span>
                     {h.inTrial && <span className="shrink-0 rounded bg-[#9B5DE5] px-1 text-[9px] font-extrabold text-white">TRIAL</span>}
                     {state.jails?.some((j) => j.userId === h.id && !j.out) && <span className="shrink-0 rounded bg-[#2F6FEB] px-1 text-[9px] font-extrabold text-white" data-cell-tag>🚔 CELL</span>}
                     <span className="shrink-0 font-mono text-[11px] tracking-tighter">{h.place ? `🏁 ${ordinal(h.place)}` : `🗝 ${h.keysHeld}/${state.hunt.keys}`}</span>

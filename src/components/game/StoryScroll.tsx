@@ -83,18 +83,17 @@ export function ScrollIcon() {
 
 type Chapter = HuntStoryView["chapters"][number];
 /**
- * The pages: one a chapter, with the opening on the same page as Chapter 1, its first clue (owner, 3 Nov 2026: "each
- * chapter should just be 1 page, no next. If next, that means you go to chapter 2").
+ * The pages: one a chapter (owner, 3 Nov 2026: "each chapter should just be 1 page, no next. If next, that means you go to
+ * chapter 2"), and the intro a page of its own before Chapter 1 (owner, 24 Dec 2026: "separate the intro from chapter 1
+ * so that it doesn't look too lengthy to read").
  */
 type Page = Chapter & { opening: string[] };
 function pagesOf(chapters: Chapter[]): Page[] {
-  const opening = chapters.find((c) => c.n === 0);
-  if (!opening || !chapters.some((c) => c.n === 1)) return chapters.map((c) => ({ ...c, opening: [] }));
-  return chapters.filter((c) => c.n !== 0).map((c) => ({ ...c, opening: c.n === 1 ? opening.paragraphs : [] }));
+  return chapters.map((c) => ({ ...c, opening: [] }));
 }
 
 const chapterName = (c: { n: number }, all: { n: number }[]) =>
-  c.n === 0 ? "Prologue" : all.length > 2 && c.n === all[all.length - 1].n ? "The end" : `Chapter ${c.n}`;
+  c.n === 0 ? "Intro" : all.length > 2 && c.n === all[all.length - 1].n ? "The end" : `Chapter ${c.n}`;
 
 const opensWhen = (iso: string) =>
   new Date(iso).toLocaleString("en-NG", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: "Africa/Lagos" });
@@ -150,7 +149,8 @@ export function StoryScroll({ huntId, story, onClose, reload }: { huntId: string
   const locked = !!c && c.paragraphs.length === 0 && c.opening.length === 0;
   // How long this chapter is open on their screen, told every 5 s (owner, 23 Dec 2026: reaching a key's place without
   // reading its chapter is cheating: the police, 30 min, no bail; the server counts at most the time really passed)
-  const readN = c && !locked ? c.n : null;
+  // (the intro's time counts for Key 1: the server weighs Key 1's reading against the intro and Chapter 1 together)
+  const readN = c && !locked ? Math.max(1, c.n) : null;
   useEffect(() => {
     if (readN == null) return;
     const supabase = createClient();

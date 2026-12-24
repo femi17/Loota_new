@@ -210,21 +210,24 @@ export const CATEGORY_NAMES: Record<TrialCategory, string> = {
   logic: "Logic puzzles",
 };
 
-/** A key's time on the leaderboards (owner, 23 Dec 2026: "readable terms like 11:30s"): m:ss, h:mm:ss past an hour. */
+/** A key's time on the leaderboards (owner, 24 Dec 2026: "only 2 digits. min:sec"): "08:05", "11:30" (minutes run on past 99). */
 export function keyTime(seconds: number) {
-  const s = Math.max(0, Math.round(seconds));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const ss = String(s % 60).padStart(2, "0");
-  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}s` : `${m}:${ss}s`;
+  const s = Math.max(0, Math.floor(seconds));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** Each hunter's time per key (hunt_key_times), by user id and by name (hunt_board rows carry only the name). */
-export type KeyTimes = { id: string; name: string; times: number[] }[];
+/**
+ * Each hunter's time per key (hunt_key_times): their finished keys' seconds, `since` (when the key they're on now began)
+ * and `done` (every key found). By user id on the broadcast, by name in the game (hunt_board rows carry only the name).
+ */
+export type KeyTime = { id: string; name: string; times: number[]; since: string; done: boolean };
+export type KeyTimes = KeyTime[];
 
-/** "K1 11:30s · K2 8:05s" under a name on a leaderboard. */
-export function keyTimesLine(times: number[] | undefined) {
-  return (times ?? []).map((t, i) => `K${i + 1} ${keyTime(t)}`).join(" · ");
+/** Seconds on the key a hunter is on now, or null (finished, or the hunt not begun). */
+export function currentKeySeconds(t: KeyTime | undefined, now: number) {
+  if (!t || t.done) return null;
+  const s = (now - Date.parse(t.since)) / 1000;
+  return s >= 0 ? s : null;
 }
 
 /** "1st", "2nd", "3rd", "4th"… */

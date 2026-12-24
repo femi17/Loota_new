@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { keyTimesLine, type BoardRow, type KeyTimes } from "@/game/hunt";
+import type { BoardRow, KeyTime, KeyTimes } from "@/game/hunt";
+import { KeyTimeChips } from "./KeyTimeChips";
 
 /** 🏆 on the map's right: the hunt's leaderboard, in the side drawer (owner, 21 Dec 2026), fresh each time it opens. */
 export function BoardDrawer({ huntId }: { huntId: string }) {
   const [supabase] = useState(() => createClient());
   const [board, setBoard] = useState<BoardRow[] | null>(null);
-  const [times, setTimes] = useState<Map<string, number[]>>(new Map());
+  const [times, setTimes] = useState<Map<string, KeyTime>>(new Map());
   useEffect(() => {
     let gone = false;
     const load = () => {
@@ -17,7 +18,7 @@ export function BoardDrawer({ huntId }: { huntId: string }) {
       });
       // Each key's time (owner, 23 Dec 2026), under each name
       void supabase.rpc("hunt_key_times", { p_hunt: huntId }).then(({ data }) => {
-        if (!gone) setTimes(new Map(((data ?? []) as KeyTimes).map((t) => [t.name, t.times])));
+        if (!gone) setTimes(new Map(((data ?? []) as KeyTimes).map((t) => [t.name, t])));
       });
     };
     load();
@@ -38,11 +39,7 @@ export function BoardDrawer({ huntId }: { huntId: string }) {
           <span className="w-6 shrink-0 text-right text-xs text-muted">{row.rank}</span>
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate">{row.username}</span>
-            {!!times.get(row.username)?.length && (
-              <span className="truncate text-[10px] font-normal text-muted" data-key-times="">
-                {keyTimesLine(times.get(row.username))}
-              </span>
-            )}
+            <KeyTimeChips t={times.get(row.username)} />
           </span>
           <span className="shrink-0 font-bold text-gold" aria-label={`${row.keysHeld} key${row.keysHeld === 1 ? "" : "s"}`}>
             🗝 {row.keysHeld}

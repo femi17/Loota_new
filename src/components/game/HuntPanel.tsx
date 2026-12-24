@@ -18,10 +18,11 @@ import {
   type AnyTrialView,
   type RiddleClock,
   type TrialView,
+  type KeyTime,
   type KeyTimes,
   huntResumesAt,
-  keyTimesLine,
 } from "@/game/hunt";
+import { KeyTimeChips } from "./KeyTimeChips";
 import type { LngLat } from "@/game/geo";
 import type { Place } from "@/game/places";
 import { PlaceSearch } from "./PlaceSearch";
@@ -168,7 +169,7 @@ export function HuntPanel({
   // The story (owner, 24 Oct 2026: the Masquerade): a beat at the start, after each key, at a relay, at the finish.
   const [story, setStory] = useState<{ lines: StoryLine[]; mood: "sly" | "cross" | "beaten" } | null>(null);
   const [board, setBoard] = useState<BoardRow[] | null>(null);
-  const [boardTimes, setBoardTimes] = useState<Map<string, number[]>>(new Map());
+  const [boardTimes, setBoardTimes] = useState<Map<string, KeyTime>>(new Map());
   const [feed, setFeed] = useState<HuntFeed | null>(null);
   // "🔥 N hunters are already in your key's area" is a hint, not a fixture (owner, 23 Dec 2026: "it should not stay,
   // treat as only a hint"): it shows for a few seconds when the count first appears or rises (or after a new key), then goes.
@@ -647,7 +648,7 @@ export function HuntPanel({
       supabase.rpc("hunt_board", { p_hunt: huntId }),
       supabase.rpc("hunt_key_times", { p_hunt: huntId }),
     ]);
-    setBoardTimes(new Map(((times ?? []) as KeyTimes).map((t) => [t.name, t.times])));
+    setBoardTimes(new Map(((times ?? []) as KeyTimes).map((t) => [t.name, t])));
     setBoard((data ?? []) as BoardRow[]);
   }
 
@@ -779,11 +780,7 @@ export function HuntPanel({
                 <li key={row.rank} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${row.me ? "bg-ink-2 font-bold" : ""}`}>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate">{row.username}</span>
-                    {!!boardTimes.get(row.username)?.length && (
-                      <span className="truncate text-[10px] font-normal text-muted" data-key-times="">
-                        {keyTimesLine(boardTimes.get(row.username))}
-                      </span>
-                    )}
+                    <KeyTimeChips t={boardTimes.get(row.username)} />
                   </span>
                   <span className="shrink-0 font-bold text-gold" aria-label={`${row.keysHeld} key${row.keysHeld === 1 ? "" : "s"}`}>
                     🗝 {row.keysHeld}

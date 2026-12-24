@@ -210,10 +210,11 @@ export const CATEGORY_NAMES: Record<TrialCategory, string> = {
   logic: "Logic puzzles",
 };
 
-/** A key's time on the leaderboards (owner, 24 Dec 2026: "only 2 digits. min:sec"): "08:05", "11:30" (minutes run on past 99). */
+/** A key's time on the leaderboards (owner, 24 Dec 2026: "lets do h:m:s, to make it more readable"): "0:04:12", "1:05:30". */
 export function keyTime(seconds: number) {
   const s = Math.max(0, Math.floor(seconds));
-  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${Math.floor(s / 3600)}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}`;
 }
 
 /**

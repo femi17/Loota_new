@@ -22,7 +22,7 @@ import {
   type KeyTimes,
   huntResumesAt,
 } from "@/game/hunt";
-import { KeyTimeChips } from "./KeyTimeChips";
+import { KeyTimer } from "./KeyTimer";
 import type { LngLat } from "@/game/geo";
 import type { Place } from "@/game/places";
 import { PlaceSearch } from "./PlaceSearch";
@@ -778,10 +778,8 @@ export function HuntPanel({
               {board.length === 0 && <li className="px-2 text-muted">No hunters yet.</li>}
               {board.map((row) => (
                 <li key={row.rank} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${row.me ? "bg-ink-2 font-bold" : ""}`}>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate">{row.username}</span>
-                    <KeyTimeChips t={boardTimes.get(row.username)} />
-                  </span>
+                  <span className="min-w-0 flex-1 truncate">{row.username}</span>
+                  <KeyTimer t={boardTimes.get(row.username)} />
                   <span className="shrink-0 font-bold text-gold" aria-label={`${row.keysHeld} key${row.keysHeld === 1 ? "" : "s"}`}>
                     🗝 {row.keysHeld}
                   </span>

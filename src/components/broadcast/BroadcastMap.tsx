@@ -2959,7 +2959,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
                       const s = h.place ? null : currentKeySeconds(keyTimes.get(h.id), now + srvSkew);
                       return s == null ? null : (
                         <span className="shrink-0 font-mono text-[10px] tabular-nums opacity-80" data-key-live="" title={`On key ${h.keysHeld + 1} for ${keyTime(s)}`}>
-                          ⏱{keyTime(s)}
+                          ⏱ {keyTime(s)}
                         </span>
                       );
                     })()}

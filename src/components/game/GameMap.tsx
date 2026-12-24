@@ -12503,7 +12503,9 @@ export function GameMap({
               title={hud.vehicle ? VEHICLES[hud.vehicle.kind].name : "Walking · Vehicles"}
               aria-expanded={!!garage}
               onClick={() => pickTool(!!garage, () => setGarage(actions.current?.vehicles() ?? []))}
-              className={`${tool} ${hud.vehicle ? "bg-gold text-ink" : "bg-ink text-paper"}`}
+              // Lit for walking as for riding: it shows how you travel now (owner, 24 Dec 2026: "if somebody is walking,
+              // walking icon should be highlighted"); open, a ring
+              className={`${tool} bg-gold text-ink ${garage ? "ring-2 ring-paper" : ""}`}
             >
               <VehicleIcon kind={hud.vehicle?.kind ?? null} />
             </button>

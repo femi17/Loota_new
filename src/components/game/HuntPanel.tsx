@@ -61,6 +61,13 @@ const CYCLE_MS = 75_000; // 15 s to answer, then a 60 s wait
 /** The riddle clock now, from the server's times: answering (s left), waiting (s left), locked or ready. */
 function clockNow(c: (RiddleClock & { skew: number; at: number }) | null, now: number) {
   if (!c) return null;
+  // A story hunt's trap (a wrong place: 3 to 10 minutes) runs straight to its end, no 15 s answer box: the riddle hunts'
+  // 75 s cycle below showed a frozen "Name the place 15s" in its place, and no countdown (owner, 24 Dec 2026)
+  if (c.story) {
+    if (c.phase !== "wait") return { phase: c.phase, left: 0 };
+    const left = Math.ceil((Date.parse(c.until) - (Math.max(now, c.at) + c.skew)) / 1000);
+    return left > 0 ? { phase: "wait" as const, left } : { phase: "open" as const, left: 0 };
+  }
   if (c.phase !== "answer" && c.phase !== "wait") return { phase: c.phase, left: 0 };
   const start = c.phase === "answer" ? Date.parse(c.endsAt) - ANSWER_MS : Date.parse(c.until) - CYCLE_MS;
   // The card's clock ticks once a second and can lag while the map loads: never older than the server's answer.
@@ -856,10 +863,10 @@ export function HuntPanel({
                 )}
                 {tick?.phase === "wait" && (
                   <div className="flex flex-col gap-1.5 rounded-xl bg-[#3A1A1A] p-2.5 ring-1 ring-danger" role="status" aria-label="Waiting">
-                    <span className="text-xs font-extrabold text-danger-text">{clock?.story ? "⏳ The trap holds you." : "⏳ Too slow! Others are already on their way."}</span>
+                    <span className="text-xs font-extrabold text-danger-text">{clock?.story ? "⏳ A trap holds you: that was a wrong place." : "⏳ Too slow! Others are already on their way."}</span>
                     <span className="text-xs text-paper">
                       {clock?.story ? "You can move again in " : "Your next chance to answer in "}
-                      <b className="tabular-nums">{tick.left}s</b>. Think it through…
+                      <b className="tabular-nums" data-trap-left={tick.left}>{tick.left >= 60 ? `${Math.floor(tick.left / 60)}:${String(tick.left % 60).padStart(2, "0")}` : `${tick.left}s`}</b>. {clock?.story ? "Read the chapter again meanwhile." : "Think it through…"}
                     </span>
                   </div>
                 )}

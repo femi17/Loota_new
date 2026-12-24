@@ -30,8 +30,10 @@ export async function GET(request: NextRequest) {
   const sorted = [...work.skeleton.chapters].sort((a, b) => a.n - b.n);
   const started = Date.parse(h.starts_at) <= Date.now();
   let open = 0;
+  let finished = false;
   if (started) {
     const { data: me } = await db.from("hunt_players").select("keys_held, finished_at, story_chapters").eq("hunt_id", hunt).eq("user_id", uid).maybeSingle();
+    finished = !!me?.finished_at;
     const byKeys = me?.finished_at ? sorted.length : 2 + (me?.keys_held ?? 0);
     open = Math.min(sorted.length, Math.max(me?.story_chapters ?? 0, byKeys));
     if (me && open > me.story_chapters) await db.from("hunt_players").update({ story_chapters: open }).eq("hunt_id", hunt).eq("user_id", uid);
@@ -51,6 +53,7 @@ export async function GET(request: NextRequest) {
           paragraphs: i < open ? (work.chapters?.[c.n]?.text ?? "").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean) : [],
         })),
     pictures: [],
+    outro: finished ? work.outro?.trim() || work.chapters?.[sorted[sorted.length - 1]?.n]?.text?.trim() || null : null,
   };
   return Response.json(view);
 }

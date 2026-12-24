@@ -44,6 +44,8 @@ export type HuntStoryView = {
   opensAt: string;
   /** Every chapter once the hunt has opened; its setting and text only once this player has opened it. withKey: the key that opens it. */
   chapters: { n: number; title: string; setting: string; withKey: number | null; paragraphs: string[] }[];
+  /** Once this player has found every key: the story's outro (or, if it has none, its ending), shown before the reward. */
+  outro?: string | null;
   pictures: { chapter: number; url: string }[];
 };
 

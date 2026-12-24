@@ -205,6 +205,12 @@ export type Work = {
   map: Record<string, MapCheck>;
   chapters: Record<string, { text: string; leaks: string[] }>;
   production?: ProductionT;
+  /**
+   * The outro (owner, 24 Dec 2026): what the story's own people say to a hunter who found every key, shown before their
+   * reward and share card ("You saved my granddaughter… you found all the letters. Here is your reward. I thank you").
+   * 60–110 words, in a character's voice, thanking the hunter; never names a key place.
+   */
+  outro?: string;
   without?: Attack[];
   withLive?: Attack[];
   spent: Record<string, { input: number; output: number }>;

@@ -10,6 +10,7 @@ import {
   type BoardRow,
   type Bonus,
   type HuntRecap,
+  type HuntStoryView,
   type FeedEvent,
   type HuntFeed,
   type HuntState,
@@ -136,6 +137,8 @@ export function HuntPanel({
   const [searching, setSearching] = useState(false);
   const [trial, setTrial] = useState<AnyTrialView | null>(null);
   const [ending, setEnding] = useState<Ending | null>(null);
+  /** A story hunt finished: the story's outro, on a scroll before the reward (owner, 24 Dec 2026). */
+  const [outro, setOutro] = useState<{ title: string; text: string } | null>(null);
   // All the keys (owner, 19 Nov 2026): confetti over the whole screen, from the Key Trial or a Wonder ("loota:all-keys")
   const [allKeys, setAllKeys] = useState<{ title: string; line: string } | null>(null);
   useEffect(() => {
@@ -582,6 +585,11 @@ export function HuntPanel({
       window.dispatchEvent(new Event("loota:key-earned"));
     } else {
       const won = { kind: "finished" as const, place: r.place ?? 0, winner: r.winner, bonuses: r.bonuses ?? [] };
+      if (storyRef.current)
+        void fetch(`/api/hunt/story?hunt=${huntId}`)
+          .then((res) => (res.ok ? (res.json() as Promise<HuntStoryView>) : null))
+          .then((s) => s?.outro && setOutro({ title: s.title, text: s.outro }))
+          .catch(() => undefined);
       const finish = () => {
         setEnding(won);
         setAllKeys({ title: r.winner ? "You won! All the keys!" : "All the keys!", line: r.place ? `You finished ${ordinal(r.place)}` : NOT_IN_RACE });
@@ -986,6 +994,21 @@ export function HuntPanel({
       {recap && <RecapCard recap={recap} huntId={huntId} username={username} onClose={() => setRecap(null)} />}
       {allKeys && <Celebration title={allKeys.title} line={allKeys.line} onDone={() => setAllKeys(null)} />}
 
+      {outro && ending?.kind === "finished" && (
+        <div className="pointer-events-auto fixed inset-0 z-[25] flex items-center justify-center bg-black/70 p-4" data-outro="">
+          <div role="dialog" aria-label="The story's end" className="flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto rounded-3xl bg-[radial-gradient(ellipse_at_50%_20%,#F7EBCF_0%,#EBD6A8_70%,#DDC290_100%)] p-6 text-[#3B2A16] shadow-2xl">
+            <p className="text-center text-xs font-bold uppercase tracking-[0.2em] text-[#7A4E1F]">📜 {outro.title}</p>
+            <div className="flex flex-col gap-[0.8em] font-serif text-[17px] leading-relaxed">
+              {outro.text.split(/\n\s*\n/).map((p, i) => (
+                <p key={i}>{p.trim()}</p>
+              ))}
+            </div>
+            <button type="button" onClick={() => setOutro(null)} className="mt-1 h-12 rounded-2xl bg-[#3B2A16] font-bold text-[#F7EBCF]">
+              🎁 See your reward
+            </button>
+          </div>
+        </div>
+      )}
       {ending && (
         <div className="pointer-events-auto fixed inset-0 z-20 flex items-center justify-center bg-ink/80 p-4">
           <div role="dialog" aria-label="Key Trial result" className="flex w-full max-w-md flex-col gap-4 rounded-3xl bg-ink-2 p-6 text-center">

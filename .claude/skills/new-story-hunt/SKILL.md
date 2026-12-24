@@ -81,7 +81,12 @@ reaches players), plus everything earlier stories used (never reuse it), and the
    chapters. Each clue rests on GENERAL KNOWLEDGE from any walk of life (music, sport, science, film, food, history,
    nature, landmarks), fair to a player anywhere in the world, never local knowledge; the trick is in the wording. The
    real fight is at the place (the quarter and its puzzle). Never name a key place or its aliases.
-5. **Production** (`production`): the trailer pack: an art style, the characters' fixed looks, **3 picture prompts**
+5. **Outro** (`outro`, at the top level of the draft JSON; owner, 24 Dec 2026): what the story's own people say to a
+   hunter who found every key, shown on a scroll before their reward and share card ("You saved my granddaughter… you
+   found all the letters. Here is your reward. I thank you"). 60–110 words in a character's voice (the one who asked for
+   help), paragraphs separated by a blank line: what the hunter's work saved, how the villain lost, "here is your
+   reward", thanks, signed with the character's name. Never name a key place.
+6. **Production** (`production`): the trailer pack: an art style, the characters' fixed looks, **3 picture prompts**
    (ChatGPT makes 3 a day; each complete on its own, 16:9, no text, never a key place recognisably), `trailer.voiceOver`
    (a ~45-second narration for ElevenLabs: ONE narrator, third person, inviting players to help the hero win the prize;
    only the words spoken, no names, brackets or stage directions) with `trailer.shots` (which lines over which

@@ -16,6 +16,7 @@ import { cue, setSound, soundOn } from "@/game/sound";
 import { leaveFullscreen, playFullscreen, useCanFullscreen, useFullscreen } from "@/lib/fullscreen";
 import { SideDrawer } from "./SideDrawer";
 import { GetHelp } from "./GetHelp";
+import { ItemGuide } from "@/components/ItemGuide";
 import { BoardDrawer } from "./BoardDrawer";
 import { RepairScene, type RepairActions, type RepairJob } from "./RepairScene";
 import { RentalScene, type RentalActions, type RentalOffer } from "./RentalScene";
@@ -12276,6 +12277,13 @@ export function GameMap({
                   <li className="flex items-center gap-2"><span className="text-[#C3A6FF]"><BagIcon /></span> Inventory: gear, papers, relics, Wonders</li>
                   <li className="flex items-center gap-2"><span className="text-[#2EC4B6]"><RadioIcon /></span> Radio: live stations from where you are (and Nigeria&apos;s) while you move</li>
                 </ul>
+                {/* What every relic and Wonder does (owner, 24 Dec 2026: "so users can be motivated to find one") */}
+                <details className="rounded-xl border-[1.5px] border-[#C3A6FF]/50 p-2.5" data-help-relics="">
+                  <summary className="cursor-pointer font-bold text-[#C3A6FF]">🎒 Relics and Wonders: what each one does</summary>
+                  <div className="mt-2">
+                    <ItemGuide />
+                  </div>
+                </details>
                 <details className="rounded-xl bg-ink-2 p-2.5">
                   <summary className="cursor-pointer font-bold">Good to know</summary>
                   <div className="mt-2 flex flex-col gap-2 text-muted">

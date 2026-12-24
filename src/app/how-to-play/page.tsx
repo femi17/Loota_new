@@ -5,6 +5,7 @@ import { COINS_FREE } from "@/game/coinPacks";
 import freeCoinsPaystack from "../../../public/how-to-play/free-coins-paystack.png";
 import { LegalPage } from "@/components/LegalPage";
 import { HowToPlaySteps, IconTiles } from "@/components/HowToPlaySteps";
+import { ItemGuide } from "@/components/ItemGuide";
 
 export const metadata: Metadata = {
   title: "How to play · Loota",
@@ -38,6 +39,13 @@ export default function HowToPlayPage() {
       <div className="flex flex-col gap-3">
         <h2>Good to know</h2>
         <IconTiles items={GOOD_TO_KNOW} />
+      </div>
+
+      {/* Every relic and Wonder, and where it's found (owner, 24 Dec 2026) */}
+      <div id="relics" className="flex scroll-mt-6 flex-col gap-3">
+        <h2>Relics and Wonders</h2>
+        <p>Find them, keep them, use them at the right moment. Here is what each one does.</p>
+        <ItemGuide />
       </div>
 
       {COINS_FREE && (

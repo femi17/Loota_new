@@ -57,6 +57,7 @@ import { LOCAL_M, coachPossible, flyingMakesSense, goLeg, inNigeria, journeyOf, 
 import { NewsToasts } from "./NewsToasts";
 import { local, peopleOf, setCountry, words, type Role } from "@/game/locale";
 import { RadioPanel, useRadio } from "./RadioPanel";
+import { HuntChatPanel, useHuntChat } from "./HuntChat";
 import { PenaltyCard, type Penalty } from "./PenaltyCard";
 import { DjinnPanel, QuarterScene, preloadGameExtras } from "./lazy";
 import { JailCard } from "./JailCard";
@@ -634,6 +635,8 @@ export function GameMap({
   // The player's clan (owner, 31 Oct 2026: a clan chat, and clanmates on the map), and its chat sheet.
   const [clan, setClan] = useState<{ crest: string; colour: string } | null>(null);
   const [clanOpen, setClanOpen] = useState(false);
+  // The hunt's chat (owner, 25 Dec 2026): a mood and one short line, read by every hunter in the hunt in a side panel.
+  const [chatOpen, setChatOpen] = useState(false);
   // A story hunt's story, on a scroll the hunter opens and closes at any time (owner, 31 Oct 2026).
   const [storyOpen, setStoryOpen] = useState(false);
   // A trap sprung at the wrong place (owner, 31 Oct 2026: a random penalty from the server's table).
@@ -652,6 +655,7 @@ export function GameMap({
   }, [houseOpen, djinnWorld]);
   const huntStory = useHuntStory(huntId);
   const radio = useRadio();
+  const huntChat = useHuntChat(huntId, chatOpen);
   const [sound, setSoundState] = useState(() => soundOn()); // sounds and buzzes (owner, 24 Oct 2026), kept on this device
   // Full screen on an Android phone, and the way out of it (owner, 8 Nov 2026: "how do I go out of fullscreen mode").
   const fullscreen = useFullscreen();
@@ -715,6 +719,7 @@ export function GameMap({
     if (!inside) setDjinnOpen(null);
     setRadioOpen(false);
     setClanOpen(false);
+    setChatOpen(false);
     setStoryOpen(false);
     setBoardOpen(false);
     setDropOpen(false);
@@ -12402,6 +12407,11 @@ export function GameMap({
               </div>
               </SideDrawer>
             )}
+            {chatOpen && huntId && !inside && (
+              <SideDrawer id="chat" label="Hunt chat" onClose={() => setChatOpen(false)} bare>
+                <HuntChatPanel feed={huntChat.feed} onClose={() => setChatOpen(false)} refresh={huntChat.refresh} />
+              </SideDrawer>
+            )}
             <UpdateBanner />
             {penalty && <PenaltyCard penalty={penalty} onClose={() => setPenalty(null)} />}
             {hud.jail && <JailCard jail={hud.jail} coins={hud.coins} onBail={() => actions.current?.payBail()} />}
@@ -12613,6 +12623,24 @@ export function GameMap({
                 style={clanOpen ? undefined : { boxShadow: `inset 0 0 0 2px ${clan.colour}` }}
               >
                 <span aria-hidden="true">{clan.crest}</span>
+              </button>
+            )}
+            {huntId && (
+              <button
+                type="button"
+                data-tool="chat"
+                aria-label={`Hunt chat${huntChat.unread ? `: ${huntChat.unread} new` : ""}`}
+                title="Hunt chat"
+                aria-expanded={chatOpen}
+                onClick={() => pickTool(chatOpen, () => setChatOpen(true))}
+                className={`${tool} relative text-xl ${chatOpen ? "bg-gold text-ink" : "bg-ink"}`}
+              >
+                <span aria-hidden="true">💬</span>
+                {huntChat.unread > 0 && (
+                  <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gold px-1 text-[10px] font-extrabold leading-none text-ink ring-2 ring-ink" aria-hidden="true" data-chat-unread={huntChat.unread}>
+                    {huntChat.unread > 9 ? "9+" : huntChat.unread}
+                  </span>
+                )}
               </button>
             )}
             {huntId && huntStory.story && (

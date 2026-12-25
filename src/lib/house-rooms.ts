@@ -24,8 +24,13 @@ export function roomSeed(uid: string, hunt: string, key: number, room: number, a
   return n % 2147483646 || 1;
 }
 
-/** The kinds at a key: no quick picks (flags, brands) at the last keys (owner, 8 Nov 2026: "not tasking"). */
-const kindsAt = (key: number) => (roomLevel(key) >= 3 ? ROOM_KINDS.filter((k) => k !== "flags" && k !== "brands") : ROOM_KINDS);
+/** Easy boards, only at the first key (owner, 26 Dec 2026: "threads and plots are low level games, so they can be level 1"). */
+const FIRST_KEY_ONLY: PuzzleKind[] = ["threads", "plots"];
+
+/** The kinds at a key: Threads and Plots only at Key 1, and no quick picks (flags, brands) at the last keys (owner, 8 Nov
+ * 2026: "not tasking"). */
+const kindsAt = (key: number) =>
+  ROOM_KINDS.filter((k) => !(key > 1 && FIRST_KEY_ONLY.includes(k)) && !(roomLevel(key) >= 3 && (k === "flags" || k === "brands")));
 
 /** Which kind of puzzle a box is locked by at this key: the same for every hunter (owner, 8 Nov 2026: "all the users
  * gets same category but different questions"; each hunter's own puzzle of it comes from roomSeed), and never the kind

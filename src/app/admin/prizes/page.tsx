@@ -8,7 +8,7 @@ import { getPlayer } from "@/lib/player";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { emailReady, maskEmail } from "@/lib/prize";
 import { CheckCode } from "./CheckCode";
-import { resendPrizeEmail } from "./actions";
+import { resendPrizeEmail, sendCustomEmail } from "./actions";
 
 export const metadata: Metadata = { title: "Prizes · Owner tools · Loota" };
 
@@ -175,6 +175,29 @@ async function Prizes({ searchParams }: { searchParams: Search }) {
             )}
           </div>
         ))}
+      </section>
+
+      {/* Send an email from support (owner, 25 Dec 2026: "send from support"): to a winner or any player */}
+      <section className="mt-10 rounded-2xl bg-ink-2 p-5 ring-1 ring-line" data-custom-email="">
+        <h2 className="font-display text-xl font-extrabold">✉️ Send an email</h2>
+        <p className="mt-1 text-sm text-muted">Goes from support@playloota.com to one person. Their reply comes back to the support inbox.</p>
+        <form action={sendCustomEmail} className="mt-4 flex flex-col gap-3">
+          <label className="flex flex-col gap-1 text-sm font-bold">
+            To
+            <input name="to" type="email" required autoComplete="off" placeholder="winner@example.com" className="h-11 rounded-xl border-[1.5px] border-line bg-ink px-3 font-normal text-paper outline-none focus:border-gold" />
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-bold">
+            Subject
+            <input name="subject" required maxLength={150} autoComplete="off" className="h-11 rounded-xl border-[1.5px] border-line bg-ink px-3 font-normal text-paper outline-none focus:border-gold" />
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-bold">
+            Message
+            <textarea name="body" required rows={10} maxLength={5000} placeholder="A blank line starts a new paragraph." className="rounded-xl border-[1.5px] border-line bg-ink p-3 font-normal text-paper outline-none focus:border-gold" />
+          </label>
+          <button type="submit" className="h-11 self-start rounded-xl bg-gold px-5 font-bold text-ink">
+            Send from support
+          </button>
+        </form>
       </section>
     </main>
   );

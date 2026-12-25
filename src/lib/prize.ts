@@ -47,6 +47,33 @@ async function sendEmail(to: string, subject: string, html: string, text: string
   return Boolean(res?.ok);
 }
 
+/**
+ * A note from support to one person (owner, 25 Dec 2026: "send from support"): the admin Prizes page's "Send an email" box.
+ * Sent from support@playloota.com, so a reply comes back to the support inbox. Plain text, a blank line between
+ * paragraphs; the key stays on the server.
+ */
+export async function sendSupportEmail(to: string, subject: string, words: string): Promise<"sent" | "no-email-service" | "failed"> {
+  if (!emailReady()) return "no-email-service";
+  const paras = words.replace(/\r\n/g, "\n").trim().split(/\n{2,}/);
+  const html = `<div style="font-family:Arial,sans-serif;max-width:560px;color:#1b1206;font-size:15px">${paras
+    .map((p) => `<p style="white-space:pre-wrap">${esc(p)}</p>`)
+    .join("")}</div>`;
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: "Loota Support <support@playloota.com>",
+      to: [to],
+      reply_to: "support@playloota.com",
+      subject,
+      html,
+      text: words.trim(),
+    }),
+    signal: AbortSignal.timeout(15_000),
+  }).catch(() => null);
+  return res?.ok ? "sent" : "failed";
+}
+
 function finishEmail(o: { name: string; hunt: string; huntId: string; prize: string; place: number; winners: number; code: string | null; site: string }) {
   const rules = `${o.site}/rules`;
   const card = `${o.site}/card/${o.huntId}/${encodeURIComponent(o.name)}`;

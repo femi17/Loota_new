@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPlayer } from "@/lib/player";
-import { hashPrizeCode, sendFinishEmail } from "@/lib/prize";
+import { hashPrizeCode, sendFinishEmail, sendSupportEmail } from "@/lib/prize";
 
 async function owner() {
   const player = await getPlayer();
@@ -105,4 +105,19 @@ export async function resendPrizeEmail(form: FormData) {
         : "The email didn't go. Try again in a minute.",
     true,
   );
+}
+
+/** The "Send an email" box (owner, 25 Dec 2026: "send from support"): one email from support@playloota.com to one person. */
+export async function sendCustomEmail(form: FormData) {
+  await owner();
+  const to = text(form, "to").toLowerCase();
+  const subject = text(form, "subject").replace(/\s+/g, " ");
+  const words = String(form.get("body") ?? "").replace(/\r\n/g, "\n").trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to) || to.includes(",")) back("Give one email address to send to.", true);
+  if (/@example\.com$/i.test(to)) back("That's a test address: not sent.", true);
+  if (subject.length < 2 || subject.length > 150) back("Give a subject (up to 150 characters).", true);
+  if (words.length < 2 || words.length > 5000) back("Write the email (up to 5,000 characters).", true);
+  const r = await sendSupportEmail(to, subject, words);
+  if (r === "sent") back(`Email sent to ${to} from support@playloota.com.`);
+  back(r === "no-email-service" ? "Email isn't set up yet: add RESEND_API_KEY in Vercel." : "The email didn't go. Try again in a minute.", true);
 }

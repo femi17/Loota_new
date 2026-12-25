@@ -6146,7 +6146,9 @@ export function GameMap({
           // the wheel off to roll to a vulcanizer, or (back with it) on again, or (back with them) the vulcanizer
           // changes it. At a vulcanizer: the wheel patched, or the vulcanizer brought back (owner, 3 Nov 2026).
           const left = leftVehicle();
-          if (left && metresTo(left) <= 25 && !ownInUse() && !underArrest) list.push({ id: "get_back_on", icon: "🅿️", short: "Get on", label: `Get back on your ${vehicleName(left.kind)}` });
+          // Up to 55 m (owner, 25 Dec 2026; the server allows 60): a bike the police parked on a motorway ramp, where
+          // walkers can't go, was out of reach at 25
+          if (left && metresTo(left) <= 55 && !ownInUse() && !underArrest) list.push({ id: "get_back_on", icon: "🅿️", short: "Get on", label: `Get back on your ${vehicleName(left.kind)}` });
           const flat = flatVehicle();
           if (flat) {
             const name = vehicleName(flat.kind);

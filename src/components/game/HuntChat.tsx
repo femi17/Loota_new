@@ -38,6 +38,8 @@ export type ChatMessage = {
   my?: number | null; // the reader's own vote
   closes?: string;
   pinned?: boolean; // pinned to the top by an admin
+  replies?: ChatMessage[]; // replies under it, oldest first (the newest 20)
+  reply_count?: number;
 };
 type Feed = { admin: boolean; messages: ChatMessage[]; pinned?: ChatMessage | null } | null;
 
@@ -60,6 +62,7 @@ const REFUSED: Record<string, string> = {
   closed: "Voting closed when the hunt ended.",
   no_poll: "That poll is gone.",
   choice: "Pick one of the answers.",
+  no_reply: "That message is gone, so you can't reply to it.",
 };
 
 /**
@@ -80,7 +83,7 @@ export function useHuntChat(huntId: string | null, open: boolean) {
     const ok = f && Array.isArray(f.messages) ? f : null;
     setFeed(ok);
     // Read while the panel is open: the icon's count starts again from here
-    if (openRef.current && ok?.messages.length) setSeenId(ok.messages[ok.messages.length - 1].id);
+    if (openRef.current && ok) setSeenId((s) => Math.max(s, newestId(ok.messages)));
   }, [supabase]);
 
   useEffect(() => {
@@ -98,9 +101,15 @@ export function useHuntChat(huntId: string | null, open: boolean) {
   }, [huntId, open, pull]);
 
   const shown = huntId ? feed : null; // out of a hunt: no chat
-  const unread = open ? 0 : (shown?.messages ?? []).filter((m) => m.id > seenId && !m.mine).length;
+  const unread = open ? 0 : everyItem(shown?.messages ?? []).filter((m) => m.id > seenId && !m.mine).length;
   return { feed: shown, unread, refresh: pull };
 }
+
+/** Every message and reply in the feed, for counting what's new. */
+function everyItem(list: ChatMessage[]) {
+  return list.flatMap((m) => [m, ...(m.replies ?? [])]);
+}
+const newestId = (list: ChatMessage[]) => everyItem(list).reduce((n, m) => Math.max(n, m.id), 0);
 
 function ago(at: string, now: number) {
   const s = Math.max(0, Math.round((now - Date.parse(at)) / 1000));
@@ -171,6 +180,10 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
   const [mood, setMood] = useState<Mood>("joy");
   const [text, setText] = useState("");
   const [polling, setPolling] = useState(false); // writing a poll instead of a message
+  // Replying to a message (owner, 25 Dec 2026: "an option of reply in the thread so the convo, is organised")
+  const [replyTo, setReplyTo] = useState<{ id: number; name: string } | null>(null);
+  const [opened, setOpened] = useState<number[]>([]); // threads showing all their replies
+  const input = useRef<HTMLInputElement>(null);
   const [answers, setAnswers] = useState<string[]>(["", ""]);
   const [note, setNote] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -199,7 +212,7 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
     setSending(true);
     const { data, error } = polling
       ? await supabase.rpc("chat_poll", { p_mood: mood, p_question: body, p_options: filled, p_official: admin })
-      : await supabase.rpc("chat_post", { p_mood: mood, p_body: body, p_official: admin });
+      : await supabase.rpc("chat_post", { p_mood: mood, p_body: body, p_official: admin, p_reply_to: replyTo?.id ?? null });
     setSending(false);
     const r = data as { ok: boolean; reason?: string; seconds?: number } | null;
     if (error || !r) {
@@ -215,6 +228,8 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
     }
     setText("");
     setNote(null);
+    if (replyTo && !opened.includes(replyTo.id)) setOpened([...opened, replyTo.id]);
+    setReplyTo(null);
     if (polling) {
       setPolling(false);
       setAnswers(["", ""]);
@@ -240,6 +255,54 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
     await supabase.rpc("chat_hide", { p_id: id });
     await refresh();
   }
+
+  /** One message, poll or reply as an open row. `thread` is the message a reply goes under. */
+  const item = (m: ChatMessage, thread: number) => {
+    const md = moodOf(m.mood);
+    const isReply = m.id !== thread;
+    return (
+      <div className="flex items-start gap-2.5">
+        <span className={`mt-0.5 leading-none ${isReply ? "text-base" : "text-xl"}`} role="img" aria-label={md.label}>
+          {md.emoji}
+        </span>
+        <div className={`min-w-0 flex-1 ${m.official ? "border-l-2 border-gold pl-2.5" : ""}`}>
+          <span className="flex items-baseline gap-2 text-xs">
+            {m.official ? <span className="font-bold"><LootaName /></span> : <span className={`truncate font-bold ${m.mine ? "text-gold" : "text-paper"}`}>{m.mine ? "You" : m.name}</span>}
+            <span className="text-[11px] text-muted">{ago(m.at, now)}</span>
+            <span className="ml-auto flex gap-3 text-[11px]">
+              {feed && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplyTo({ id: thread, name: m.official ? "Loota" : m.mine ? "yourself" : m.name });
+                    setPolling(false);
+                    setNote(null);
+                    input.current?.focus();
+                  }}
+                  className="text-muted underline"
+                  aria-label={`Reply to ${m.official ? "Loota" : m.name}`}
+                  data-chat-reply-to={m.id}
+                >
+                  reply
+                </button>
+              )}
+              {admin && !isReply && (
+                <button type="button" onClick={() => void pin(m.id, !m.pinned)} className="text-gold underline" aria-label={`${m.pinned ? "Unpin" : "Pin"} this ${m.kind === "poll" ? "poll" : "message"}`} data-chat-pin={m.id}>
+                  {m.pinned ? "unpin" : "pin"}
+                </button>
+              )}
+              {admin && !m.mine && (
+                <button type="button" onClick={() => void hide(m.id)} className="text-danger-text underline" aria-label={`Hide ${m.name}'s ${m.kind === "poll" ? "poll" : "message"}`}>
+                  hide
+                </button>
+              )}
+            </span>
+          </span>
+          {m.kind === "poll" ? <PollCard m={m} now={now} onVote={(id, c) => void vote(id, c)} /> : <p className="break-words leading-snug text-paper/90">{m.text}</p>}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 p-4 text-paper" data-keys-scope="" data-hunt-chat="">
@@ -276,31 +339,29 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
         {!feed && <li className="text-muted">{"The chat opens while you're in a live hunt."}</li>}
         {feed && messages.length === 0 && <li className="text-muted">{"Quiet so far. How's the hunt going? Rant, vex, cheer or start a poll."}</li>}
         {messages.map((m) => {
-          const md = moodOf(m.mood);
+          const replies = m.replies ?? [];
+          const all = opened.includes(m.id);
+          const shownReplies = all ? replies : replies.slice(-2);
+          const more = (m.reply_count ?? replies.length) - shownReplies.length;
           return (
-            <li key={m.id} className="flex items-start gap-2.5" data-chat-msg={m.id}>
-              <span className="mt-0.5 text-xl leading-none" role="img" aria-label={md.label}>
-                {md.emoji}
-              </span>
-              <div className={`min-w-0 flex-1 ${m.official ? "border-l-2 border-gold pl-2.5" : ""}`}>
-                <span className="flex items-baseline gap-2 text-xs">
-                  {m.official ? <span className="font-bold"><LootaName /></span> : <span className={`truncate font-bold ${m.mine ? "text-gold" : "text-paper"}`}>{m.mine ? "You" : m.name}</span>}
-                  <span className="text-[11px] text-muted">{ago(m.at, now)}</span>
-                  {admin && (
-                    <span className="ml-auto flex gap-3 text-[11px]">
-                      <button type="button" onClick={() => void pin(m.id, !m.pinned)} className="text-gold underline" aria-label={`${m.pinned ? "Unpin" : "Pin"} this ${m.kind === "poll" ? "poll" : "message"}`} data-chat-pin={m.id}>
-                        {m.pinned ? "unpin" : "pin"}
-                      </button>
-                      {!m.mine && (
-                        <button type="button" onClick={() => void hide(m.id)} className="text-danger-text underline" aria-label={`Hide ${m.name}'s ${m.kind === "poll" ? "poll" : "message"}`}>
-                          hide
-                        </button>
-                      )}
-                    </span>
+            <li key={m.id} className="flex flex-col gap-2" data-chat-msg={m.id}>
+              {item(m, m.id)}
+              {(replies.length > 0 || replyTo?.id === m.id) && (
+                <div className="ml-[1.1rem] flex flex-col gap-2 border-l border-line pl-4" data-chat-replies={m.id}>
+                  {(all ? replies.length > 2 : more > 0) && (
+                    <button type="button" onClick={() => setOpened(all ? opened.filter((x) => x !== m.id) : [...opened, m.id])} className="self-start text-[11px] font-bold text-muted underline">
+                      {all ? "Show fewer replies" : `View ${more} more repl${more === 1 ? "y" : "ies"}`}
+                    </button>
                   )}
-                </span>
-                {m.kind === "poll" ? <PollCard m={m} now={now} onVote={(id, c) => void vote(id, c)} /> : <p className="break-words leading-snug text-paper/90">{m.text}</p>}
-              </div>
+                  {all && more > 0 && <span className="text-[11px] text-muted">Only the newest 20 replies show.</span>}
+                  {shownReplies.map((r) => (
+                    <div key={r.id} data-chat-reply={r.id}>
+                      {item(r, m.id)}
+                    </div>
+                  ))}
+                  {replyTo?.id === m.id && <span className="text-[11px] text-gold">Writing a reply…</span>}
+                </div>
+              )}
             </li>
           );
         })}
@@ -361,6 +422,17 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
       )}
 
       {note && <p className="text-xs text-danger-text" data-chat-note="">{note}</p>}
+      {replyTo && (
+        <p className="-mb-1 flex items-center gap-2 text-xs text-muted" data-chat-replying={replyTo.id}>
+          <span aria-hidden="true">↩</span>
+          <span className="min-w-0 truncate">
+            Replying to <span className="font-bold text-paper">{replyTo.name}</span>
+          </span>
+          <button type="button" onClick={() => setReplyTo(null)} className="ml-auto underline" aria-label="Cancel the reply">
+            cancel
+          </button>
+        </p>
+      )}
       <form
         className="flex gap-2"
         onSubmit={(e) => {
@@ -373,7 +445,7 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
           aria-pressed={polling}
           aria-label={polling ? "Back to a message" : "Start a poll"}
           title={polling ? "Back to a message" : "Start a poll"}
-          disabled={!feed}
+          disabled={!feed || !!replyTo}
           onClick={() => {
             setPolling(!polling);
             setNote(null);
@@ -385,6 +457,7 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
         </button>
         <div className="relative min-w-0 flex-1">
           <input
+            ref={input}
             value={text}
             onChange={(e) => {
               setText(e.target.value.slice(0, CHAT_MAX));
@@ -392,7 +465,7 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
             }}
             maxLength={CHAT_MAX}
             disabled={!feed}
-            placeholder={polling ? "📊 Ask the hunt a question" : `${moodOf(mood).emoji} What's on your mind?`}
+            placeholder={polling ? "📊 Ask the hunt a question" : replyTo ? `${moodOf(mood).emoji} Your reply` : `${moodOf(mood).emoji} What's on your mind?`}
             aria-label={polling ? "Your poll question" : "Your message"}
             inputMode={keys ? "none" : undefined}
             data-keys="text"
@@ -404,7 +477,7 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
           </span>
         </div>
         <button type="submit" disabled={!feed || sending || wait > 0 || !ready} className="h-11 min-w-[4.5rem] shrink-0 rounded-xl bg-gold px-4 text-sm font-bold tabular-nums text-ink disabled:opacity-50">
-          {wait > 0 ? `${wait}s` : polling ? "Ask" : "Send"}
+          {wait > 0 ? `${wait}s` : polling ? "Ask" : replyTo ? "Reply" : "Send"}
         </button>
       </form>
       <p className="-mt-1 text-[11px] text-muted">

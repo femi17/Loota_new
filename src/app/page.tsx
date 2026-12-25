@@ -386,6 +386,14 @@ export default function Home() {
           <Link href="/privacy" className="hover:text-paper">Privacy</Link>
         </nav>
         <p>© Loota</p>
+        {/* The parent company (owner, 25 Dec 2026: "add Thinka Platforms LTD. That is the parent company for Loota… to the
+            footer bottom") */}
+        <p className="w-full border-t border-line/60 pt-4 text-center text-xs" data-parent-company="">
+          Loota is a product of{" "}
+          <a href="https://thinkaplatforms.ltd" target="_blank" rel="noopener" className="font-bold text-paper/80 hover:text-paper">
+            Thinka Platforms LTD
+          </a>
+        </p>
       </footer>
     </div>
   );

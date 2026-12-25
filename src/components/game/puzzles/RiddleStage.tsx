@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { PUZZLE_NAMES, puzzleCount, puzzleLives, puzzleTask, type PuzzleKind } from "@/game/puzzles/names";
+import { PUZZLE_NAMES, isTypedKind, puzzleCount, puzzleLives, puzzleTask, type PuzzleKind, type TypedItem } from "@/game/puzzles/names";
+import { TypedShow } from "./TypedShow";
 import { cue } from "@/game/sound";
 import { GameKeys, useGameKeys } from "./GameKeys";
 import { useAnswer } from "./mirror";
@@ -215,13 +216,15 @@ export function StepPlay({
   /** Wrong picks already counted by the server (a reload of a puzzle under way keeps its lost hearts). */
   misses?: number;
 }) {
-  const p = puzzle as { items?: (ChoiceItem & SumItem & { acronym?: string })[]; theme?: string; words?: WordItem[] };
+  const p = puzzle as { items?: (ChoiceItem & SumItem & { acronym?: string } & Partial<TypedItem>)[]; theme?: string; words?: WordItem[] };
   // A flag or a logo is named by typing it (owner, 21 Dec 2026: "there should be no option… users should enter the answer
   // themselves"); one dealt before then still has its four to tap
   // An acronym's meaning is typed too (owner, 22 Dec 2026: "show letters, type meaning")
   const acro = kind === "acronyms";
   // A brain teaser's answer is typed too: a word or a number, so the full keyboard (with its 123 key)
-  const teaser = kind === "teasers";
+  // …and so are the "see it, type it" ones (owner, 26 Dec 2026: Anagrams, Capital Cities, Read the Clock…)
+  const typedKind = isTypedKind(kind);
+  const teaser = kind === "teasers" || typedKind;
   const named = ((kind === "flags" || kind === "brands") && !p.items?.some((it) => it.options?.length)) || acro || teaser;
   const choice = (kind === "grammar" || kind === "flags" || kind === "brands") && !named;
   const vowels = kind === "vowels";
@@ -363,7 +366,8 @@ export function StepPlay({
                 ))}
               </p>
             )}
-            {item.clue && <p className={`text-center font-bold ${teaser ? "text-xl leading-snug short:text-base short:leading-snug" : "text-xl"}`} data-question="">{item.clue}</p>}
+            {typedKind && <TypedShow item={item as TypedItem} />}
+            {item.clue && !typedKind && <p className={`text-center font-bold ${teaser ? "text-xl leading-snug short:text-base short:leading-snug" : "text-xl"}`} data-question="">{item.clue}</p>}
             {acro && item.acronym && (
               <p className="text-center font-display text-5xl font-extrabold tracking-wider text-gold short:text-3xl [@media(max-height:340px)]:text-2xl" data-question="">
                 {item.acronym}
@@ -437,14 +441,14 @@ export function StepPlay({
                 ref={input}
                 value={typed}
                 disabled={disabled || watching || finished}
-                inputMode={keys ? "none" : vowels || named ? "text" : "numeric"}
-                data-keys={vowels ? "vowels" : teaser ? "text" : named ? "name" : "digits"}
+                inputMode={keys ? "none" : typedKind && item?.keys === "digits" ? "numeric" : vowels || named ? "text" : "numeric"}
+                data-keys={vowels ? "vowels" : typedKind && item?.keys === "digits" ? "digits" : teaser ? "text" : named ? "name" : "digits"}
                 autoCapitalize={vowels ? "characters" : named ? "words" : "off"}
                 autoComplete="off"
                 spellCheck={false}
                 enterKeyHint="send"
-                placeholder={wrong ? `✗ ${wrong} is not right` : named ? (kind === "flags" ? "Country…" : kind === "brands" ? "Brand…" : teaser ? "Your answer…" : "Stands for…") : undefined}
-                aria-label={vowels && word ? `Word ${i + 1}: ${word.shown.replace(/_/g, " blank ")}. Type the missing letters` : acro ? `What ${item?.acronym ?? ""} stands for` : teaser ? `Answer to teaser ${i + 1}` : named ? `Name for picture ${i + 1}` : `Answer to question ${i + 1}`}
+                placeholder={wrong ? `✗ ${wrong} is not right` : named ? (kind === "flags" ? "Country…" : kind === "brands" ? "Brand…" : teaser ? (typedKind && item?.keys === "digits" ? "Number…" : "Your answer…") : "Stands for…") : undefined}
+                aria-label={vowels && word ? `Word ${i + 1}: ${word.shown.replace(/_/g, " blank ")}. Type the missing letters` : acro ? `What ${item?.acronym ?? ""} stands for` : teaser ? `Answer to question ${i + 1}` : named ? `Name for picture ${i + 1}` : `Answer to question ${i + 1}`}
                 data-answer=""
                 onChange={(e) => {
                   setTyped(vowels && word ? gapLetters(e.target.value, word.shown) : named ? e.target.value.slice(0, acro ? 90 : 40) : e.target.value.replace(/[^\d-]/g, "").slice(0, 5));

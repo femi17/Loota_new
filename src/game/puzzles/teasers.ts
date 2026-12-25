@@ -156,7 +156,7 @@ export function tidyTeaser(s: string): string {
 }
 
 /** One letter wrong, missing or extra. */
-function nearly(a: string, b: string) {
+export function nearly(a: string, b: string) {
   if (Math.abs(a.length - b.length) > 1) return false;
   let i = 0;
   while (i < a.length && i < b.length && a[i] === b[i]) i++;

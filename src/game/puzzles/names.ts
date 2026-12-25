@@ -1,5 +1,33 @@
 /** The Key Trial puzzles' names and rules, for the phone (the puzzles themselves are made on the server). */
-export type PuzzleKind = "sentries" | "route" | "adire" | "tornmap" | "sudoku" | "threads" | "plots" | "patchwork" | "vowels" | "grammar" | "algebra" | "countries" | "flags" | "brands" | "chain" | "ladder" | "acronyms" | "numbermatch" | "teasers";
+export type PuzzleKind = "sentries" | "route" | "adire" | "tornmap" | "sudoku" | "threads" | "plots" | "patchwork" | "vowels" | "grammar" | "algebra" | "countries" | "flags" | "brands" | "chain" | "ladder" | "acronyms" | "numbermatch" | "teasers" | TypedKind;
+
+/**
+ * The "see it, type the answer" kinds (owner, 26 Dec 2026: "add every one of them so we have a strong question
+ * database"): asked one at a time, the answer typed (typed.ts makes and checks them).
+ */
+export const TYPED_KINDS = ["anagrams", "capitals", "opposites", "decode", "sequence", "missing", "clock", "memory", "science", "rebus", "riddles", "whoami", "proverbs", "animals", "movies", "emoji", "landmarks", "nextup", "hidden"] as const;
+export type TypedKind = (typeof TYPED_KINDS)[number];
+export const isTypedKind = (k: string): k is TypedKind => (TYPED_KINDS as readonly string[]).includes(k);
+
+/** One question of a typed puzzle, as the phone sees it (never its answer). */
+export type TypedItem = {
+  clue: string;
+  /** Shown big above the question (the letters, the code, the sequence, the emoji, the word picture). */
+  big?: string;
+  mono?: boolean;
+  /** Read the Clock: the hands, [hour, minute]. */
+  clock?: [number, number];
+  /** Missing Number: the blocks, the gap as null; a pyramid (top row first) or a grid of rows. */
+  rows?: (number | null)[][];
+  shape?: "pyramid" | "grid";
+  /** Memory Test: shown for `peek` seconds, then hidden, then the question. */
+  memo?: string[];
+  peek?: number;
+  /** The keyboard: numbers only, or (the default) the full one. */
+  keys?: "digits" | "text";
+  /** An Owl Feather: the answer's first letter and its gaps. */
+  hint?: string;
+};
 
 export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = {
   sentries: {
@@ -76,6 +104,25 @@ export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = 
     name: "Brain Teaser",
     rule: "Trick questions: read carefully, the obvious answer is usually wrong. Type your answer (a word or a number).",
   },
+  anagrams: { name: "Anagrams", rule: "The letters of a word, all mixed up. Unscramble them and type the word: any real word that uses every letter counts." },
+  capitals: { name: "Capital Cities", rule: "Type the capital city of each country. Watch out: the biggest city isn't always the capital." },
+  opposites: { name: "Opposites", rule: "Type the opposite of each word: hot → cold. Any proper opposite counts." },
+  decode: { name: "Decode the Message", rule: "A secret message in a simple code. The clue tells you how it was written: work it back and type what it says." },
+  sequence: { name: "Number Sequence", rule: "Find the pattern and type the number that comes next." },
+  missing: { name: "Missing Number", rule: "A pyramid or a grid of numbers with one gone. Follow its rule and type the missing number." },
+  clock: { name: "Read the Clock", rule: "Read the clock's hands and type the time as numbers: 435 for 4:35. At the hardest keys, work out the time a little later." },
+  memory: { name: "Memory Test", rule: "Some things flash up for a few seconds, then hide. Remember them: the question comes after." },
+  science: { name: "Science Lab", rule: "Science questions with short answers: elements, planets, the body, nature. Type the answer." },
+  rebus: { name: "Rebus", rule: "A word picture: where the words sit is the clue (MAN above BOARD = man overboard). Type the phrase." },
+  riddles: { name: "Riddles", rule: "Classic riddles. Think sideways and type your answer." },
+  whoami: { name: "Who Am I?", rule: "Famous people from around the world describe themselves. Type who they are: a surname is enough." },
+  proverbs: { name: "Complete the Proverb", rule: "Sayings from Africa and around the world, with a word or two missing. Type what goes in the gap." },
+  animals: { name: "Animal Kingdom", rule: "Questions about animals: babies, groups, record-breakers. Type the answer." },
+  movies: { name: "Guess the Movie", rule: "A film described in a line. Type its title." },
+  emoji: { name: "Emoji Decoder", rule: "A film, a saying or a thing spelled in emoji. Type what they spell." },
+  landmarks: { name: "Famous Landmarks", rule: "Famous places described. Type the landmark's name." },
+  nextup: { name: "What Comes Next", rule: "Letter patterns. Find the rule and type what comes next." },
+  hidden: { name: "Hidden Words", rule: "A word is hidden in each sentence, its letters in a row across the words (camel in \"came late\"). Type it." },
   adire: {
     name: "Adire",
     rule: "Dye every square indigo or white. Each row and column has as many of each; never three alike side by side. = means the same, × means different.",
@@ -94,6 +141,25 @@ export const PUZZLE_COUNTS: Partial<Record<PuzzleKind, [number, number, number]>
   vowels: [3, 4, 5],
   acronyms: [3, 3, 4],
   teasers: [3, 3, 3],
+  anagrams: [3, 3, 4],
+  capitals: [4, 4, 5],
+  opposites: [4, 5, 5],
+  decode: [2, 2, 2],
+  sequence: [3, 3, 4],
+  missing: [3, 3, 3],
+  clock: [3, 3, 3],
+  memory: [3, 3, 3],
+  science: [4, 4, 4],
+  rebus: [3, 3, 3],
+  riddles: [3, 3, 3],
+  whoami: [3, 3, 3],
+  proverbs: [4, 4, 4],
+  animals: [4, 4, 4],
+  movies: [3, 3, 3],
+  emoji: [3, 3, 3],
+  landmarks: [3, 3, 3],
+  nextup: [3, 3, 4],
+  hidden: [3, 3, 3],
 };
 
 /**
@@ -114,7 +180,7 @@ export function puzzleLives(kind: string, puzzle: unknown): number {
   const l = Number((puzzle as { lives?: unknown } | null)?.lives);
   return Number.isInteger(l) && l > 0 ? l : base;
 }
-export const STEPPED_KINDS: PuzzleKind[] = ["grammar", "algebra", "flags", "brands", "vowels", "acronyms", "teasers"];
+export const STEPPED_KINDS: PuzzleKind[] = ["grammar", "algebra", "flags", "brands", "vowels", "acronyms", "teasers", ...TYPED_KINDS];
 
 const lvl = (level: number) => Math.max(1, Math.min(3, Math.round(level || 1))) - 1;
 export const puzzleCount = (kind: PuzzleKind, level: number) => PUZZLE_COUNTS[kind]?.[lvl(level)] ?? null;

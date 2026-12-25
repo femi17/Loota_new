@@ -535,7 +535,7 @@ export function HuntPanel({
       if (r?.ok && r.arrested) {
         // Named the right place faster than the chapter can be read (owner, 4 Dec 2026): the police
         cue("wrong");
-        setFeedback({ text: "🚔 That was too fast to have read the chapter. The police are taking you in.", hot: false });
+        setFeedback({ text: "🚔 You named the place without opening the chapter. The police are taking you in.", hot: false });
         actions.current?.lawNow();
       } else if (r?.ok) {
         cue("go");

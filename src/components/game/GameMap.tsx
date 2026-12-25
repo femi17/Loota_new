@@ -9493,7 +9493,7 @@ export function GameMap({
             afterModeChange();
             endDirections();
             if (a.reason === "cheat")
-              say(`🚔 Arrested for cheating! You went for this key without reading its chapter first. 30 min in the cell, no bail.${a.parked ? ` Your ${vehicleName(a.parked)} stays parked here.` : a.rentalEnded ? " Your rental has gone back to its renter." : ""}`, true);
+              say(`🚔 Arrested for cheating! You went for this key without opening its chapter. 30 min in the cell, no bail.${a.parked ? ` Your ${vehicleName(a.parked)} stays parked here.` : a.rentalEnded ? " Your rental has gone back to its renter." : ""}`, true);
             else if (a.reason === "chase")
               say(`🚔 Arrested after the chase (${"★".repeat(a.stars ?? 1)})!${a.parked ? ` Your ${vehicleName(a.parked)} stays parked at the roadside here.` : a.rentalEnded ? " Your rental has gone back to its renter." : ""} The police are taking you to the station: ${(a.stars ?? 1) * 5} min in the cell.`, true);
             else say(`🚔 Arrested! You stood still on a main road for ${a.minutes} minutes.${a.vehicle ? ` Your ${vehicleName(a.vehicle)} has been impounded.` : a.rentalEnded ? " Your rental has gone back to its renter." : ""} The police are taking you to the station.`, true);

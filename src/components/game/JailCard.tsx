@@ -63,10 +63,10 @@ export function JailCard({
           <p className="text-xs font-extrabold uppercase tracking-[0.25em] text-danger-text">{jail.taking ? "Arrested" : "Locked up"}{jail.station ? ` · ${jail.station}` : ""}</p>
           {jail.reason === "cheat" ? (
             <>
-              <h2 className="font-display text-2xl font-extrabold">Too fast to be fair</h2>
+              <h2 className="font-display text-2xl font-extrabold">You skipped the chapter</h2>
               <p className="text-sm text-paper/80" data-jail-cheat>
-                You went for this key without reading its chapter first. Hunters who already know the answers spoil the hunt for
-                everyone, so it&apos;s 30 minutes in the cell, with no bail. Read each chapter, then hunt.
+                You went for this key without opening its chapter. Hunters who already know the answers spoil the hunt for
+                everyone, so it&apos;s 30 minutes in the cell, with no bail. Open each chapter, then hunt.
               </p>
             </>
           ) : jail.reason === "chase" ? (

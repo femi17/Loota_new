@@ -2075,7 +2075,7 @@ export function BroadcastMap({ huntId }: { huntId: string }) {
                       : `🛞 ${h.name}'s ${parked.kind} has a flat tyre${parkedFar < 30 ? "" : ": off to find a vulcanizer"}`;
             const jailLeft = jail ? Math.max(1, Math.ceil(jail.left / 60)) : 0;
             const impounded = jail?.vehicle ? ` · their ${jail.vehicle} impounded` : jail?.parked ? ` · their ${jail.parked} left at the roadside` : "";
-            const arrestWhy = jail?.reason === "chase" ? `caught after a police chase (${"★".repeat(jail.stars ?? 1)})` : jail?.reason === "cheat" ? "locked up: answered too fast to be fair (no bail)" : "arrested for idling on a main road";
+            const arrestWhy = jail?.reason === "chase" ? `caught after a police chase (${"★".repeat(jail.stars ?? 1)})` : jail?.reason === "cheat" ? "locked up: skipped the chapter (no bail)" : "arrested for idling on a main road";
             const note = jail && jp
               ? jp.phase === "cell"
                 ? `🚔 ${h.name} is in the cell at ${jail.station ?? "the police station"} · ${jailLeft} min left${jail.serving ? "" : " (the clock waits while they're away)"}${impounded}`

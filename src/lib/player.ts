@@ -17,6 +17,8 @@ export type Player = {
   isAdmin: boolean;
   /** A metal detector bought (it beeps near a key, and reaches farther). */
   detector: boolean;
+  /** A journal bought (50 coins, kept): the places gone to with Directions, kept on the phone. */
+  journal: boolean;
 };
 
 /** The signed-in player's profile, or null when nobody is signed in. Server only. */
@@ -31,7 +33,7 @@ export async function getPlayer(): Promise<Player | null> {
 
   const { data } = await supabase
     .from("profiles")
-    .select("id, username, avatar, coins, home_lng, home_lat, is_admin, detector")
+    .select("id, username, avatar, coins, home_lng, home_lat, is_admin, detector, journal")
     .eq("id", id)
     .single();
   if (!data) return null;
@@ -49,6 +51,7 @@ export async function getPlayer(): Promise<Player | null> {
     home: data.home_lng != null && data.home_lat != null ? { lng: data.home_lng, lat: data.home_lat } : null,
     isAdmin: data.is_admin === true,
     detector: data.detector === true,
+    journal: data.journal === true,
     position: pos ? { lng: pos.lng, lat: pos.lat, mode: pos.mode in MODES ? (pos.mode as Mode) : "walk" } : null,
   };
 }

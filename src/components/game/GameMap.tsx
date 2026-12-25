@@ -62,6 +62,7 @@ import { DjinnPanel, QuarterScene, preloadGameExtras } from "./lazy";
 import { JailCard } from "./JailCard";
 import { ChallengeBar, ShowdownPanel, TrackerCard, type ShowdownApi, type ShowdownTarget, type ShowdownView, type TrackedHolder } from "./ShowdownPanel";
 import { SupplyDrop, type DropApi, type DropNews } from "./SupplyDrop";
+import { JournalBlock, addToJournal, JOURNAL_PRICE } from "./Journal";
 import { MirrorChip, MirrorOverlays, type MirrorApi, type MirrorView } from "./MirrorPanel";
 import { FLY_FROM_M, MIRROR_REFUSED, TRIP_FROM_M, copyAt, copyTravelled, groundFor, isRide, mirrorSpeed, thinMirrorPath, travelledText, type MirrorMode, type MirrorState, type MirrorTrip, type RideKind } from "@/game/mirror";
 import { UpdateBanner } from "./UpdateBanner";
@@ -369,6 +370,7 @@ export function GameMap({
   newcomer = false,
   huntClock = null,
   hasDetector = false,
+  hasJournal = false,
 }: {
   playerId: string;
   username: string;
@@ -390,6 +392,8 @@ export function GameMap({
   huntClock?: { startsAt: string; endsAt: string; allDay?: boolean } | null;
   /** A metal detector bought: it beeps as a key gets closer (the server also lets it reach farther). */
   hasDetector?: boolean;
+  /** A journal bought: the places gone to with Directions, kept on this phone (Journal.tsx). */
+  hasJournal?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const controls = useRef({ go: false, sprint: false });
@@ -563,6 +567,25 @@ export function GameMap({
   const [bagOpen, setBagOpen] = useState(false);
   const [detector, setDetector] = useState(hasDetector);
   const detectorRef = useRef(hasDetector); // for the map's own loop
+  const [journal, setJournal] = useState(hasJournal);
+  /** Buy the journal (from Directions or the bag). */
+  const buyJournal = async (): Promise<string> => {
+    const { createClient } = await import("@/lib/supabase/client");
+    const { data } = await createClient().rpc("buy_journal");
+    const r = data as { ok: boolean; reason?: string; balance?: number; price?: number } | null;
+    if (r?.ok) {
+      setJournal(true);
+      if (r.balance != null) setHud((h) => ({ ...h, coins: Number(r.balance) }));
+      cue("coin");
+      return "📓 Your journal is ready: every place you go to with Directions is kept in it.";
+    }
+    if (r?.reason === "owned") {
+      setJournal(true);
+      return "You already have a journal.";
+    }
+    if (r?.reason === "coins") return `A journal costs ${r.price ?? JOURNAL_PRICE} coins.`;
+    return "Couldn\x27t buy it right now. Try again.";
+  };
   /** Buy the metal detector (from the inventory). */
   const buyDetector = async (): Promise<string> => {
     const { createClient } = await import("@/lib/supabase/client");
@@ -11961,11 +11984,23 @@ export function GameMap({
 
             {searchOpen && !inside && (
               <SideDrawer id="directions" label="Get directions" title="Directions" onClose={() => setSearchOpen(false)}>
+                <JournalBlock
+                  playerId={playerId}
+                  owned={journal}
+                  coins={hud.coins}
+                  onBuy={buyJournal}
+                  onPick={(place) => {
+                    addToJournal(playerId, place);
+                    actions.current?.goTo(place);
+                    setSearchOpen(false);
+                  }}
+                />
                 <PlaceSearch
                   inline
-                  autoFocus
+                  autoFocus={!journal}
                   near={() => actions.current?.where() ?? { lng: startAtLng, lat: startAtLat }}
                   onPick={(place) => {
+                    if (journal) addToJournal(playerId, place); // kept on this phone only (owner, 25 Dec 2026)
                     actions.current?.goTo(place);
                     setSearchOpen(false);
                   }}
@@ -12759,6 +12794,8 @@ export function GameMap({
         <BagPanel
           detector={detector}
           onBuyDetector={buyDetector}
+          journal={journal}
+          onBuyJournal={buyJournal}
           leads={hud.leads}
           owned={bagOwned}
           keg={hud.keg}

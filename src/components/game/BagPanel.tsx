@@ -7,6 +7,7 @@ import { wonderOf } from "@/game/wonders";
 import { KEG_CAPACITY, VEHICLES, type AddonId, type ShopKind, type VehicleKind } from "@/game/economy";
 import { GearTiles, type AtShops, type OwnedVehicle } from "./VehiclePanel";
 import { BagIcon, CloseIcon, VehicleIcon } from "./HudIcons";
+import { JOURNAL_PRICE } from "./Journal";
 
 type Relic = { id: string; relic: RelicId; charges: number; expires_at: string };
 /** A Wonder from the Djinn (design doc 7.7): held in secret. */
@@ -62,6 +63,8 @@ const STATE_CHIP: Record<OwnedVehicle["state"], { text: string; style: string }>
 export function BagPanel({
   detector,
   onBuyDetector,
+  journal,
+  onBuyJournal,
   leads,
   owned,
   coins,
@@ -78,6 +81,9 @@ export function BagPanel({
   /** A metal detector bought (300 coins, kept). */
   detector: boolean;
   onBuyDetector: () => Promise<string>;
+  /** A journal bought (50 coins, kept): the places gone to with Directions, on this phone. */
+  journal: boolean;
+  onBuyJournal: () => Promise<string>;
   leads: number;
   /** The vehicles the player owns, with their gear and papers. */
   owned: OwnedVehicle[];
@@ -101,6 +107,8 @@ export function BagPanel({
   const [relics, setRelics] = useState<Relic[] | null>(null);
   const [buyingDetector, setBuyingDetector] = useState(false);
   const [detectorNote, setDetectorNote] = useState<string | null>(null);
+  const [buyingJournal, setBuyingJournal] = useState(false);
+  const [journalNote, setJournalNote] = useState<string | null>(null);
   const [wonders, setWonders] = useState<Wonder[]>([]);
   const [now] = useState(() => Date.now());
   const [busy, setBusy] = useState<string | null>(null);
@@ -293,6 +301,36 @@ export function BagPanel({
                     className="h-10 shrink-0 rounded-xl bg-gold px-3 text-sm font-bold text-ink disabled:opacity-50"
                   >
                     Buy · 300
+                  </button>
+                )}
+              </div>
+
+              {/* The journal (owner, 25 Dec 2026): the places gone to with Directions, kept on this phone */}
+              <div className={`flex items-center gap-3 rounded-2xl p-3 ${journal ? "bg-ink-2" : "bg-ink-2 ring-1 ring-gold/50"}`} data-bag-journal>
+                <span className="flex size-10 items-center justify-center rounded-xl bg-gold/15 text-xl" aria-hidden="true">📓</span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold leading-tight">Journal</p>
+                  <p className="text-xs text-muted">
+                    {journal
+                      ? "Yours. Every place you go to with Directions is kept in it: open Directions and tap one to go back."
+                      : "Keeps every place you go to with Directions, so after being thrown out you tap it and go back. Only on this phone. Yours to keep."}
+                  </p>
+                  {journalNote && <p className="mt-1 text-xs font-bold text-gold">{journalNote}</p>}
+                </div>
+                {journal ? (
+                  <span className="shrink-0 text-xs font-bold text-ok">✓ Yours</span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={buyingJournal || coins < JOURNAL_PRICE}
+                    onClick={async () => {
+                      setBuyingJournal(true);
+                      setJournalNote(await onBuyJournal());
+                      setBuyingJournal(false);
+                    }}
+                    className="h-10 shrink-0 rounded-xl bg-gold px-3 text-sm font-bold text-ink disabled:opacity-50"
+                  >
+                    Buy · {JOURNAL_PRICE}
                   </button>
                 )}
               </div>

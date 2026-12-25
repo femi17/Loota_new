@@ -231,6 +231,8 @@ type Hud = {
   wonders: {
     frozen: number | null;
     sand: { seconds: number; by: string | null } | null;
+    /** Seconds left of someone's Drought Orb: no fuel for sale (25 Dec 2026). */
+    drought: number | null;
     /** The Eye of the Djinn: one hunter at a time, leaders first (`index` of `total`, `dwell` s each, since `since`). */
     eye: {
       seconds: number;
@@ -557,7 +559,7 @@ export function GameMap({
     djinnHere: null,
     jail: null,
     impounded: [],
-    wonders: { frozen: null, sand: null, eye: null, cloaked: false, mirrored: false },
+    wonders: { frozen: null, sand: null, drought: null, eye: null, cloaked: false, mirrored: false },
     repairHere: null,
     rush: null,
     heat: null,
@@ -2450,15 +2452,21 @@ export function GameMap({
         }
       }
 
-      async function refuelHere(quiet = false): Promise<{ ok: true; cost: number; fuel: number } | { ok: false; reason: string }> {
+      async function refuelHere(quiet = false): Promise<{ ok: true; cost: number; fuel: number } | { ok: false; reason: string; until?: string; by?: string }> {
         if (busy) return { ok: false, reason: "busy" };
         setBusy(true);
         try {
           const { data } = await supabase.rpc("refuel");
-          const r = data as { ok: boolean; reason?: string; fuel?: number; cost?: number; balance?: number } | null;
+          const r = data as { ok: boolean; reason?: string; fuel?: number; cost?: number; balance?: number; until?: string; by?: string } | null;
           if (!r?.ok) {
-            if (!quiet) say(r?.reason === "full" ? "Your tank is already full." : r?.reason === "coins" ? "Not enough coins for fuel." : "Couldn't refuel here.", true);
-            return { ok: false, reason: r?.reason ?? "error" };
+            if (!quiet)
+              say(
+                r?.reason === "scarcity"
+                  ? `No fuel for sale: ${r.by ?? "someone"}'s Drought Orb dried every pump. ${r.until ? `Again in about ${Math.max(1, Math.ceil((Date.parse(r.until) - Date.now()) / 60000))} min.` : ""}`
+                  : r?.reason === "full" ? "Your tank is already full." : r?.reason === "coins" ? "Not enough coins for fuel." : "Couldn't refuel here.",
+                true,
+              );
+            return { ok: false, reason: r?.reason ?? "error", until: r?.until, by: r?.by };
           }
           await refreshVehicles(); // the one ridden, or one in the pocket, was filled
           warned.fuel = 100;
@@ -2474,12 +2482,12 @@ export function GameMap({
       }
 
       /** Fill the jerry can at the petrol station (FuelScene): as far as the coins go, up to KEG_CAPACITY. */
-      async function fillKegHere(): Promise<{ ok: true; cost: number; fuel: number } | { ok: false; reason: string }> {
+      async function fillKegHere(): Promise<{ ok: true; cost: number; fuel: number } | { ok: false; reason: string; until?: string; by?: string }> {
         await savePosition(); // the server checks the player is at the station
         const { data } = await supabase.rpc("fill_keg");
-        const r = data as { ok: boolean; reason?: string; fuel?: number; cost?: number; balance?: number } | null;
+        const r = data as { ok: boolean; reason?: string; fuel?: number; cost?: number; balance?: number; until?: string; by?: string } | null;
         if (disposed) return { ok: false, reason: "gone" };
-        if (!r?.ok) return { ok: false, reason: r?.reason ?? "error" };
+        if (!r?.ok) return { ok: false, reason: r?.reason ?? "error", until: r?.until, by: r?.by };
         keg = { fuel: r.fuel ?? KEG_CAPACITY, usesLeft: keg?.usesLeft ?? 50 };
         showKeg();
         const balance = r.balance;
@@ -3151,6 +3159,7 @@ export function GameMap({
           else if (fresh && c.note === "alighted" && b.note !== "alighted") say(`🚏 Copy ${c.n} got off and walks on.`);
           else if (fresh && c.state === "rest") say(`🪞 Copy ${c.n} is tired: it's resting a moment.`);
           else if (fresh && c.state === "fuel") say(`🪞 Copy ${c.n} stopped for fuel: −${(c.coinsUsed ?? 0) - (b.coinsUsed ?? 0)} coins.`);
+          else if (fresh && c.state === "stuck" && c.note === "drought") say(`🪞 Copy ${c.n}'s ${c.mode} is out of fuel and a Drought Orb has dried the pumps: it waits.`, true);
           else if (fresh && c.state === "stuck" && c.note !== "fare") say(`🪞 Copy ${c.n}'s ${c.mode} is out of fuel and you're out of coins: it waits.`, true);
           else if (c.arrived && !b.arrived && c.pathM > 0 && !(c.trip ?? []).length) say(`🪞 Copy ${c.n} has arrived.`);
         }
@@ -9272,6 +9281,7 @@ export function GameMap({
         eyeUntil: string | null;
         cloakUntil: string | null;
         mirrorUntil: string | null;
+        droughtUntil?: string | null;
         drop?: DropNews | null;
       };
       type EyeHunter = {
@@ -9295,6 +9305,7 @@ export function GameMap({
         hourglass_of_ages: "You can't move until the sand runs out.",
         thiefs_hand: "One of your keys was stolen.",
         djinns_bargain: "You were in the lead: now you stand where they stood.",
+        drought_orb: "No fuel for sale for you for an hour. Fuel already in a jerry can still pours.",
       };
       const WONDER_REFUSED: Record<string, string> = {
         gone: "That Wonder has faded.",
@@ -9325,6 +9336,7 @@ export function GameMap({
       let frozenUntil = 0; // Date.now() times (frozenUntil: the Hourglass of Ages)
       let sandUntil = 0;
       let sandBy: string | null = null;
+      let droughtUntil = 0; // the Drought Orb: no fuel for sale until then
       let eyeUntil = 0;
       let eyeAt = -Infinity;
       let eyeSeen: EyeHunter[] = [];
@@ -9420,7 +9432,7 @@ export function GameMap({
         }
       }
       /** Wonders that reach other players (the rest only help their holder). */
-      const STRIKES = new Set(["lockdown_orb", "cataclysm_orb", "orb_of_oblivion", "orb_of_return", "eye_of_the_djinn", "hourglass_of_ages", "thiefs_hand", "djinns_bargain", "sandstorm_crown", "mirror_of_many"]);
+      const STRIKES = new Set(["lockdown_orb", "cataclysm_orb", "orb_of_oblivion", "orb_of_return", "eye_of_the_djinn", "hourglass_of_ages", "thiefs_hand", "djinns_bargain", "sandstorm_crown", "mirror_of_many", "drought_orb"]);
 
       /** A banner for each piece of news, one after another. */
       function showWonder(wonder: string, text: string, hit: boolean) {
@@ -9795,6 +9807,7 @@ export function GameMap({
         const wasCloaked = Date.now() < cloakedUntil;
         cloakedUntil = at(n.cloakUntil);
         mirroredUntil = at(n.mirrorUntil);
+        droughtUntil = at(n.droughtUntil ?? null);
         if (!wasCloaked && Date.now() < cloakedUntil) {
           // Vanish from everyone's map straight away.
           sayBye();
@@ -10029,6 +10042,7 @@ export function GameMap({
         const view: Hud["wonders"] = {
           frozen: left(frozenUntil) || null,
           sand: sandLeft ? { seconds: sandLeft, by: sandBy } : null,
+          drought: left(droughtUntil) || null,
           eye: left(eyeUntil) ? eyeCard(here) : null,
           cloaked: Date.now() < cloakedUntil,
           mirrored: Date.now() < mirroredUntil,
@@ -11705,6 +11719,7 @@ export function GameMap({
               hud.turn !== 0 ||
               hud.wonders.frozen ||
               hud.wonders.sand ||
+              hud.wonders.drought ||
               hud.wonders.eye ||
               hud.wonders.cloaked ||
               hud.wonders.mirrored ||
@@ -11827,6 +11842,12 @@ export function GameMap({
                   <div className={`${chip} bg-[#6B4A16] text-paper`} aria-label="Sandstorm: half speed" title={`${hud.wonders.sand.by ?? "Someone"}'s Sandstorm Crown: half speed`}>
                     <span aria-hidden="true">🌪</span>
                     Sandstorm · half speed {mmss(hud.wonders.sand.seconds)}
+                  </div>
+                )}
+                {hud.wonders.drought && (
+                  <div className={`${chip} bg-[#5A2A0E] text-paper`} aria-label="Drought: no fuel for sale" title="A Drought Orb: no fuel for sale. Fuel already in a jerry can still pours.">
+                    <span aria-hidden="true">⛽</span>
+                    No fuel {mmss(hud.wonders.drought)}
                   </div>
                 )}
                 {hud.wonders.cloaked && (

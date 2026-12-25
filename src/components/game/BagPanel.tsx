@@ -40,6 +40,7 @@ const WONDER_LABEL: Record<string, string> = {
   eye_of_the_djinn: "Open",
   hourglass_of_ages: "Turn",
   lockdown_orb: "Raise dome",
+  drought_orb: "Raise",
 };
 
 const RARITY_STYLE: Record<string, string> = {

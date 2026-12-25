@@ -20,7 +20,8 @@ export type WonderId =
   | "djinns_bargain"
   | "sandstorm_crown"
   | "mirror_of_many"
-  | "seers_seal";
+  | "seers_seal"
+  | "drought_orb";
 
 export const WONDERS: Record<WonderId, { name: string; icon: string; effect: string; boast: string }> = {
   cataclysm_orb: {
@@ -106,6 +107,13 @@ export const WONDERS: Record<WonderId, { name: string; icon: string; effect: str
     icon: "🔮",
     effect: "On the Djinn's map, before you choose a seal, every decoy burns: you see the real place.",
     boast: "a seal that shows you the one true place at my next Wager",
+  },
+  drought_orb: {
+    // Owner, 25 Dec 2026: "an orb that makes fuel scarcity. You cannot buy fuel for another 1hour"
+    name: "the Drought Orb",
+    icon: "⛽",
+    effect: "For an hour, every other hunter can't buy fuel: no tank or jerry can filled at a station. Fuel already in a jerry can still pours.",
+    boast: "an orb that dries every pump in the land for an hour",
   },
 };
 

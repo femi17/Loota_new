@@ -25,11 +25,11 @@ export type FuelOffer = {
 
 export type FuelActions = {
   /** Fill the tank (as far as the coins go). */
-  fill: () => Promise<{ ok: true; cost: number; fuel: number } | { ok: false; reason: string }>;
+  fill: () => Promise<{ ok: true; cost: number; fuel: number } | { ok: false; reason: string; until?: string; by?: string }>;
   /** A jerry can for the road (25 coins). */
   buyKeg: () => Promise<boolean>;
   /** Fill the jerry can (as far as the coins go). */
-  fillKeg: () => Promise<{ ok: true; cost: number; fuel: number } | { ok: false; reason: string }>;
+  fillKeg: () => Promise<{ ok: true; cost: number; fuel: number } | { ok: false; reason: string; until?: string; by?: string }>;
 };
 
 /** The pump attendant: "Fill am?", the meter running, and a keg for the road. */
@@ -70,6 +70,11 @@ export function FuelScene({
     },
   ]);
   const say = (...more: SceneLine[]) => setLines((l) => [...l, ...more]);
+  /** A Drought Orb (25 Dec 2026): the pumps are dry for this player for a while. */
+  const dry = (r: { until?: string; by?: string }) => {
+    const mins = r.until ? Math.max(1, Math.ceil((Date.parse(r.until) - Date.now()) / 60000)) : null;
+    return `${local("Sorry o, no fuel!", "Sorry, no fuel!")} ${r.by ?? "Someone"}'s Drought Orb has dried every pump for you.${mins ? ` Come back in about ${mins} min.` : ""}`;
+  };
   // The pump's meter: coins counting up as the fuel goes in.
   const [meter, setMeter] = useState<{ shown: number; to: number; fuel: number; can?: boolean } | null>(null);
   useEffect(() => {
@@ -111,6 +116,9 @@ export function FuelScene({
       onMoment?.({ type: "pumping" });
       setMeter({ shown: 0, to: r.cost, fuel: r.fuel });
       setStep("pumping");
+    } else if (r.reason === "scarcity") {
+      say({ who: "them", text: dry(r) });
+      setStep("short");
     } else if (r.reason === "coins") {
       say({ who: "them", text: `Ah, you don't have up to ${FUEL_PRICE} coins. Come back when you do.` });
       setStep("short");
@@ -139,7 +147,7 @@ export function FuelScene({
       setMeter({ shown: 0, to: r.cost, fuel: r.fuel, can: true });
       setStep("pumping");
     } else {
-      say({ who: "them", text: r.reason === "coins" ? `You don't have up to ${FUEL_PRICE} coins for fuel. Come back when you do.` : r.reason === "full" ? "Your can is already full!" : "The pump has hung. Try me again." });
+      say({ who: "them", text: r.reason === "scarcity" ? dry(r) : r.reason === "coins" ? `You don't have up to ${FUEL_PRICE} coins for fuel. Come back when you do.` : r.reason === "full" ? "Your can is already full!" : "The pump has hung. Try me again." });
       setStep("short");
     }
   }

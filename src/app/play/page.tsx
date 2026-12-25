@@ -6,6 +6,7 @@ import { GameMap } from "@/components/game/GameMap";
 import { OneDevice } from "@/components/game/OneDevice";
 import { FullscreenNudge } from "@/components/game/FullscreenNudge";
 import { FullscreenGuard } from "@/components/game/FullscreenGuard";
+import { NoCopy } from "@/components/game/NoCopy";
 import { getPlayer } from "@/lib/player";
 import { listHunts, pickHunt } from "@/lib/hunts";
 import { createClient } from "@/lib/supabase/server";
@@ -62,6 +63,7 @@ async function Play({ searchParams }: { searchParams: Promise<{ hunt?: string | 
     />
       <FullscreenNudge />
       <FullscreenGuard />
+      <NoCopy />
     </OneDevice>
   );
 }

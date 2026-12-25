@@ -396,3 +396,9 @@ html:has(.loota-shell) body { height: 100%; overflow: hidden; overscroll-behavio
    page but the guard's card is hidden, so nothing can be read or pictured. */
 html.loota-guard body > *:not(#loota-guard),
 html.loota-guard body > *:not(#loota-guard) * { visibility: hidden !important; }
+
+/* No copying on the map (NoCopy, 26 Dec 2026): nothing selectable, no long-press menu, but answer boxes and the chat type
+   and select as usual. */
+html.loota-nocopy body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.loota-nocopy :is(input, textarea, select, [contenteditable="true"]) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+html.loota-nocopy img { -webkit-user-drag: none; }

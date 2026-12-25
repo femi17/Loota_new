@@ -16,6 +16,8 @@ import { PatchworkPlay } from "./PatchworkPlay";
 import { VowelsPlay } from "./VowelsPlay";
 import { AcronymsPlay, AlgebraPlay, ChoicePlay, NamePlay, CountriesPlay } from "./QuickPlay";
 import { ChainPlay, LadderPlay } from "./WordPlay";
+import { NumberMatchPlay } from "./NumberMatchPlay";
+import type { NumberMatchPuzzle } from "@/game/puzzles/numbermatch";
 import { checkTornMap, type TornMapPuzzle } from "@/game/puzzles/tornmap";
 import { cue } from "@/game/sound";
 import { useAnswer } from "./mirror";
@@ -324,6 +326,7 @@ export function PuzzleBoard({
   if (kind === "ladder") return <LadderPlay p={puzzle as { start: string; count: number }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "countries") return <CountriesPlay p={puzzle as { letter: string; count: number; end?: boolean }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "acronyms") return <AcronymsPlay items={(puzzle as { items: { acronym: string; hint?: string }[] }).items} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
+  if (kind === "numbermatch") return <NumberMatchPlay p={puzzle as NumberMatchPuzzle} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "vowels") return <VowelsPlay p={puzzle as { theme: string; words: { shown: string; clue: string; letters: number }[] }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   return <AdirePlay p={puzzle as AdireP} warn={warn} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
 }

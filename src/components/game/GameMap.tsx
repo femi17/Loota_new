@@ -251,7 +251,8 @@ type Hud = {
 type LimitAction = "counter" | "get_back_on" | "eat" | "rest" | "rest_here" | "refuel" | "buy_keg" | "fill_keg" | "pour_keg" | "pump" | "service" | "mechanic" | "jerry_relic" | "tyre_kit" | "flat" | "wheel_off" | "fix_wheel" | "wheel_on" | "bring_vulcanizer";
 
 /** A direction and rough distance (bearing: compass degrees). */
-type Pointer = { bearing: number; metres: number };
+/** Where the Radar points: the bearing and distance, and the spot itself (for "Take me there", 25 Dec 2026). */
+type Pointer = { bearing: number; metres: number; lng?: number; lat?: number };
 
 /** What a hunter announces to others in the same area, about once a second while moving. */
 type HunterUpdate = {
@@ -11207,7 +11208,7 @@ export function GameMap({
           const hunters = heard.size;
           const huntersShown = others.size;
           const radarLeft = Math.max(0, Math.round((radarUntil - Date.now()) / 1000));
-          const turnTo = (p: Pointer | null) => (p ? { bearing: Math.round(p.bearing - map.getBearing()), metres: p.metres } : null);
+          const turnTo = (p: Pointer | null) => (p ? { ...p, bearing: Math.round(p.bearing - map.getBearing()) } : null);
           const radar = radarLeft > 0 ? { secondsLeft: radarLeft, relic: turnTo(radarSeen.relic), key: turnTo(radarSeen.key) } : null;
           const dome = domeStatus();
           const speedKmh = Math.round((traveller.v / movement.TIME_SCALE) * 3.6);
@@ -11927,25 +11928,38 @@ export function GameMap({
                     );
                   })()}
                 {hud.radar && noticeShown("radar") && (
-                  <div className={`${chip} bg-[#3B2F0A] text-paper ring-1 ring-gold`} aria-label="Radar">
-                    <span className="text-gold">Radar</span>
-                    {hud.radar.relic ? (
-                      <span className="flex items-center gap-1">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="#F4B41A" aria-hidden="true" style={{ transform: `rotate(${hud.radar.relic.bearing}deg)` }}>
-                          <path d="M12 2l6 18-6-4-6 4z" />
-                        </svg>
-                        relic {distanceText(hud.radar.relic.metres)}
-                      </span>
-                    ) : (
-                      <span className="font-semibold text-paper/70">no relic within 3 km</span>
-                    )}
-                    {hud.radar.key && (
-                      <span className="flex items-center gap-1">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="#3DD68C" aria-hidden="true" style={{ transform: `rotate(${hud.radar.key.bearing}deg)` }}>
-                          <path d="M12 2l6 18-6-4-6 4z" />
-                        </svg>
-                        key {hud.radar.key.metres} m
-                      </span>
+                  // Simpler (owner, 25 Dec 2026: "I don even know where to move too"): a big arrow, how far, and one tap
+                  // that draws the road there, like any place picked in Directions
+                  <div className={`${chip} pointer-events-auto flex-wrap bg-[#3B2F0A] text-paper ring-1 ring-gold`} aria-label="Radar">
+                    <span className="text-gold">📡 Radar</span>
+                    {(
+                      [
+                        ["relic", hud.radar.relic, "#F4B41A", "Nearest relic"],
+                        ["key", hud.radar.key, "#3DD68C", "The key's chest"],
+                      ] as const
+                    ).map(([id, ptr, colour, label]) =>
+                      ptr ? (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => {
+                            if (ptr.lng == null || ptr.lat == null) return;
+                            actions.current?.goTo({ name: label, detail: "Radar", lng: ptr.lng, lat: ptr.lat });
+                          }}
+                          className="flex items-center gap-1 rounded-full bg-ink/60 px-2 py-0.5 ring-1 ring-line active:scale-95"
+                          aria-label={`${label}, ${distanceText(ptr.metres)}: take me there`}
+                        >
+                          <svg width="20" height="20" viewBox="0 0 24 24" fill={colour} aria-hidden="true" style={{ transform: `rotate(${ptr.bearing}deg)` }}>
+                            <path d="M12 2l6 18-6-4-6 4z" />
+                          </svg>
+                          {id} {distanceText(ptr.metres)}
+                          <span className="rounded-full px-1.5 text-[11px] font-extrabold text-ink" style={{ background: colour }}>
+                            Take me there
+                          </span>
+                        </button>
+                      ) : id === "relic" ? (
+                        <span key={id} className="font-semibold text-paper/70">no relic within 3 km</span>
+                      ) : null,
                     )}
                     <span className="font-semibold text-paper/70">
                       {Math.floor(hud.radar.secondsLeft / 60)}:{String(hud.radar.secondsLeft % 60).padStart(2, "0")}

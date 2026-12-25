@@ -13,7 +13,8 @@ import type { createAdminClient } from "@/lib/supabase/admin";
 // (Adire out again, 23 Dec 2026: "This adire is not clear, it is impossible to finish it": a 6×6 logic grid in 75 s on a
 // phone, and in a dark room a white square looks like an undyed one. It stays in the Key Trial.)
 // (Patchwork out, 25 Dec 2026: "It is difficult for users to play". A box that gave it before gives another kind.)
-export const ROOM_KINDS: PuzzleKind[] = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku", "chain", "ladder", "acronyms", "plots"];
+// (Number Match in, 25 Dec 2026.)
+export const ROOM_KINDS: PuzzleKind[] = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku", "chain", "ladder", "acronyms", "plots", "numbermatch"];
 
 /** A seed from the hunter, the hunt, the key, the room and the try (the same puzzle every time they ask, a new one after
  * the time runs out, and another at the next key). */

@@ -1,5 +1,5 @@
 /** The Key Trial puzzles' names and rules, for the phone (the puzzles themselves are made on the server). */
-export type PuzzleKind = "sentries" | "route" | "adire" | "tornmap" | "sudoku" | "threads" | "plots" | "patchwork" | "vowels" | "grammar" | "algebra" | "countries" | "flags" | "brands" | "chain" | "ladder" | "acronyms";
+export type PuzzleKind = "sentries" | "route" | "adire" | "tornmap" | "sudoku" | "threads" | "plots" | "patchwork" | "vowels" | "grammar" | "algebra" | "countries" | "flags" | "brands" | "chain" | "ladder" | "acronyms" | "numbermatch";
 
 export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = {
   sentries: {
@@ -68,6 +68,10 @@ export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = 
     name: "Acronyms",
     rule: "What do the letters stand for? Type the full meaning: capitals and little words like \"of\" don't matter, and a small slip is forgiven.",
   },
+  numbermatch: {
+    name: "Number Match",
+    rule: "A target number and a grid of numbers. Tap two numbers that make the target: added together, or one taken from the other. Then the next target.",
+  },
   adire: {
     name: "Adire",
     rule: "Dye every square indigo or white. Each row and column has as many of each; never three alike side by side. = means the same, × means different.",
@@ -130,6 +134,7 @@ export function puzzleTask(kind: PuzzleKind, level: number): string {
     countries: "Name 5 countries that start or end with the letter.",
     chain: "Make the word chain before the time runs out.",
     ladder: "Climb the word ladder before the time runs out.",
+    numbermatch: "Find two numbers that make each target.",
   };
   return tasks[kind] ?? "Solve the puzzle.";
 }

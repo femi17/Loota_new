@@ -19,12 +19,13 @@ import { checkFlags, flagName, flagRight, makeFlags, type FlagsPuzzle } from "./
 import { brandName, brandRight, checkBrands, makeBrands, type BrandsPuzzle } from "./brands.ts";
 import { acronymHint, acronymRight, checkAcronyms, makeAcronyms, type AcronymsAnswer, type AcronymsPuzzle } from "./acronyms.ts";
 import { checkChain, checkLadder, makeChain, makeLadder } from "./wordgames.ts";
+import { checkNumberMatch, makeNumberMatch, type NumberMatchPuzzle } from "./numbermatch.ts";
 import { WORD_GAME_SECONDS, type WordGamePuzzle } from "./words.ts";
 import { PUZZLE_COUNTS, type PuzzleKind } from "./names.ts";
 
 export { PUZZLE_NAMES, PUZZLE_COUNTS, STEPPED_KINDS, GRAMMAR_LIVES, VOWELS_LIVES, puzzleCount, puzzleLives, puzzleTask, type PuzzleKind } from "./names.ts";
 
-export type AnyPuzzle = SentriesPuzzle | RoutePuzzle | AdirePuzzle | TornMapPuzzle | SudokuPuzzle | ThreadsPuzzle | PlotsPuzzle | PatchworkPuzzle | VowelsPuzzle | GrammarPuzzle | AlgebraPuzzle | CountriesPuzzle | FlagsPuzzle | BrandsPuzzle | AcronymsPuzzle | WordGamePuzzle;
+export type AnyPuzzle = SentriesPuzzle | RoutePuzzle | AdirePuzzle | TornMapPuzzle | SudokuPuzzle | ThreadsPuzzle | PlotsPuzzle | PatchworkPuzzle | VowelsPuzzle | GrammarPuzzle | AlgebraPuzzle | CountriesPuzzle | FlagsPuzzle | BrandsPuzzle | AcronymsPuzzle | WordGamePuzzle | NumberMatchPuzzle;
 
 /** The puzzles picked now (owner, 4 Nov 2026: "Remove this sentrie game, replace with something else"): every kind but
  * Sentries (kept only so a trial already under way can finish) and the Torn Map (it needs the streets: the Key Trial
@@ -57,6 +58,8 @@ export const PUZZLE_SECONDS: Record<PuzzleKind, [number, number, number]> = {
   // 20 words at the last keys (owner, 2 Dec 2026), which needs more than a minute of typing: words.ts
   chain: WORD_GAME_SECONDS,
   ladder: WORD_GAME_SECONDS,
+  // 3, 4 and 4 targets on a 4×4, 4×4 and 5×5 grid (owner, 25 Dec 2026); the database's puzzle_seconds() gives the same
+  numbermatch: [60, 75, 90],
 };
 export const puzzleSeconds = (kind: PuzzleKind, level: number) => PUZZLE_SECONDS[kind]?.[Math.max(1, Math.min(3, Math.round(level || 1))) - 1] ?? 60;
 
@@ -88,6 +91,7 @@ export function makePuzzle(kind: PuzzleKind, level: number, seed: number, penalt
   // The word games (owner, 2 Dec 2026): a start word, and 12, 16 or 20 words to make from it (the ladder 10, 13 or 16)
   if (kind === "chain") return makeChain(seed, l);
   if (kind === "ladder") return makeLadder(seed, l);
+  if (kind === "numbermatch") return makeNumberMatch(seed, l);
   if (kind === "route") {
     const [n, keep] = ([[5, 8], [5, 7], [6, 9]] as const)[l - 1];
     return makeRoute(seed, n, keep);
@@ -216,6 +220,7 @@ export function checkPuzzle(kind: PuzzleKind, puzzle: AnyPuzzle, answer: unknown
     if (kind === "acronyms") return checkAcronyms(solution as AcronymsAnswer, answer as unknown[]);
     if (kind === "chain") return checkChain(puzzle as WordGamePuzzle, answer);
     if (kind === "ladder") return checkLadder(puzzle as WordGamePuzzle, answer);
+    if (kind === "numbermatch") return checkNumberMatch(puzzle as NumberMatchPuzzle, answer);
     if (kind === "sentries") return checkSentries(puzzle as SentriesPuzzle, answer as number[][]);
     if (kind === "route") return checkRoute(puzzle as RoutePuzzle, answer as number[]);
     if (kind === "tornmap") return checkTornMap(puzzle as TornMapPuzzle, answer as TornMapAnswer);

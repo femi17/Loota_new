@@ -13,7 +13,6 @@ import { MODES, canSprint, type Mode } from "@/game/movement";
 import { PICKUP_RADIUS_M, RELIC_ICON, RELICS, RELIC_KEEPS, type Lead, type RelicId, type WorldItem } from "@/game/items";
 import { ADDONS, ADDON_AT, CALL_OUT_PRICE, FLAT_FIX_PRICE, KEG_CAPACITY, KEG_PRICE, MEAL_ENERGY, MEAL_PRICE, NOT_PAPERS, SHOP, STRAND_FAR_M, VEHICLES, WHEEL_FIX_PRICE, WHEEL_FIX_SECONDS, type AddonId, type ShopKind, type VehicleKind } from "@/game/economy";
 import { cue, setSound, soundOn } from "@/game/sound";
-import { leaveFullscreen, playFullscreen, useCanFullscreen, useFullscreen } from "@/lib/fullscreen";
 import { SideDrawer } from "./SideDrawer";
 import { GetHelp } from "./GetHelp";
 import { ItemGuide } from "@/components/ItemGuide";
@@ -660,11 +659,7 @@ export function GameMap({
   const radio = useRadio();
   const huntChat = useHuntChat(huntId, chatOpen);
   const [sound, setSoundState] = useState(() => soundOn()); // sounds and buzzes (owner, 24 Oct 2026), kept on this device
-  // Full screen on an Android phone, and the way out of it (owner, 8 Nov 2026: "how do I go out of fullscreen mode").
-  const fullscreen = useFullscreen();
-  const canFullscreen = useCanFullscreen();
-  /** The help panel's switch: what it shows is the screen as it is (going full screen turns the phone sideways too). */
-  const toggleFullscreen = useCallback(() => void (fullscreen ? leaveFullscreen() : playFullscreen()), [fullscreen]);
+  // (The help panel's full-screen switch is gone, 25 Dec 2026: every device plays full screen, FullscreenGuard.)
   const [searchOpen, setSearchOpen] = useState(false);
   const [huntShown, setHuntShown] = useState(!huntHidden);
   // Asked for from the lobby: it isn't hidden any more.
@@ -12389,17 +12384,6 @@ export function GameMap({
                   >
                     {sound ? "🔊 Sound: on" : "🔇 Sound: off"}
                   </button>
-                  {canFullscreen && (
-                    <button
-                      type="button"
-                      data-fullscreen-switch={fullscreen ? "on" : "off"}
-                      onClick={toggleFullscreen}
-                      aria-pressed={fullscreen}
-                      className="rounded-xl bg-ink-2 px-3 py-2 text-sm font-bold"
-                    >
-                      {fullscreen ? "⛶ Exit full screen" : "⛶ Full screen"}
-                    </button>
-                  )}
                   <button
                     type="button"
                     onClick={() => {

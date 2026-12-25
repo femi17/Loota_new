@@ -96,3 +96,27 @@ export const useFullscreen = () => useSyncExternalStore(onFullscreenChange, isFu
 /** Whether this is a phone that can go full screen (an Android phone; not an iPhone, a tablet or a computer), for showing the switch. */
 export const useCanFullscreen = () => useSyncExternalStore(noChange, () => isTouchPhone() && canFullscreen(), () => false);
 const noChange = () => () => {};
+
+/**
+ * Every device that can plays full screen (owner, 25 Dec 2026: "Now it is possible to cheat using the laptop or desktop.
+ * All device must play in fullscreen… chrome has a tool called ask gemini, they can cheat with that"). Chrome's Gemini
+ * opens beside the page, which takes it out of full screen: then the game hides (FullscreenGuard). An iPhone can't go
+ * full screen from a web page, and the game saved to a home screen already runs without the browser around it.
+ */
+export const mustPlayFullscreen = () =>
+  FULLSCREEN_ON && canFullscreen() && !(typeof window !== "undefined" && window.matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches);
+
+/** A computer (a mouse, not a touch screen): there, looking away from the game (another window, Gemini's panel) hides it too. */
+export const isComputer = () => typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches && !window.matchMedia("(pointer: coarse)").matches;
+
+/** From a tap: full screen on any device (a phone also turns sideways). True when it is. */
+export async function goFullscreen(): Promise<boolean> {
+  if (isTouchPhone()) return playFullscreen();
+  leftOnPurpose = false;
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+    return true;
+  } catch {
+    return false;
+  }
+}

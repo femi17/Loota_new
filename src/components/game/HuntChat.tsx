@@ -37,8 +37,9 @@ export type ChatMessage = {
   votes?: number[];
   my?: number | null; // the reader's own vote
   closes?: string;
+  pinned?: boolean; // pinned to the top by an admin
 };
-type Feed = { admin: boolean; messages: ChatMessage[] } | null;
+type Feed = { admin: boolean; messages: ChatMessage[]; pinned?: ChatMessage | null } | null;
 
 const REFUSED: Record<string, string> = {
   rude: "That has a word we don't allow. Try saying it another way.",
@@ -229,6 +230,12 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
     await refresh();
   }
 
+  /** Admins: pin one message or poll to the top (owner, 25 Dec 2026: "pin this poll so user do not miss it"). */
+  async function pin(id: number, on: boolean) {
+    await supabase.rpc("chat_pin", { p_id: id, p_pin: on });
+    await refresh();
+  }
+
   async function hide(id: number) {
     await supabase.rpc("chat_hide", { p_id: id });
     await refresh();
@@ -242,6 +249,28 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
           ✕
         </button>
       </div>
+
+      {feed?.pinned && (
+        <div className="-mt-1 border-b border-gold/40 pb-3" data-chat-pinned={feed.pinned.id}>
+          <p className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-gold">
+            <span aria-hidden="true">📌</span> Pinned
+            {admin && (
+              <button type="button" onClick={() => void pin(feed.pinned!.id, false)} className="ml-auto font-normal normal-case tracking-normal underline">
+                unpin
+              </button>
+            )}
+          </p>
+          <div className="flex items-start gap-2.5 text-sm">
+            <span className="mt-0.5 text-xl leading-none" role="img" aria-label={moodOf(feed.pinned.mood).label}>
+              {moodOf(feed.pinned.mood).emoji}
+            </span>
+            <div className="min-w-0 flex-1">
+              <span className="text-xs font-bold">{feed.pinned.official ? <LootaName /> : feed.pinned.name}</span>
+              {feed.pinned.kind === "poll" ? <PollCard m={feed.pinned} now={now} onVote={(id, c) => void vote(id, c)} /> : <p className="break-words leading-snug text-paper/90">{feed.pinned.text}</p>}
+            </div>
+          </div>
+        </div>
+      )}
 
       <ol ref={list} className="-mx-1 flex min-h-[8rem] flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain px-1 py-1 text-sm" aria-live="polite">
         {!feed && <li className="text-muted">{"The chat opens while you're in a live hunt."}</li>}
@@ -257,10 +286,17 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
                 <span className="flex items-baseline gap-2 text-xs">
                   {m.official ? <span className="font-bold"><LootaName /></span> : <span className={`truncate font-bold ${m.mine ? "text-gold" : "text-paper"}`}>{m.mine ? "You" : m.name}</span>}
                   <span className="text-[11px] text-muted">{ago(m.at, now)}</span>
-                  {admin && !m.mine && (
-                    <button type="button" onClick={() => void hide(m.id)} className="ml-auto text-[11px] text-danger-text underline" aria-label={`Hide ${m.name}'s ${m.kind === "poll" ? "poll" : "message"}`}>
-                      hide
-                    </button>
+                  {admin && (
+                    <span className="ml-auto flex gap-3 text-[11px]">
+                      <button type="button" onClick={() => void pin(m.id, !m.pinned)} className="text-gold underline" aria-label={`${m.pinned ? "Unpin" : "Pin"} this ${m.kind === "poll" ? "poll" : "message"}`} data-chat-pin={m.id}>
+                        {m.pinned ? "unpin" : "pin"}
+                      </button>
+                      {!m.mine && (
+                        <button type="button" onClick={() => void hide(m.id)} className="text-danger-text underline" aria-label={`Hide ${m.name}'s ${m.kind === "poll" ? "poll" : "message"}`}>
+                          hide
+                        </button>
+                      )}
+                    </span>
                   )}
                 </span>
                 {m.kind === "poll" ? <PollCard m={m} now={now} onVote={(id, c) => void vote(id, c)} /> : <p className="break-words leading-snug text-paper/90">{m.text}</p>}

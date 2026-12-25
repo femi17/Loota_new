@@ -309,7 +309,8 @@ export function PuzzleBoard({
   /** One at a time, watched (the broadcast). */
   stepped?: boolean;
 }) {
-  if ((check || stepped) && STEPPED_KINDS.includes(kind as PuzzleKind)) return <StepPlay kind={kind} puzzle={puzzle} disabled={disabled} check={check} onDone={onDone} onProgress={onProgress} misses={misses} />;
+  if ((check || stepped || kind === "teasers") && STEPPED_KINDS.includes(kind as PuzzleKind)) return <StepPlay kind={kind} puzzle={puzzle} disabled={disabled} check={check} onDone={onDone} onProgress={onProgress} misses={misses} />;
+  // (a Brain Teaser is only ever asked one at a time: it has no all-at-once page)
   if (kind === "sentries") return <SentriesPlay p={puzzle as SentriesP} warn={warn} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "route") return <RoutePlay p={puzzle as RouteP} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "tornmap") return <TornMapPlay p={puzzle as TornMapPuzzle} disabled={disabled} onDone={onDone} onProgress={onProgress} />;

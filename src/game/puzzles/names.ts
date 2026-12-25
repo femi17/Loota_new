@@ -1,5 +1,5 @@
 /** The Key Trial puzzles' names and rules, for the phone (the puzzles themselves are made on the server). */
-export type PuzzleKind = "sentries" | "route" | "adire" | "tornmap" | "sudoku" | "threads" | "plots" | "patchwork" | "vowels" | "grammar" | "algebra" | "countries" | "flags" | "brands" | "chain" | "ladder" | "acronyms" | "numbermatch";
+export type PuzzleKind = "sentries" | "route" | "adire" | "tornmap" | "sudoku" | "threads" | "plots" | "patchwork" | "vowels" | "grammar" | "algebra" | "countries" | "flags" | "brands" | "chain" | "ladder" | "acronyms" | "numbermatch" | "teasers";
 
 export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = {
   sentries: {
@@ -72,6 +72,10 @@ export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = 
     name: "Number Match",
     rule: "A target number and a grid of numbers. Tap two numbers that make the target: added together, or one taken from the other. Then the next target.",
   },
+  teasers: {
+    name: "Brain Teaser",
+    rule: "Trick questions: read carefully, the obvious answer is usually wrong. Type your answer (a word or a number).",
+  },
   adire: {
     name: "Adire",
     rule: "Dye every square indigo or white. Each row and column has as many of each; never three alike side by side. = means the same, × means different.",
@@ -89,6 +93,7 @@ export const PUZZLE_COUNTS: Partial<Record<PuzzleKind, [number, number, number]>
   brands: [3, 4, 5],
   vowels: [3, 4, 5],
   acronyms: [3, 3, 4],
+  teasers: [3, 3, 3],
 };
 
 /**
@@ -109,7 +114,7 @@ export function puzzleLives(kind: string, puzzle: unknown): number {
   const l = Number((puzzle as { lives?: unknown } | null)?.lives);
   return Number.isInteger(l) && l > 0 ? l : base;
 }
-export const STEPPED_KINDS: PuzzleKind[] = ["grammar", "algebra", "flags", "brands", "vowels", "acronyms"];
+export const STEPPED_KINDS: PuzzleKind[] = ["grammar", "algebra", "flags", "brands", "vowels", "acronyms", "teasers"];
 
 const lvl = (level: number) => Math.max(1, Math.min(3, Math.round(level || 1))) - 1;
 export const puzzleCount = (kind: PuzzleKind, level: number) => PUZZLE_COUNTS[kind]?.[lvl(level)] ?? null;

@@ -20,12 +20,13 @@ import { brandName, brandRight, checkBrands, makeBrands, type BrandsPuzzle } fro
 import { acronymHint, acronymRight, checkAcronyms, makeAcronyms, type AcronymsAnswer, type AcronymsPuzzle } from "./acronyms.ts";
 import { checkChain, checkLadder, makeChain, makeLadder } from "./wordgames.ts";
 import { checkNumberMatch, makeNumberMatch, type NumberMatchPuzzle } from "./numbermatch.ts";
+import { checkTeasers, makeTeasers, teaserRight, type TeasersAnswer, type TeasersPuzzle } from "./teasers.ts";
 import { WORD_GAME_SECONDS, type WordGamePuzzle } from "./words.ts";
 import { PUZZLE_COUNTS, type PuzzleKind } from "./names.ts";
 
 export { PUZZLE_NAMES, PUZZLE_COUNTS, STEPPED_KINDS, GRAMMAR_LIVES, VOWELS_LIVES, puzzleCount, puzzleLives, puzzleTask, type PuzzleKind } from "./names.ts";
 
-export type AnyPuzzle = SentriesPuzzle | RoutePuzzle | AdirePuzzle | TornMapPuzzle | SudokuPuzzle | ThreadsPuzzle | PlotsPuzzle | PatchworkPuzzle | VowelsPuzzle | GrammarPuzzle | AlgebraPuzzle | CountriesPuzzle | FlagsPuzzle | BrandsPuzzle | AcronymsPuzzle | WordGamePuzzle | NumberMatchPuzzle;
+export type AnyPuzzle = SentriesPuzzle | RoutePuzzle | AdirePuzzle | TornMapPuzzle | SudokuPuzzle | ThreadsPuzzle | PlotsPuzzle | PatchworkPuzzle | VowelsPuzzle | GrammarPuzzle | AlgebraPuzzle | CountriesPuzzle | FlagsPuzzle | BrandsPuzzle | AcronymsPuzzle | WordGamePuzzle | NumberMatchPuzzle | TeasersPuzzle;
 
 /** The puzzles picked now (owner, 4 Nov 2026: "Remove this sentrie game, replace with something else"): every kind but
  * Sentries (kept only so a trial already under way can finish) and the Torn Map (it needs the streets: the Key Trial
@@ -60,6 +61,8 @@ export const PUZZLE_SECONDS: Record<PuzzleKind, [number, number, number]> = {
   ladder: WORD_GAME_SECONDS,
   // 3, 4 and 4 targets on a 4×4, 4×4 and 5×5 grid (owner, 25 Dec 2026); the database's puzzle_seconds() gives the same
   numbermatch: [60, 75, 90],
+  // Brain Teasers (owner, 26 Dec 2026): a moment to think, and the answer typed; puzzle_seconds() in the database matches
+  teasers: [75, 90, 120],
 };
 export const puzzleSeconds = (kind: PuzzleKind, level: number) => PUZZLE_SECONDS[kind]?.[Math.max(1, Math.min(3, Math.round(level || 1))) - 1] ?? 60;
 
@@ -92,6 +95,7 @@ export function makePuzzle(kind: PuzzleKind, level: number, seed: number, penalt
   if (kind === "chain") return makeChain(seed, l);
   if (kind === "ladder") return makeLadder(seed, l);
   if (kind === "numbermatch") return makeNumberMatch(seed, l);
+  if (kind === "teasers") return makeTeasers(seed, PUZZLE_COUNTS.teasers![l - 1], l, penalty);
   if (kind === "route") {
     const [n, keep] = ([[5, 8], [5, 7], [6, 9]] as const)[l - 1];
     return makeRoute(seed, n, keep);
@@ -109,6 +113,7 @@ export function puzzleItems(kind: string, puzzle: unknown): string[] {
   if (kind === "grammar") return (p.items ?? []).map((i) => `g:${i.sentence}`);
   if (kind === "flags" || kind === "brands") return (p.items ?? []).map((i) => `${kind}:${i.image}`);
   if (kind === "acronyms") return (p.items ?? []).map((i) => `a:${i.acronym}`);
+  if (kind === "teasers") return (p.items ?? []).map((i) => `t:${(i as { clue?: string }).clue}`);
   if (kind === "vowels" && p.theme) return [`v:${p.theme}`];
   if (kind === "countries" && p.letter) return [`c:${p.end ? "end:" : ""}${p.letter}`];
   const start = (puzzle as { start?: string }).start;
@@ -156,6 +161,8 @@ export function rightCount(kind: PuzzleKind, answer: unknown, solution: unknown)
           ? brandRight(s, a)
           : kind === "acronyms"
             ? acronymRight(s, a)
+          : kind === "teasers"
+            ? teaserRight(s, a)
           : kind === "grammar" || kind === "algebra"
             ? Number(a) === s
             : null;
@@ -174,6 +181,7 @@ export function checkOne(kind: PuzzleKind, solution: unknown, index: number, ans
   if (kind === "flags") return flagRight(s, answer);
   if (kind === "brands") return brandRight(s, answer);
   if (kind === "acronyms") return acronymRight(s, answer);
+  if (kind === "teasers") return teaserRight(s, answer);
   if (kind === "grammar" || kind === "algebra") return String(answer).trim() !== "" && Number(answer) === s;
   return null;
 }
@@ -221,6 +229,7 @@ export function checkPuzzle(kind: PuzzleKind, puzzle: AnyPuzzle, answer: unknown
     if (kind === "chain") return checkChain(puzzle as WordGamePuzzle, answer);
     if (kind === "ladder") return checkLadder(puzzle as WordGamePuzzle, answer);
     if (kind === "numbermatch") return checkNumberMatch(puzzle as NumberMatchPuzzle, answer);
+    if (kind === "teasers") return checkTeasers(solution as TeasersAnswer, answer as unknown[]);
     if (kind === "sentries") return checkSentries(puzzle as SentriesPuzzle, answer as number[][]);
     if (kind === "route") return checkRoute(puzzle as RoutePuzzle, answer as number[]);
     if (kind === "tornmap") return checkTornMap(puzzle as TornMapPuzzle, answer as TornMapAnswer);

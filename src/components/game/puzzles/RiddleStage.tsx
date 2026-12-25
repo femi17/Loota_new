@@ -220,7 +220,9 @@ export function StepPlay({
   // themselves"); one dealt before then still has its four to tap
   // An acronym's meaning is typed too (owner, 22 Dec 2026: "show letters, type meaning")
   const acro = kind === "acronyms";
-  const named = ((kind === "flags" || kind === "brands") && !p.items?.some((it) => it.options?.length)) || acro;
+  // A brain teaser's answer is typed too: a word or a number, so the full keyboard (with its 123 key)
+  const teaser = kind === "teasers";
+  const named = ((kind === "flags" || kind === "brands") && !p.items?.some((it) => it.options?.length)) || acro || teaser;
   const choice = (kind === "grammar" || kind === "flags" || kind === "brands") && !named;
   const vowels = kind === "vowels";
   const total = vowels ? (p.words?.length ?? 0) : (p.items?.length ?? 0);
@@ -361,7 +363,7 @@ export function StepPlay({
                 ))}
               </p>
             )}
-            {item.clue && <p className="text-center text-xl font-bold">{item.clue}</p>}
+            {item.clue && <p className={`text-center font-bold ${teaser ? "text-xl leading-snug short:text-base short:leading-snug" : "text-xl"}`} data-question="">{item.clue}</p>}
             {acro && item.acronym && (
               <p className="text-center font-display text-5xl font-extrabold tracking-wider text-gold short:text-3xl [@media(max-height:340px)]:text-2xl" data-question="">
                 {item.acronym}
@@ -436,13 +438,13 @@ export function StepPlay({
                 value={typed}
                 disabled={disabled || watching || finished}
                 inputMode={keys ? "none" : vowels || named ? "text" : "numeric"}
-                data-keys={vowels ? "vowels" : named ? "name" : "digits"}
+                data-keys={vowels ? "vowels" : teaser ? "text" : named ? "name" : "digits"}
                 autoCapitalize={vowels ? "characters" : named ? "words" : "off"}
                 autoComplete="off"
                 spellCheck={false}
                 enterKeyHint="send"
-                placeholder={wrong ? `✗ ${wrong} is not right` : named ? (kind === "flags" ? "Country…" : kind === "brands" ? "Brand…" : "Stands for…") : undefined}
-                aria-label={vowels && word ? `Word ${i + 1}: ${word.shown.replace(/_/g, " blank ")}. Type the missing letters` : acro ? `What ${item?.acronym ?? ""} stands for` : named ? `Name for picture ${i + 1}` : `Answer to question ${i + 1}`}
+                placeholder={wrong ? `✗ ${wrong} is not right` : named ? (kind === "flags" ? "Country…" : kind === "brands" ? "Brand…" : teaser ? "Your answer…" : "Stands for…") : undefined}
+                aria-label={vowels && word ? `Word ${i + 1}: ${word.shown.replace(/_/g, " blank ")}. Type the missing letters` : acro ? `What ${item?.acronym ?? ""} stands for` : teaser ? `Answer to teaser ${i + 1}` : named ? `Name for picture ${i + 1}` : `Answer to question ${i + 1}`}
                 data-answer=""
                 onChange={(e) => {
                   setTyped(vowels && word ? gapLetters(e.target.value, word.shown) : named ? e.target.value.slice(0, acro ? 90 : 40) : e.target.value.replace(/[^\d-]/g, "").slice(0, 5));

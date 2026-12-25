@@ -53,10 +53,10 @@ const REFUSED: Record<string, string> = {
   options: "A poll needs 2 to 4 answers.",
   option_long: `Keep each answer to ${OPTION_MAX} characters.`,
   option_same: "Two answers are the same.",
-  poll_open: "Your last poll is still open. Wait for it to close.",
+  poll_open: "You can start another poll 10 minutes after your last one.",
   admin: "Only Loota can do that.",
   voted: "You've already voted.",
-  closed: "That poll has closed.",
+  closed: "Voting closed when the hunt ended.",
   no_poll: "That poll is gone.",
   choice: "Pick one of the answers.",
 };
@@ -118,41 +118,47 @@ function LootaName() {
   );
 }
 
-/** A poll in the feed: tap an answer to vote (once); after voting, or once it closes, the counts show as bars. */
+/**
+ * A poll in the feed: tap an answer to vote (once). After voting, or once the hunt ends, each answer shows its count with
+ * a thin line under it. Open until the hunt ends (owner, 25 Dec 2026: "vote close when the hunt ends"), and no boxes
+ * ("do not box the chat").
+ */
 function PollCard({ m, now, onVote }: { m: ChatMessage; now: number; onVote: (id: number, choice: number) => void }) {
   const options = m.options ?? [];
   const votes = m.votes ?? options.map(() => 0);
   const total = votes.reduce((a, b) => a + b, 0);
-  const left = m.closes ? Math.max(0, Math.ceil((Date.parse(m.closes) - now) / 1000)) : 0;
-  const open = left > 0;
+  const open = m.closes ? Date.parse(m.closes) > now : false;
   const voted = m.my != null;
   const showCounts = voted || !open;
   return (
-    <div className="flex flex-col gap-1.5" data-poll={m.id}>
+    <div className="mt-1 flex flex-col gap-2" data-poll={m.id}>
       <span className="break-words font-bold">📊 {m.text}</span>
       {options.map((o, i) => {
         const pct = total ? Math.round((votes[i] / total) * 100) : 0;
         return showCounts ? (
-          <div key={i} className="relative overflow-hidden rounded-lg bg-ink/40 px-2.5 py-1.5 text-xs" data-poll-result={i}>
-            <span className={`absolute inset-y-0 left-0 ${m.my === i ? "bg-gold/60" : "bg-paper/15"}`} style={{ width: `${pct}%` }} aria-hidden="true" />
-            <span className="relative flex justify-between gap-2">
-              <span className="truncate font-bold">
+          <div key={i} className="flex flex-col gap-1 text-xs" data-poll-result={i}>
+            <span className="flex justify-between gap-2">
+              <span className={`truncate ${m.my === i ? "font-bold text-gold" : "text-paper"}`}>
                 {m.my === i ? "✓ " : ""}
                 {o}
               </span>
-              <span className="tabular-nums">
+              <span className="tabular-nums text-muted">
                 {votes[i]} · {pct}%
               </span>
             </span>
+            <span className="h-1 overflow-hidden rounded-full bg-paper/10" aria-hidden="true">
+              <span className={`block h-full rounded-full ${m.my === i ? "bg-gold" : "bg-paper/40"}`} style={{ width: `${pct}%` }} />
+            </span>
           </div>
         ) : (
-          <button key={i} type="button" onClick={() => onVote(m.id, i)} className="rounded-lg bg-ink px-2.5 py-1.5 text-left text-xs font-bold text-paper ring-1 ring-line active:scale-[0.98]" data-poll-option={i}>
+          <button key={i} type="button" onClick={() => onVote(m.id, i)} className="flex items-center gap-2 text-left text-sm text-paper active:opacity-70" data-poll-option={i}>
+            <span className="size-4 shrink-0 rounded-full border-2 border-gold" aria-hidden="true" />
             {o}
           </button>
         );
       })}
-      <span className="text-[10px] opacity-70">
-        {total} vote{total === 1 ? "" : "s"} · {open ? `closes in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "closed"}
+      <span className="text-[11px] text-muted">
+        {total} vote{total === 1 ? "" : "s"} · {open ? (voted ? "open until the hunt ends" : "tap an answer · open until the hunt ends") : "closed"}
       </span>
     </div>
   );
@@ -237,28 +243,27 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
         </button>
       </div>
 
-      <ol ref={list} className="flex min-h-[8rem] flex-1 flex-col gap-2 overflow-y-auto overscroll-contain rounded-xl bg-ink-2/60 p-3 text-sm" aria-live="polite">
+      <ol ref={list} className="-mx-1 flex min-h-[8rem] flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain px-1 py-1 text-sm" aria-live="polite">
         {!feed && <li className="text-muted">{"The chat opens while you're in a live hunt."}</li>}
         {feed && messages.length === 0 && <li className="text-muted">{"Quiet so far. How's the hunt going? Rant, vex, cheer or start a poll."}</li>}
         {messages.map((m) => {
           const md = moodOf(m.mood);
-          const bubble = m.official ? "bg-ink ring-2 ring-gold" : m.mine ? "bg-gold text-ink" : "bg-ink-2";
           return (
-            <li key={m.id} className={`flex items-start gap-2 ${m.kind === "poll" ? "w-[90%]" : "max-w-[90%]"} ${m.mine && !m.official ? "flex-row-reverse self-end" : "self-start"}`} data-chat-msg={m.id}>
+            <li key={m.id} className="flex items-start gap-2.5" data-chat-msg={m.id}>
               <span className="mt-0.5 text-xl leading-none" role="img" aria-label={md.label}>
                 {md.emoji}
               </span>
-              <div className={`min-w-0 flex-1 rounded-2xl px-3 py-1.5 ${bubble}`}>
-                <span className="flex items-baseline gap-2 text-[11px] font-bold">
-                  <span className="truncate opacity-90">{m.official ? <LootaName /> : <span className="opacity-70">{m.mine ? "You" : m.name}</span>}</span>
-                  <span className="font-normal opacity-70">{ago(m.at, now)}</span>
+              <div className={`min-w-0 flex-1 ${m.official ? "border-l-2 border-gold pl-2.5" : ""}`}>
+                <span className="flex items-baseline gap-2 text-xs">
+                  {m.official ? <span className="font-bold"><LootaName /></span> : <span className={`truncate font-bold ${m.mine ? "text-gold" : "text-paper"}`}>{m.mine ? "You" : m.name}</span>}
+                  <span className="text-[11px] text-muted">{ago(m.at, now)}</span>
                   {admin && !m.mine && (
-                    <button type="button" onClick={() => void hide(m.id)} className="ml-auto font-bold text-danger-text underline" aria-label={`Hide ${m.name}'s ${m.kind === "poll" ? "poll" : "message"}`}>
+                    <button type="button" onClick={() => void hide(m.id)} className="ml-auto text-[11px] text-danger-text underline" aria-label={`Hide ${m.name}'s ${m.kind === "poll" ? "poll" : "message"}`}>
                       hide
                     </button>
                   )}
                 </span>
-                {m.kind === "poll" ? <PollCard m={m} now={now} onVote={(id, c) => void vote(id, c)} /> : <span className="break-words">{m.text}</span>}
+                {m.kind === "poll" ? <PollCard m={m} now={now} onVote={(id, c) => void vote(id, c)} /> : <p className="break-words leading-snug text-paper/90">{m.text}</p>}
               </div>
             </li>
           );
@@ -273,7 +278,7 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
             role="radio"
             aria-checked={mood === m.id}
             onClick={() => setMood(m.id)}
-            className={`flex h-12 min-w-0 flex-1 flex-col items-center justify-center rounded-xl text-[10px] font-bold leading-tight ${mood === m.id ? "bg-gold text-ink" : "bg-ink-2 text-paper"}`}
+            className={`flex h-12 min-w-0 flex-1 flex-col items-center justify-center rounded-full text-[10px] font-bold leading-tight transition-colors ${mood === m.id ? "bg-gold/15 text-gold" : "text-muted"}`}
             data-mood={m.id}
           >
             <span className="text-lg leading-none" aria-hidden="true">
@@ -367,7 +372,7 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
         </button>
       </form>
       <p className="-mt-1 text-[11px] text-muted">
-        {admin ? "You post as Loota. Everyone in this hunt can read it." : "Everyone in this hunt can read it. Keep it friendly: no insults, numbers, links or answers. Polls stay open 10 minutes."}
+        {admin ? "You post as Loota. Everyone in this hunt can read it." : "Everyone in this hunt can read it. Keep it friendly: no insults, numbers, links or answers. Polls stay open until the hunt ends."}
       </p>
       <GameKeys follow className="rounded-xl" />
     </div>

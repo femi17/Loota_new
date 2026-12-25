@@ -100,13 +100,13 @@ export function makePuzzle(kind: PuzzleKind, level: number, seed: number, penalt
  * sentences, the vowels' theme, the flags and logos shown, the countries' letter. Empty for a board made fresh each time.
  */
 export function puzzleItems(kind: string, puzzle: unknown): string[] {
-  const p = puzzle as { items?: { sentence?: string; image?: string; acronym?: string }[]; theme?: string; letter?: string } | null;
+  const p = puzzle as { items?: { sentence?: string; image?: string; acronym?: string }[]; theme?: string; letter?: string; end?: boolean } | null;
   if (!p) return [];
   if (kind === "grammar") return (p.items ?? []).map((i) => `g:${i.sentence}`);
   if (kind === "flags" || kind === "brands") return (p.items ?? []).map((i) => `${kind}:${i.image}`);
   if (kind === "acronyms") return (p.items ?? []).map((i) => `a:${i.acronym}`);
   if (kind === "vowels" && p.theme) return [`v:${p.theme}`];
-  if (kind === "countries" && p.letter) return [`c:${p.letter}`];
+  if (kind === "countries" && p.letter) return [`c:${p.end ? "end:" : ""}${p.letter}`];
   const start = (puzzle as { start?: string }).start;
   if ((kind === "chain" || kind === "ladder") && start) return [`${kind}:${start}`];
   return [];

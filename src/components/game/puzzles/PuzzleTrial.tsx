@@ -322,7 +322,7 @@ export function PuzzleBoard({
   if (kind === "algebra") return <AlgebraPlay items={(puzzle as { items: { equation: string }[] }).items} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "chain") return <ChainPlay p={puzzle as { start: string; count: number }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "ladder") return <LadderPlay p={puzzle as { start: string; count: number }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
-  if (kind === "countries") return <CountriesPlay p={puzzle as { letter: string; count: number }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
+  if (kind === "countries") return <CountriesPlay p={puzzle as { letter: string; count: number; end?: boolean }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "acronyms") return <AcronymsPlay items={(puzzle as { items: { acronym: string; hint?: string }[] }).items} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "vowels") return <VowelsPlay p={puzzle as { theme: string; words: { shown: string; clue: string; letters: number }[] }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   return <AdirePlay p={puzzle as AdireP} warn={warn} disabled={disabled} onDone={onDone} onProgress={onProgress} />;

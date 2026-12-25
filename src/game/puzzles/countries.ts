@@ -139,7 +139,13 @@ export const firstLetter = (c: Country) => c.name[0].toUpperCase();
 
 /** The country a typed name means, if it's a name for it that starts with the letter ("Burma" counts for B, as
  * "Myanmar" does for M; a leading "the" doesn't count). */
-export function countryFor(typed: string, letter: string): Country | null {
+export function countryFor(typed: string, letter: string, end = false): Country | null {
   const c = countryNamed(typed);
-  return c && plainName(typed)[0] === letter.toLowerCase() ? c : null;
+  if (!c) return null;
+  const l = letter.toLowerCase();
+  if (!end) return plainName(typed)[0] === l ? c : null;
+  // Ending with the letter (owner, 25 Dec 2026: the same letters kept coming up): the name typed, or the country's own
+  // name, ends with it ("Czech Republic" for C, "Czechia" for A)
+  const lastOf = (s: string) => plainName(s).replace(/[^a-z]/g, "").slice(-1);
+  return lastOf(typed) === l || lastOf(c.name) === l ? c : null;
 }

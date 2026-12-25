@@ -196,11 +196,11 @@ export function AlgebraPlay({ items, disabled, onDone, onProgress }: Done & { it
 }
 
 /** Name the countries (owner, 4 Nov 2026: "type 5 coutries starting with L"): each one ticks as it's recognised. */
-export function CountriesPlay({ p, disabled, onDone, onProgress }: Done & { p: { letter: string; count: number } }) {
+export function CountriesPlay({ p, disabled, onDone, onProgress }: Done & { p: { letter: string; count: number; end?: boolean } }) {
   const [names, setNames] = useAnswer<string[]>("names", () => Array.from({ length: p.count }, () => ""));
   const keys = useGameKeys();
   const found = names.map((n) => {
-    const c = n.trim() ? countryFor(n, p.letter) : null;
+    const c = n.trim() ? countryFor(n, p.letter, !!p.end) : null;
     return c ? c.code : null;
   });
   const twice = (i: number) => found[i] !== null && found.indexOf(found[i]) !== i;
@@ -210,7 +210,7 @@ export function CountriesPlay({ p, disabled, onDone, onProgress }: Done & { p: {
     // Sideways with the game's keyboard under it: 4 across, so the boxes and the keys share the screen
     <div className={`flex flex-col gap-2 short:grid ${keys ? "short:grid-cols-4" : "short:grid-cols-2"}`} data-countries="">
       <p className="rounded-xl bg-[#F5ECD8] px-3 py-2 text-center font-display text-lg font-extrabold text-[#3A2410] short:flex short:items-center short:justify-center short:py-1 short:text-sm">
-        {p.count} countries starting with {p.letter}
+        {p.count} countries {p.end ? "ending" : "starting"} with {p.letter}
       </p>
       {names.map((n, i) => (
         <input
@@ -222,7 +222,7 @@ export function CountriesPlay({ p, disabled, onDone, onProgress }: Done & { p: {
           inputMode={keys ? "none" : "text"}
           data-keys="name"
           aria-label={`Country ${i + 1}`}
-          placeholder={`${p.letter}…`}
+          placeholder={p.end ? `…${p.letter.toLowerCase()}` : `${p.letter}…`}
           onChange={(e) => setNames((v) => v.map((x, k) => (k === i ? e.target.value : x)))}
           className={`h-11 rounded-lg border-[1.5px] bg-ink-2 px-3 text-base font-bold text-paper outline-none ${
             twice(i) ? "border-danger" : found[i] ? "border-[#1E9E62]" : "border-line focus:border-gold"

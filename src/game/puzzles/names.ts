@@ -42,7 +42,7 @@ export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = 
   },
   countries: {
     name: "Name the countries",
-    rule: "Type countries that start with the letter. Any will do, as long as each is a real country and none twice.",
+    rule: "Type countries that start (or end, when it says so) with the letter. Any will do, as long as each is a real country and none twice.",
   },
   flags: {
     name: "Guess the flag",
@@ -127,7 +127,7 @@ export function puzzleTask(kind: PuzzleKind, level: number): string {
     adire: "Dye every square indigo or white.",
     sentries: "Post a sentry in every row and column.",
     tornmap: "Put the torn map back together.",
-    countries: "Name 5 countries that start with the letter.",
+    countries: "Name 5 countries that start or end with the letter.",
     chain: "Make the word chain before the time runs out.",
     ladder: "Climb the word ladder before the time runs out.",
   };

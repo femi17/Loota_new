@@ -49,6 +49,8 @@ export async function POST(request: Request) {
     p_seconds: aided.seconds,
   });
   if (error) return Response.json({ error: "Couldn't open the lock" }, { status: 500 });
-  if ((data as { ok?: boolean } | null)?.ok !== false) await rememberPuzzle(admin, uid, kind, made.puzzle);
+  // Only a puzzle made now was shown (25 Dec 2026: a reopen keeps the stored one and drops `made`, yet it was remembered,
+  // so seen lists filled with sentences no one saw and real repeats slipped through)
+  if (step.fresh && (data as { ok?: boolean } | null)?.ok !== false) await rememberPuzzle(admin, uid, kind, made.puzzle);
   return Response.json(data);
 }

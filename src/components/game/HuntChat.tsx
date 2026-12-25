@@ -286,7 +286,8 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
                   reply
                 </button>
               )}
-              {admin && !isReply && (
+              {/* Only Loota's own posts and polls can be pinned (owner, 25 Dec 2026: "I still pin on a user non admin chat, remove that") */}
+              {admin && !isReply && m.official && (
                 <button type="button" onClick={() => void pin(m.id, !m.pinned)} className="text-gold underline" aria-label={`${m.pinned ? "Unpin" : "Pin"} this ${m.kind === "poll" ? "poll" : "message"}`} data-chat-pin={m.id}>
                   {m.pinned ? "unpin" : "pin"}
                 </button>

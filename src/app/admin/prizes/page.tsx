@@ -8,6 +8,7 @@ import { getPlayer } from "@/lib/player";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { emailReady, maskEmail } from "@/lib/prize";
 import { CheckCode } from "./CheckCode";
+import { SendOnce } from "./SendOnce";
 import { resendPrizeEmail, sendCustomEmail } from "./actions";
 
 export const metadata: Metadata = { title: "Prizes · Owner tools · Loota" };
@@ -194,9 +195,7 @@ async function Prizes({ searchParams }: { searchParams: Search }) {
             Message
             <textarea name="body" required rows={10} maxLength={5000} placeholder="A blank line starts a new paragraph." className="rounded-xl border-[1.5px] border-line bg-ink p-3 font-normal text-paper outline-none focus:border-gold" />
           </label>
-          <button type="submit" className="h-11 self-start rounded-xl bg-gold px-5 font-bold text-ink">
-            Send from support
-          </button>
+          <SendOnce />
         </form>
       </section>
     </main>

@@ -60,7 +60,12 @@ export async function sendSupportEmail(to: string, subject: string, words: strin
     .join("")}</div>`;
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
-    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    headers: {
+      Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+      "Content-Type": "application/json",
+      // The same email again within 10 minutes (a second tap, a resubmitted page) is the same send: Resend sends it once
+      "Idempotency-Key": `support-${createHash("sha256").update(`${to}\n${subject}\n${words.trim()}\n${Math.floor(Date.now() / 600_000)}`).digest("hex").slice(0, 48)}`,
+    },
     body: JSON.stringify({
       from: "Loota Support <support@playloota.com>",
       to: [to],

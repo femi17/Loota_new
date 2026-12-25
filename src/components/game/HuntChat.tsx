@@ -184,6 +184,7 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
   const [replyTo, setReplyTo] = useState<{ id: number; name: string } | null>(null);
   const [opened, setOpened] = useState<number[]>([]); // threads showing all their replies
   const input = useRef<HTMLInputElement>(null);
+  const [pinOpen, setPinOpen] = useState(false); // the pinned item opened out (it shows as one line)
   const [answers, setAnswers] = useState<string[]>(["", ""]);
   const [note, setNote] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -306,37 +307,41 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4 text-paper" data-keys-scope="" data-hunt-chat="">
-      <div className="flex items-center justify-between">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4 text-paper [&[data-keys-on]]:gap-2 short:[&[data-keys-on]]:pt-2" data-keys-scope="" data-hunt-chat="">
+      <div className="flex items-center justify-between short:[[data-keys-on]_&]:hidden">
         <p className="font-display text-lg font-extrabold">💬 Hunt chat</p>
         <button type="button" aria-label="Close" onClick={onClose} className="flex size-9 items-center justify-center rounded-lg bg-ink-2 text-paper">
           ✕
         </button>
       </div>
 
+      {/* The pinned item as one line, tap to open (owner, 25 Dec 2026: "reduce the space the pin comment or poll takes");
+          out of the way while typing */}
       {feed?.pinned && (
-        <div className="-mt-1 border-b border-gold/40 pb-3" data-chat-pinned={feed.pinned.id}>
-          <p className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-gold">
-            <span aria-hidden="true">📌</span> Pinned
-            {admin && (
-              <button type="button" onClick={() => void pin(feed.pinned!.id, false)} className="ml-auto font-normal normal-case tracking-normal underline">
-                unpin
-              </button>
-            )}
-          </p>
-          <div className="flex items-start gap-2.5 text-sm">
-            <span className="mt-0.5 text-xl leading-none" role="img" aria-label={moodOf(feed.pinned.mood).label}>
-              {moodOf(feed.pinned.mood).emoji}
+        <div className="-mt-1 border-b border-gold/30 pb-2 [[data-keys-on]_&]:hidden" data-chat-pinned={feed.pinned.id}>
+          <button type="button" onClick={() => setPinOpen(!pinOpen)} aria-expanded={pinOpen} className="flex w-full min-w-0 items-center gap-1.5 text-left text-xs" data-chat-pin-line="">
+            <span aria-hidden="true">📌</span>
+            <span className="shrink-0 font-bold text-gold">{feed.pinned.official ? "Loota" : feed.pinned.name}:</span>
+            <span className="min-w-0 flex-1 truncate text-paper/90">
+              {feed.pinned.kind === "poll" ? `📊 ${feed.pinned.text}` : feed.pinned.text}
             </span>
-            <div className="min-w-0 flex-1">
-              <span className="text-xs font-bold">{feed.pinned.official ? <LootaName /> : feed.pinned.name}</span>
+            {feed.pinned.kind === "poll" && !pinOpen && <span className="shrink-0 font-bold text-gold">{feed.pinned.my != null ? "voted" : "vote"}</span>}
+            <span className="shrink-0 text-muted" aria-hidden="true">{pinOpen ? "▴" : "▾"}</span>
+          </button>
+          {pinOpen && (
+            <div className="mt-1.5 pl-5 text-sm">
               {feed.pinned.kind === "poll" ? <PollCard m={feed.pinned} now={now} onVote={(id, c) => void vote(id, c)} /> : <p className="break-words leading-snug text-paper/90">{feed.pinned.text}</p>}
+              {admin && (
+                <button type="button" onClick={() => void pin(feed.pinned!.id, false)} className="mt-1 text-[11px] text-muted underline">
+                  unpin
+                </button>
+              )}
             </div>
-          </div>
+          )}
         </div>
       )}
 
-      <ol ref={list} className="-mx-1 flex min-h-[8rem] flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain px-1 py-1 text-sm" aria-live="polite">
+      <ol ref={list} className="-mx-1 flex min-h-[8rem] flex-1 flex-col gap-3.5 [[data-keys-on]_&]:min-h-[3rem] overflow-y-auto overscroll-contain px-1 py-1 text-sm" aria-live="polite">
         {!feed && <li className="text-muted">{"The chat opens while you're in a live hunt."}</li>}
         {feed && messages.length === 0 && <li className="text-muted">{"Quiet so far. How's the hunt going? Rant, vex, cheer or start a poll."}</li>}
         {messages.map((m) => {
@@ -368,7 +373,7 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
         })}
       </ol>
 
-      <div className="flex gap-1.5" role="radiogroup" aria-label="Your mood">
+      <div className="flex gap-1.5 [[data-keys-on]_&]:-my-1" role="radiogroup" aria-label="Your mood">
         {MOODS.map((m) => (
           <button
             key={m.id}
@@ -376,13 +381,13 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
             role="radio"
             aria-checked={mood === m.id}
             onClick={() => setMood(m.id)}
-            className={`flex h-12 min-w-0 flex-1 flex-col items-center justify-center rounded-full text-[10px] font-bold leading-tight transition-colors ${mood === m.id ? "bg-gold/15 text-gold" : "text-muted"}`}
+            className={`flex h-12 min-w-0 flex-1 flex-col items-center justify-center rounded-full text-[10px] font-bold leading-tight transition-colors [[data-keys-on]_&]:h-8 ${mood === m.id ? "bg-gold/15 text-gold" : "text-muted"}`}
             data-mood={m.id}
           >
             <span className="text-lg leading-none" aria-hidden="true">
               {m.emoji}
             </span>
-            {m.label}
+            <span className="[[data-keys-on]_&]:hidden">{m.label}</span>
           </button>
         ))}
       </div>
@@ -481,7 +486,7 @@ export function HuntChatPanel({ feed, onClose, refresh }: { feed: Feed; onClose:
           {wait > 0 ? `${wait}s` : polling ? "Ask" : replyTo ? "Reply" : "Send"}
         </button>
       </form>
-      <p className="-mt-1 text-[11px] text-muted">
+      <p className="-mt-1 text-[11px] text-muted [[data-keys-on]_&]:hidden">
         {admin ? "You post as Loota. Everyone in this hunt can read it." : "Everyone in this hunt can read it. Keep it friendly: no insults, numbers, links or answers. Polls stay open until the hunt ends."}
       </p>
       <GameKeys follow className="rounded-xl" />

@@ -280,3 +280,126 @@ export function checkFloor(p: FloorPuzzle, answer: unknown): boolean {
     return dr + dc === 1;
   });
 }
+
+// ——— Pairs (owner, 26 Dec 2026: "the flip card can be made a category too, we could have many card tiles since we play
+// puzzles on full screen") ———
+const FACES = ["🍎", "🍌", "🍇", "🍉", "🍍", "🥥", "🌶️", "🥕", "🌽", "🍄", "🐘", "🦁", "🐢", "🐟", "🦜", "🐝", "🦋", "🐌", "⚽", "🏀", "🎲", "🎈", "🎁", "🔑", "⏰", "🚲", "🚗", "⛵", "✈️", "🚀", "⭐", "🌙", "☀️", "⚡", "❄️", "🔥", "🌵", "🌻", "🎸", "🥁", "👑", "💎", "🧲", "📯", "🪁", "🛶", "🏺", "🧭"];
+export type PairsPuzzle = { cols: number; cards: string[] };
+/** The cards turned over, in order: two at a time. */
+export type PairsAnswer = number[];
+export function makePairs(seed: number, level = 1): { puzzle: PairsPuzzle; answer: PairsAnswer } {
+  const rng = seeded(seed);
+  const l = lvl(level);
+  // 4×4, 5×4 and 6×4: wide boards for a phone held sideways (the game plays full screen)
+  const cols = [4, 5, 6][l - 1], pairs = cols * 2;
+  const faces = rng.shuffle(FACES).slice(0, pairs);
+  const cards = rng.shuffle([...faces, ...faces]);
+  const answer = faces.flatMap((f) => cards.flatMap((c, i) => (c === f ? [i] : [])));
+  return { puzzle: { cols, cards }, answer };
+}
+/** The board after these turns: the cards matched, the ones face up now, and how many pairs didn't match. */
+export function pairsState(cards: string[], flips: number[]) {
+  const matched = new Set<number>();
+  let open: number[] = [], misses = 0, bad = false;
+  for (let k = 0; k < flips.length; k += 2) {
+    const a = flips[k], b = flips[k + 1];
+    if (!Number.isInteger(a) || a < 0 || a >= cards.length || matched.has(a)) bad = true;
+    if (b === undefined) {
+      open = [a];
+      break;
+    }
+    if (!Number.isInteger(b) || b < 0 || b >= cards.length || matched.has(b) || a === b) bad = true;
+    if (cards[a] === cards[b] && a !== b) {
+      matched.add(a).add(b);
+      open = [];
+    } else {
+      misses++;
+      open = [a, b];
+    }
+  }
+  return { matched, open, misses, bad, mismatch: open.length === 2 };
+}
+export function checkPairs(p: PairsPuzzle, answer: unknown): boolean {
+  if (!Array.isArray(answer) || answer.length > 2000) return false;
+  const s = pairsState(p.cards, answer.map(Number));
+  return !s.bad && s.matched.size === p.cards.length;
+}
+
+// ——— The Lanterns: tap one and it and its four neighbours switch, on to off or off to on. Light them all. ———
+export type LanternsPuzzle = { n: number; lit: number[] };
+/** The lanterns tapped an odd number of times (taps undo each other, and the order doesn't matter). */
+export type LanternsAnswer = number[];
+export const lanternReach = (n: number, i: number) => {
+  const r = Math.floor(i / n), c = i % n;
+  return [i, ...(r > 0 ? [i - n] : []), ...(r < n - 1 ? [i + n] : []), ...(c > 0 ? [i - 1] : []), ...(c < n - 1 ? [i + 1] : [])];
+};
+/** The lanterns lit after these taps. */
+export function lanternsAfter(p: LanternsPuzzle, taps: number[]) {
+  const on = new Set(p.lit);
+  for (const t of taps) for (const j of lanternReach(p.n, t)) if (!on.delete(j)) on.add(j);
+  return on;
+}
+export function makeLanterns(seed: number, level = 1): { puzzle: LanternsPuzzle; answer: LanternsAnswer } {
+  const rng = seeded(seed);
+  const l = lvl(level);
+  const n = l === 1 ? 4 : 5, presses = [3, 4, 5][l - 1];
+  for (;;) {
+    const answer = rng.shuffle(Array.from({ length: n * n }, (_, i) => i)).slice(0, presses).sort((a, b) => a - b);
+    // From all lit, the taps put some out; the same taps light them again (each tap undoes itself)
+    const lit = [...lanternsAfter({ n, lit: Array.from({ length: n * n }, (_, i) => i) }, answer)].sort((x, y) => x - y);
+    // Enough dark to be a puzzle, and never already lit
+    if (n * n - lit.length >= presses + 2) return { puzzle: { n, lit }, answer };
+  }
+}
+export function checkLanterns(p: LanternsPuzzle, answer: unknown): boolean {
+  if (!Array.isArray(answer) || answer.length > p.n * p.n * 4) return false;
+  const taps = answer.map(Number);
+  if (taps.some((t) => !Number.isInteger(t) || t < 0 || t >= p.n * p.n)) return false;
+  return lanternsAfter(p, taps).size === p.n * p.n;
+}
+
+// ——— The Sliding Tiles: slide the numbered tiles into order, 1 at the top left, the gap at the bottom right ———
+export type SlidePuzzle = { n: number; tiles: number[] };
+/** The tiles moved, in order (each one next to the gap when it moved). */
+export type SlideAnswer = number[];
+/** The board after sliding this tile into the gap, or null if it isn't next to the gap. */
+export function slideTile(n: number, tiles: number[], tile: number): number[] | null {
+  const at = tiles.indexOf(tile), gap = tiles.indexOf(0);
+  if (tile === 0 || at < 0) return null;
+  const dr = Math.abs(Math.floor(at / n) - Math.floor(gap / n)), dc = Math.abs((at % n) - (gap % n));
+  if (dr + dc !== 1) return null;
+  const next = [...tiles];
+  [next[at], next[gap]] = [next[gap], next[at]];
+  return next;
+}
+export const slideSolved = (tiles: number[]) => tiles.every((t, i) => t === (i === tiles.length - 1 ? 0 : i + 1));
+export function makeSlide(seed: number, level = 1): { puzzle: SlidePuzzle; answer: SlideAnswer } {
+  const rng = seeded(seed);
+  const l = lvl(level);
+  const n = 3, moves = [12, 18, 26][l - 1];
+  for (;;) {
+    let tiles = Array.from({ length: n * n }, (_, i) => (i === n * n - 1 ? 0 : i + 1));
+    const path: number[] = [];
+    let last = -1;
+    while (path.length < moves) {
+      const gap = tiles.indexOf(0);
+      const near = lanternReach(n, gap).slice(1).map((j) => tiles[j]).filter((t) => t !== last);
+      const t = near[rng.int(near.length)];
+      tiles = slideTile(n, tiles, t)!;
+      path.push(t);
+      last = t;
+    }
+    // Played back, the same tiles in reverse put it right
+    if (!slideSolved(tiles) && tiles.filter((t, i) => t === i + 1).length <= 3) return { puzzle: { n, tiles }, answer: path.reverse() };
+  }
+}
+export function checkSlide(p: SlidePuzzle, answer: unknown): boolean {
+  if (!Array.isArray(answer) || !answer.length || answer.length > 2000) return false;
+  let tiles = p.tiles;
+  for (const t of answer.map(Number)) {
+    const next = slideTile(p.n, tiles, t);
+    if (!next) return false;
+    tiles = next;
+  }
+  return slideSolved(tiles);
+}

@@ -22,13 +22,13 @@ import { checkChain, checkLadder, makeChain, makeLadder } from "./wordgames.ts";
 import { checkNumberMatch, makeNumberMatch, type NumberMatchPuzzle } from "./numbermatch.ts";
 import { checkTeasers, makeTeasers, teaserRight, type TeasersAnswer, type TeasersPuzzle } from "./teasers.ts";
 import { checkTyped, makeTyped, typedKey, typedMain, typedRight, type TypedAnswer, type TypedPuzzle } from "./typed.ts";
-import { checkFloor, checkNonogram, checkScales, checkSpotDiff, checkWordSearch, makeFloor, makeNonogram, makeScales, makeSpotDiff, makeWordSearch, type FloorPuzzle, type NonogramPuzzle, type ScalesPuzzle, type SpotDiffPuzzle, type WordSearchPuzzle } from "./boards.ts";
+import { checkFloor, checkLanterns, checkNonogram, checkPairs, checkScales, checkSlide, checkSpotDiff, checkWordSearch, makeFloor, makeLanterns, makeNonogram, makePairs, makeScales, makeSlide, makeSpotDiff, makeWordSearch, type FloorPuzzle, type LanternsPuzzle, type NonogramPuzzle, type PairsPuzzle, type ScalesPuzzle, type SlidePuzzle, type SpotDiffPuzzle, type WordSearchPuzzle } from "./boards.ts";
 import { WORD_GAME_SECONDS, type WordGamePuzzle } from "./words.ts";
 import { PUZZLE_COUNTS, isTypedKind, type PuzzleKind, type TypedItem } from "./names.ts";
 
 export { PUZZLE_NAMES, PUZZLE_COUNTS, STEPPED_KINDS, TYPED_KINDS, isTypedKind, GRAMMAR_LIVES, VOWELS_LIVES, puzzleCount, puzzleLives, puzzleTask, type PuzzleKind } from "./names.ts";
 
-export type AnyPuzzle = SentriesPuzzle | RoutePuzzle | AdirePuzzle | TornMapPuzzle | SudokuPuzzle | ThreadsPuzzle | PlotsPuzzle | PatchworkPuzzle | VowelsPuzzle | GrammarPuzzle | AlgebraPuzzle | CountriesPuzzle | FlagsPuzzle | BrandsPuzzle | AcronymsPuzzle | WordGamePuzzle | NumberMatchPuzzle | TeasersPuzzle | TypedPuzzle | WordSearchPuzzle | NonogramPuzzle | SpotDiffPuzzle | ScalesPuzzle | FloorPuzzle;
+export type AnyPuzzle = SentriesPuzzle | RoutePuzzle | AdirePuzzle | TornMapPuzzle | SudokuPuzzle | ThreadsPuzzle | PlotsPuzzle | PatchworkPuzzle | VowelsPuzzle | GrammarPuzzle | AlgebraPuzzle | CountriesPuzzle | FlagsPuzzle | BrandsPuzzle | AcronymsPuzzle | WordGamePuzzle | NumberMatchPuzzle | TeasersPuzzle | TypedPuzzle | WordSearchPuzzle | NonogramPuzzle | SpotDiffPuzzle | ScalesPuzzle | FloorPuzzle | PairsPuzzle | LanternsPuzzle | SlidePuzzle;
 
 /** The puzzles picked now (owner, 4 Nov 2026: "Remove this sentrie game, replace with something else"): every kind but
  * Sentries (kept only so a trial already under way can finish) and the Torn Map (it needs the streets: the Key Trial
@@ -95,6 +95,9 @@ export const PUZZLE_SECONDS: Record<PuzzleKind, [number, number, number]> = {
   spotdiff: [60, 75, 90],
   scales: [45, 60, 75],
   floor: [45, 60, 75],
+  pairs: [60, 75, 90],
+  lanterns: [60, 75, 90],
+  slide: [60, 75, 90],
 };
 export const puzzleSeconds = (kind: PuzzleKind, level: number) => PUZZLE_SECONDS[kind]?.[Math.max(1, Math.min(3, Math.round(level || 1))) - 1] ?? 60;
 
@@ -134,6 +137,9 @@ export function makePuzzle(kind: PuzzleKind, level: number, seed: number, penalt
   if (kind === "spotdiff") return makeSpotDiff(seed, l);
   if (kind === "scales") return makeScales(seed, l);
   if (kind === "floor") return makeFloor(seed, l);
+  if (kind === "pairs") return makePairs(seed, l);
+  if (kind === "lanterns") return makeLanterns(seed, l);
+  if (kind === "slide") return makeSlide(seed, l);
   if (kind === "route") {
     const [n, keep] = ([[5, 8], [5, 7], [6, 9]] as const)[l - 1];
     return makeRoute(seed, n, keep);
@@ -282,6 +288,9 @@ export function checkPuzzle(kind: PuzzleKind, puzzle: AnyPuzzle, answer: unknown
     if (kind === "spotdiff") return checkSpotDiff(puzzle as SpotDiffPuzzle, answer);
     if (kind === "scales") return checkScales(puzzle as ScalesPuzzle, answer);
     if (kind === "floor") return checkFloor(puzzle as FloorPuzzle, answer);
+    if (kind === "pairs") return checkPairs(puzzle as PairsPuzzle, answer);
+    if (kind === "lanterns") return checkLanterns(puzzle as LanternsPuzzle, answer);
+    if (kind === "slide") return checkSlide(puzzle as SlidePuzzle, answer);
     if (kind === "sentries") return checkSentries(puzzle as SentriesPuzzle, answer as number[][]);
     if (kind === "route") return checkRoute(puzzle as RoutePuzzle, answer as number[]);
     if (kind === "tornmap") return checkTornMap(puzzle as TornMapPuzzle, answer as TornMapAnswer);

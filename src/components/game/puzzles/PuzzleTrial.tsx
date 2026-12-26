@@ -17,8 +17,8 @@ import { VowelsPlay } from "./VowelsPlay";
 import { AcronymsPlay, AlgebraPlay, ChoicePlay, NamePlay, CountriesPlay } from "./QuickPlay";
 import { ChainPlay, LadderPlay } from "./WordPlay";
 import { NumberMatchPlay } from "./NumberMatchPlay";
-import { FloorPlay, NonogramPlay, ScalesPlay, SpotDiffPlay, WordSearchPlay } from "./BoardPlay";
-import type { FloorPuzzle, NonogramPuzzle, ScalesPuzzle, SpotDiffPuzzle, WordSearchPuzzle } from "@/game/puzzles/boards";
+import { FloorPlay, LanternsPlay, NonogramPlay, PairsPlay, ScalesPlay, SlidePlay, SpotDiffPlay, WordSearchPlay } from "./BoardPlay";
+import type { FloorPuzzle, LanternsPuzzle, NonogramPuzzle, PairsPuzzle, ScalesPuzzle, SlidePuzzle, SpotDiffPuzzle, WordSearchPuzzle } from "@/game/puzzles/boards";
 import type { NumberMatchPuzzle } from "@/game/puzzles/numbermatch";
 import { checkTornMap, type TornMapPuzzle } from "@/game/puzzles/tornmap";
 import { cue } from "@/game/sound";
@@ -335,6 +335,9 @@ export function PuzzleBoard({
   if (kind === "spotdiff") return <SpotDiffPlay p={puzzle as SpotDiffPuzzle} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "scales") return <ScalesPlay p={puzzle as ScalesPuzzle} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "floor") return <FloorPlay p={puzzle as FloorPuzzle} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
+  if (kind === "pairs") return <PairsPlay p={puzzle as PairsPuzzle} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
+  if (kind === "lanterns") return <LanternsPlay p={puzzle as LanternsPuzzle} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
+  if (kind === "slide") return <SlidePlay p={puzzle as SlidePuzzle} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "vowels") return <VowelsPlay p={puzzle as { theme: string; words: { shown: string; clue: string; letters: number }[] }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   return <AdirePlay p={puzzle as AdireP} warn={warn} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
 }

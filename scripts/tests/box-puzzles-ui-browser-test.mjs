@@ -15,6 +15,7 @@ import puppeteer from "puppeteer-core";
 import { flagName } from "../../src/game/puzzles/flags.ts";
 import { brandName } from "../../src/game/puzzles/brands.ts";
 import { acronymMeaning } from "../../src/game/puzzles/acronyms.ts";
+import { roomKind as dealKind, roomLevel } from "../../src/lib/house-rooms.ts";
 const app = createRequire(new URL("../../package.json", import.meta.url));
 const { createClient } = app("@supabase/supabase-js");
 const { createServerClient } = app("@supabase/ssr");
@@ -35,22 +36,8 @@ const HOUSE = { title: "Kumiko's corner by the station", style: "manor", items: 
   { id: "garden", name: "The little garden", kind: "study", role: "safe", outdoor: true },
 ] };
 
-// As src/lib/house-rooms.ts deals them (kept the same)
-const ROOM_KINDS = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku", "chain", "ladder", "acronyms", "plots", "patchwork"];
-function roomSeed(uid, hunt, key, room, attempt = 0) {
-  let n = 2166136261;
-  for (const ch of `${uid}:${hunt}:${key}:${room}${attempt ? `:${attempt}` : ""}`) n = Math.imul(n ^ ch.charCodeAt(0), 16777619) >>> 0;
-  return n % 2147483646 || 1;
-}
-const roomLevel = (key) => (key >= 3 ? 3 : 2);
-const kindsAt = (key) => (roomLevel(key) >= 3 ? ROOM_KINDS.filter((k) => k !== "flags" && k !== "brands") : ROOM_KINDS);
-function roomKind(hunt, key, room) {
-  let n = roomSeed("", hunt, key, room) ^ 0x9e3779b9;
-  n = Math.imul(n ^ (n >>> 16), 0x85ebca6b) >>> 0;
-  const kinds = kindsAt(key);
-  const k = kinds[n % kinds.length];
-  return key > 1 && k === roomKind(hunt, key - 1, room) ? kinds[(kinds.indexOf(k) + 1) % kinds.length] : k;
-}
+// As src/lib/house-rooms.ts deals them (the game's own code: run with --import ./scripts/tests/ts-ext.mjs)
+const roomKind = (hunt, key, room) => dealKind("", hunt, key, room);
 /** A hunt id whose key's chest (box 1) at `key` has `kind`. */
 function huntFor(kind, key) {
   for (;;) {
@@ -62,6 +49,7 @@ function huntFor(kind, key) {
 const ROUNDS = [
   ["algebra", 4], ["grammar", 4], ["vowels", 4], ["sudoku", 4], ["countries", 4],
   ["grammar", 1], ["flags", 1], ["brands", 1], ["algebra", 1], ["acronyms", 1], ["acronyms", 4],
+  ["pairs", 1], ["lanterns", 1], ["slide", 4], ["pairs", 4], ["lanterns", 4], // the boards of 26 Dec 2026 (flip cards and two more)
   ["grammar", 4, "out"], // two hearts (owner, 21 Dec 2026): a second miss fails the round, as a time-out does
 ].filter(([k]) => !process.env.ONLY || process.env.ONLY.split(",").includes(k));
 
@@ -174,6 +162,55 @@ async function round(kind, key, mode = "") {
           await page.keyboard.press("End");
           for (let k = 0; k < had; k++) await page.keyboard.press("Backspace");
           await inputs[i].type(String(answers[i]));
+        }
+      } else if (kind === "pairs" || kind === "lanterns" || kind === "slide") {
+        // Tapped as a finger does; the board sends itself when it's done (no Check button)
+        const attr = kind === "pairs" ? "data-card" : kind === "lanterns" ? "data-lantern" : "data-tile";
+        const tapOn = async (v) => {
+          const el = await page.$(`${B} [${attr}="${v}"]`);
+          const box = await el?.boundingBox();
+          if (!box) return check(`${kind}: ${attr} ${v} is on the board`, false);
+          await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+          await wait(kind === "pairs" ? 160 : 110);
+        };
+        if (kind === "pairs") {
+          // Two that don't match first: both turn up, then back over
+          const cards = await page.evaluate((s) => document.querySelectorAll(`${s} [data-card]`).length, B);
+          const [a, b] = [answers[0], answers[2]];
+          await tapOn(a);
+          await tapOn(b);
+          const upNow = await page.evaluate((s, x, y) => [x, y].every((k) => document.querySelector(`${s} [data-card="${k}"]`)?.getAttribute("data-up") === "1"), B, a, b);
+          await wait(1200);
+          const downAfter = await page.evaluate((s, x, y) => [x, y].every((k) => !document.querySelector(`${s} [data-card="${k}"]`)?.getAttribute("data-up")), B, a, b);
+          const missText = await page.evaluate((s) => document.querySelector(`${s} [role="status"]`)?.textContent ?? "", B);
+          check(`${kind}: ${cards} cards; two that don't match turn up, then back over, and count as a miss`, upNow && downAfter && /1 missed/.test(missText), `up ${upNow}, down ${downAfter}, "${missText}"`);
+        }
+        if (kind === "lanterns") {
+          // A tap and the same tap again: back as it was
+          const lit = () => page.evaluate((s) => document.querySelectorAll(`${s} [data-on]`).length, B);
+          const was = await lit();
+          await tapOn(answers[0]);
+          const mid = await lit();
+          await tapOn(answers[0]);
+          check(`${kind}: a tap switches the lantern and its neighbours; a second tap switches them back`, mid !== was && (await lit()) === was, `${was} → ${mid} → ${await lit()}`);
+        }
+        if (kind === "slide") {
+          // A tile not beside the gap doesn't move
+          const far = await page.evaluate((s) => {
+            const gap = [...document.querySelectorAll(`${s} [data-tile], ${s} [aria-label="The gap"]`)].findIndex((e) => e.getAttribute("aria-label") === "The gap");
+            const t = [...document.querySelectorAll(`${s} [data-tile]`)].find((e) => { const i = Number(e.getAttribute("data-at")); return Math.abs(Math.floor(i / 3) - Math.floor(gap / 3)) + Math.abs((i % 3) - (gap % 3)) > 1; });
+            return t ? { t: t.getAttribute("data-tile"), at: t.getAttribute("data-at") } : null;
+          }, B);
+          if (far) {
+            await tapOn(far.t);
+            const still = await page.evaluate((s, t) => document.querySelector(`${s} [data-tile="${t}"]`)?.getAttribute("data-at"), B, far.t);
+            check(`${kind}: a tile away from the gap stays put`, still === far.at, `tile ${far.t} at ${far.at} → ${still}`);
+          }
+        }
+        if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/box-${kind}-${key}${process.env.SIDEWAYS ? "-sideways" : ""}-start.png` });
+        for (const [i, v] of answers.entries()) {
+          await tapOn(v);
+          if (process.env.SHOTS && i === Math.floor(answers.length / 2)) await page.screenshot({ path: `${process.env.SHOTS}/box-${kind}-${key}${process.env.SIDEWAYS ? "-sideways" : ""}-mid.png` });
         }
       } else if (kind === "sudoku") {
         const empty = await page.evaluate((s) => [...document.querySelectorAll(`${s} [data-cell]`)].filter((b) => /empty$/.test(b.getAttribute("aria-label") ?? "")).map((b) => Number(b.getAttribute("data-cell"))), B);

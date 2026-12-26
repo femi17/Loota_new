@@ -2,7 +2,7 @@
 export type PuzzleKind = "sentries" | "route" | "adire" | "tornmap" | "sudoku" | "threads" | "plots" | "patchwork" | "vowels" | "grammar" | "algebra" | "countries" | "flags" | "brands" | "chain" | "ladder" | "acronyms" | "numbermatch" | "teasers" | TypedKind | BoardKind;
 
 /** The tap-to-play boards (owner, 26 Dec 2026), Scales and the Cursed Floor from the Djinn's Wager among them (boards.ts). */
-export const BOARD_KINDS = ["wordsearch", "nonogram", "spotdiff", "scales", "floor"] as const;
+export const BOARD_KINDS = ["wordsearch", "nonogram", "spotdiff", "scales", "floor", "pairs", "lanterns", "slide"] as const;
 export type BoardKind = (typeof BOARD_KINDS)[number];
 
 /**
@@ -147,6 +147,9 @@ export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = 
   nonogram: { name: "Nonogram", rule: "Fill squares to draw a hidden picture. The numbers by each row and column are its runs of filled squares, in order: 3 1 means three filled, a gap, then one." },
   spotdiff: { name: "Spot the Difference", rule: "Two pictures, almost the same. Tap every square that's different." },
   scales: { name: "The Scales", rule: "Tap stones onto the pan until it weighs exactly what the idol does." },
+  pairs: { name: "Pairs", rule: "Turn two cards at a time. A pair that matches stays up; two that don't turn back over. Find every pair." },
+  lanterns: { name: "The Lanterns", rule: "Light every lantern. Tapping one switches it and the lanterns above, below and beside it: on goes off, off goes on." },
+  slide: { name: "Sliding Tiles", rule: "Slide the tiles into order, 1 to 8, with the gap at the bottom right. Tap a tile next to the gap to slide it in." },
   floor: { name: "The Cursed Floor", rule: "Cross from the bottom row to the top, one tile at a time (up, left or right), stepping only on numbers the given number divides evenly. A wrong tile cracks: back to the start." },
   adire: {
     name: "Adire",
@@ -240,6 +243,9 @@ export function puzzleTask(kind: PuzzleKind, level: number): string {
     spotdiff: "Tap every difference.",
     scales: "Balance the scales.",
     floor: "Cross the cursed floor.",
+    pairs: "Find every pair.",
+    lanterns: "Light every lantern.",
+    slide: "Slide the tiles into order.",
   };
   return tasks[kind] ?? "Solve the puzzle.";
 }

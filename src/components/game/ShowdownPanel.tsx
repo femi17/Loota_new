@@ -57,7 +57,7 @@ export type ShowdownApi = {
   stopChase: () => void;
 };
 
-export const KIND_ICON: Record<string, string> = { flags: "🏳️", brands: "🏷️", grammar: "✍️", algebra: "➗", countries: "🌍", vowels: "🔤", acronyms: "🔠", chain: "🔗", ladder: "🪜", numbermatch: "🔢", teasers: "🧠", anagrams: "🔀", capitals: "🏛️", opposites: "↔️", decode: "🕵️", sequence: "📈", missing: "🔺", clock: "🕰️", memory: "👁️", science: "🔬", rebus: "🧩", riddles: "❓", whoami: "🎭", proverbs: "📜", animals: "🦁", movies: "🎬", emoji: "😀", landmarks: "🗽", nextup: "⏭️", hidden: "🔍", traits: "🐱", sentences: "🧱", crossword: "✏️", logic: "🧮", wordsearch: "🔎", nonogram: "⬛", spotdiff: "👀", scales: "⚖️", floor: "🟫" };
+export const KIND_ICON: Record<string, string> = { flags: "🏳️", brands: "🏷️", grammar: "✍️", algebra: "➗", countries: "🌍", vowels: "🔤", acronyms: "🔠", chain: "🔗", ladder: "🪜", numbermatch: "🔢", teasers: "🧠", anagrams: "🔀", capitals: "🏛️", opposites: "↔️", decode: "🕵️", sequence: "📈", missing: "🔺", clock: "🕰️", memory: "👁️", science: "🔬", rebus: "🧩", riddles: "❓", whoami: "🎭", proverbs: "📜", animals: "🦁", movies: "🎬", emoji: "😀", landmarks: "🗽", nextup: "⏭️", hidden: "🔍", traits: "🐱", sentences: "🧱", crossword: "✏️", logic: "🧮", wordsearch: "🔎", nonogram: "⬛", spotdiff: "👀", scales: "⚖️", floor: "🟫", pairs: "🃏", lanterns: "🏮", slide: "🔲" };
 const kindName = (k: string) => PUZZLE_NAMES[k as PuzzleKind]?.name ?? k;
 const secs = (ms: number) => Math.max(0, Math.ceil(ms / 1000));
 

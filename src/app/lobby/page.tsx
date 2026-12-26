@@ -15,6 +15,7 @@ import { logOut } from "../(auth)/actions";
 import { joinHunt } from "./actions";
 import { JoinButton, LeaveFullscreen, PlayLink } from "./PlayButtons";
 import { PictureCarousel } from "./PictureCarousel";
+import { LobbyChat } from "./LobbyChat";
 import { huntResumesAt, type HuntSummary } from "@/game/hunt";
 import { areaLabel, huntArea } from "@/lib/hunt-area";
 import { COINS_FREE } from "@/game/coinPacks";
@@ -493,6 +494,9 @@ async function LobbyBody({ player }: { player: Player }) {
             )}
           </section>
         )}
+
+        {/* Every hunter, in a hunt or not (owner, 26 Dec 2026: "create a chat in the lobby, there should be likes, replies etc") */}
+        <LobbyChat />
       </div>
 
       <aside aria-label="More to do" className="flex flex-col gap-4 lg:sticky lg:top-5">

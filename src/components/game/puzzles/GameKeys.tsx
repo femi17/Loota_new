@@ -16,6 +16,10 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
  * just build the keyboard, in the modal, also do this for where keyboard input is necessary"): for search and chat
  * boxes (`data-keys="text"`): letters, numbers and space, shown in the panel only while one of its boxes has the focus,
  * like a phone's own keyboard; ⌄ puts it away, Go sends, and ⌨ opens the phone's keyboard instead for that box.
+ *
+ * `under` (owner, 26 Dec 2026: "The keyboard jumps when searching making me press something else. the keyboard should
+ * be fixed on the search icon, so it doesn't move when the map searches for address"): the keys sit right under the
+ * search box, and the results show below the keys, so results coming and going never move a key under the finger.
  */
 
 const coarse = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
@@ -42,7 +46,7 @@ function typeInto(box: HTMLInputElement, next: string) {
   box.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-export function GameKeys({ className = "", follow = false }: { className?: string; follow?: boolean }) {
+export function GameKeys({ className = "", follow = false, under = false }: { className?: string; follow?: boolean; under?: boolean }) {
   const touch = useGameKeys();
   const here = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<Mode | null>(null);
@@ -96,7 +100,7 @@ export function GameKeys({ className = "", follow = false }: { className?: strin
   // the list reads as its max height).
   const [room, setRoom] = useState(0);
   useEffect(() => {
-    if (!follow || !touch || !mode) return;
+    if (!follow || !touch || !mode || under) return;
     const keys = here.current;
     const root = scope();
     if (!keys || !root) return;
@@ -158,7 +162,40 @@ export function GameKeys({ className = "", follow = false }: { className?: strin
       root.removeEventListener("focusin", fit);
       root.style.removeProperty("--keys-gap");
     };
-  }, [follow, touch, mode]);
+  }, [follow, touch, mode, under]);
+
+  // Right under the box: the box goes to the top of the panel once, when the keys open or another box takes the focus,
+  // so the keys sit under it and the results under them. Never moved after that: not when results come or go (owner,
+  // 26 Dec 2026). (The box's scope ends with a `data-keys-room` space, so even the last box in a panel can go up.)
+  useEffect(() => {
+    if (!under || !touch || !mode) return;
+    const keys = here.current;
+    const root = scope();
+    if (!keys || !root) return;
+    let scroller: HTMLElement | null = null;
+    for (let p = keys.parentElement; p && !scroller; p = p.parentElement) {
+      const o = getComputedStyle(p).overflowY;
+      if (o === "auto" || o === "scroll") scroller = p;
+    }
+    let frame = 0;
+    const show = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        const box = document.activeElement;
+        if (!scroller || !(box instanceof HTMLInputElement) || !root.contains(box)) return;
+        const v = scroller.getBoundingClientRect();
+        const b = box.getBoundingClientRect();
+        const up = Math.round(b.top - v.top - 8);
+        if (Math.abs(up) > 2) scroller.scrollTop += up;
+      });
+    };
+    show();
+    root.addEventListener("focusin", show);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      root.removeEventListener("focusin", show);
+    };
+  }, [under, touch, mode]);
 
   // The page knows the keyboard is up (sideways, the lines it can do without step aside)
   useEffect(() => {
@@ -226,7 +263,7 @@ export function GameKeys({ className = "", follow = false }: { className?: strin
 
   return (
     <>
-    <div ref={here} className={`sticky bottom-0 z-10 bg-ink/95 px-2 pb-2 pt-1.5 backdrop-blur-sm ${className}`} data-game-keys={mode} style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}>
+    <div ref={here} className={`${under ? "relative" : "sticky bottom-0"} z-10 bg-ink/95 px-2 pb-2 pt-1.5 backdrop-blur-sm ${className}`} data-game-keys={mode} style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}>
       {mode === "text" ? (
         <div className="mx-auto flex max-w-3xl flex-col gap-1.5">
           {(numbers ? NUMBER_ROWS : ROWS.slice(0, 2)).map((row, r) => (

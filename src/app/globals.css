@@ -391,6 +391,10 @@ html:has(.loota-shell) body { height: 100%; overflow: hidden; overscroll-behavio
 /* Loota's own keyboard is up (owner, 22 Dec 2026): sideways, the lines a puzzle page can do without step aside for it. */
 @media (max-height: 500px) and (orientation: landscape) { [data-keys-on] .loota-keys-hide-short { display: none; } }
 @media (max-height: 340px) and (orientation: landscape) { [data-keys-on] .loota-keys-hide-tiny { display: none; } }
+/* A search box with the keys right under it (owner, 26 Dec 2026): room at the end of the panel, so the box can sit at its
+   top with the keys under it and the results under them, all on the screen. */
+[data-keys-room] { display: none; }
+[data-keys-on] > [data-keys-room] { display: block; height: 75dvh; }
 
 /* Out of full screen (FullscreenGuard, 25 Dec 2026: Chrome's Gemini could read a riddle off the page): everything on the
    page but the guard's card is hidden, so nothing can be read or pictured. */

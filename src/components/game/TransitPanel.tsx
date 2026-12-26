@@ -185,10 +185,22 @@ function AirportSearch({
         autoComplete="off"
         className="h-11 rounded-xl bg-ink px-3 text-sm text-paper outline-none placeholder:text-muted"
       />
+      {/* Right under the box, the results below it: they never move a key (owner, 26 Dec 2026) */}
+      <GameKeys follow under className="-mx-1 rounded-xl" />
       {found === "searching" && <p className="text-xs text-muted">Searching…</p>}
       {Array.isArray(found) &&
         (found.length ? (
-          <ul className="flex flex-col gap-1.5 overflow-y-auto" data-keys-above="" style={keys ? { maxHeight: "min(18rem, var(--keys-gap, 18rem))" } : undefined}>
+          <ul
+            className="flex max-h-72 flex-col gap-1.5 overflow-y-auto"
+            // A row tapped keeps the focus in the box: the keys stay, so nothing moves under the finger
+            onPointerDown={(e) => {
+              if ((e.target as HTMLElement).closest("button")) e.preventDefault();
+            }}
+            // Picked: the keys go away now (the tap is done, so nothing moves under it)
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest("button") && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+            }}
+          >
             {found.map((d) => (
               <DestinationRow key={d.id} d={d} disabled={disabled} onPick={() => onPick(d)} />
             ))}
@@ -196,7 +208,7 @@ function AirportSearch({
         ) : (
           <p className="text-xs text-muted">No airport with flights matches that.</p>
         ))}
-      <GameKeys follow className="-mx-1 rounded-xl" />
+      <div data-keys-room="" aria-hidden="true" />
     </div>
   );
 }

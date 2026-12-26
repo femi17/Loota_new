@@ -71,6 +71,8 @@ export function PlaceSearch({
     setQuery(place.name);
     setOpen(false);
     onPick(place);
+    // Picked: the keys go away now (the tap is done, so nothing moves under it)
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
 
   return (
@@ -111,14 +113,18 @@ export function PlaceSearch({
         />
         {status === "searching" && <span className="text-xs text-muted">Searching…</span>}
       </form>
+      {/* Right under the box, the results below it: a result coming in never moves a key (owner, 26 Dec 2026) */}
+      <GameKeys follow under className="-mx-1 mt-2 rounded-xl" />
 
       {(open || status === "none" || status === "error") && query.trim().length >= 3 && query !== picked && (
         <ul
           className={`${inline ? "mt-2" : "absolute inset-x-0 top-12 z-10 shadow-lg"} flex max-h-72 flex-col overflow-y-auto rounded-xl bg-ink p-1`}
           role="listbox"
           aria-label="Places found"
-          data-keys-above=""
-          style={keys ? { maxHeight: "min(18rem, var(--keys-gap, 18rem))" } : undefined}
+          // A result tapped keeps the focus in the box: the keys stay, so nothing moves under the finger
+          onPointerDown={(e) => {
+            if ((e.target as HTMLElement).closest("button")) e.preventDefault();
+          }}
         >
           {status === "none" && <li className="p-3 text-sm text-muted">No places found. Try a street, area or landmark name.</li>}
           {status === "error" && <li className="p-3 text-sm text-muted">Place search isn&apos;t available right now. Tap the map instead.</li>}
@@ -136,7 +142,7 @@ export function PlaceSearch({
             ))}
         </ul>
       )}
-      <GameKeys follow className="-mx-1 mt-2 rounded-xl" />
+      <div data-keys-room="" aria-hidden="true" />
     </div>
   );
 }

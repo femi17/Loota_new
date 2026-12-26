@@ -826,6 +826,38 @@ export function makeTaxi() {
 }
 
 /**
+ * The Loota boat (owner, 26 Dec 2026: "include loota boat, so users can travel on way to the other side"): a white
+ * speedboat with a gold stripe, a pointed bow, a little blue-roofed cabin and an outboard motor at the back, sitting on
+ * the water with a white wake. Front is +z, like the cars.
+ */
+export function makeBoat() {
+  const group = new THREE.Group();
+  const bow = mesh(new THREE.CylinderGeometry(0, 1.05, 1.5, 4, 1), "#F4F1EA", 0, 0.55, 2.35);
+  bow.rotation.set(Math.PI / 2, Math.PI / 4, 0);
+  bow.scale.set(1, 1, 0.55);
+  const nose = mesh(new THREE.CylinderGeometry(0, 1.07, 1.52, 4, 1), "#F4B41A", 0, 0.36, 2.36);
+  nose.rotation.set(Math.PI / 2, Math.PI / 4, 0);
+  nose.scale.set(1, 1, 0.2);
+  const screen = mesh(new THREE.BoxGeometry(1.3, 0.55, 0.08), "#9FD8FF", 0, 1.3, 0.75);
+  screen.rotation.x = -0.35;
+  const wake = mesh(new THREE.BoxGeometry(1.2, 0.04, 2.2), "#FFFFFF", 0, 0.08, -3.1);
+  group.add(
+    mesh(new THREE.BoxGeometry(1.9, 0.75, 3.4), "#F4F1EA", 0, 0.55, 0), // hull
+    mesh(new THREE.BoxGeometry(1.94, 0.2, 3.44), "#F4B41A", 0, 0.36, 0), // the gold stripe
+    bow,
+    nose,
+    mesh(new THREE.BoxGeometry(1.5, 0.1, 2.6), "#7A5230", 0, 0.95, -0.2), // deck
+    mesh(new THREE.BoxGeometry(1.2, 0.55, 0.9), "#F4F1EA", 0, 1.25, 0.2), // cabin
+    mesh(new THREE.BoxGeometry(1.35, 0.1, 1.05), "#1D5A99", 0, 1.58, 0.2), // its roof
+    screen,
+    mesh(new THREE.BoxGeometry(0.45, 0.75, 0.4), "#222831", 0, 0.95, -1.9), // outboard motor
+    mesh(new THREE.BoxGeometry(0.15, 0.6, 0.15), "#222831", 0, 0.35, -2.0),
+    wake,
+  );
+  return group;
+}
+
+/**
  * A police patrol car (owner, 25 Oct 2026: police chases): white with a blue stripe and a light bar whose red and blue
  * lamps `flash(on)` swaps.
  */

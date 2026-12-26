@@ -58,7 +58,31 @@ export type TaxiQuote = {
   note?: string;
 };
 
+/**
+ * The Loota boat, priced (owner, 26 Dec 2026: "include loota boat, so users can travel on way to the other side"): from
+ * the shore the player is on, straight across the water, put ashore at `land` (the place itself, or the shore by it).
+ */
+export type BoatQuote = {
+  place: Place;
+  land: [number, number];
+  metres: number;
+  fare: number;
+  /** Wait plus ride. */
+  seconds: number;
+  /** How far the water's edge is, and how much water is crossed. */
+  shoreM: number;
+  waterM: number;
+  /** On foot from where the boat puts you ashore (0: right at the place). */
+  walkAfter: number;
+};
+
 export type TransitActions = {
+  /** The Loota boat across the water to a place; a message if it can't go (no water, too far from the shore…). */
+  quoteBoat: (place: Place) => Promise<BoatQuote | string>;
+  /** Pay and board; a message if that didn't work. */
+  takeBoat: (quote: BoatQuote) => Promise<string | null>;
+  /** Where the player's way crosses water the boat could cross, if it does. */
+  boatOffer: () => Place | null;
   /** A taxi to a place (within 40 km), picking the player up nearby; a message if there's none. */
   quoteTaxi: (place: Place) => Promise<TaxiQuote | string>;
   /** Call it; a message if that didn't work. */
@@ -226,6 +250,7 @@ export function TransitPanel({ actions, coins, onClose }: { actions: TransitActi
   const [lists, setLists] = useState<Record<number, TransitDestination[] | "loading">>({});
   const [quote, setQuote] = useState<TransitQuote | null>(null);
   const [taxi, setTaxi] = useState<TaxiQuote | null>(null);
+  const [boat, setBoat] = useState<BoatQuote | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const [passes, setPasses] = useState(0);
@@ -265,6 +290,24 @@ export function TransitPanel({ actions, coins, onClose }: { actions: TransitActi
     else setTaxi(result);
   };
 
+  const quoteBoat = async (place: Place) => {
+    setWorking(true);
+    setMessage(null);
+    const result = await actions.quoteBoat(place);
+    setWorking(false);
+    if (typeof result === "string") setMessage(result);
+    else setBoat(result);
+  };
+
+  const takeBoat = async () => {
+    if (!boat) return;
+    setWorking(true);
+    const problem = await actions.takeBoat(boat);
+    setWorking(false);
+    if (problem) setMessage(problem);
+    else onClose();
+  };
+
   const callTaxi = async () => {
     if (!taxi) return;
     setWorking(true);
@@ -285,13 +328,14 @@ export function TransitPanel({ actions, coins, onClose }: { actions: TransitActi
 
   const button = "h-11 rounded-xl px-3 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-40";
   const heading = actions.heading();
+  const boatOffer = actions.boatOffer();
 
   return (
-    <SideDrawer id="transit" label="Bus, train or plane" onClose={onClose}>
+    <SideDrawer id="transit" label="Taxi, bus, train, plane or boat" onClose={onClose}>
       <div>
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-2xl font-extrabold">Taxi, bus, train or plane</h2>
+            <h2 className="font-display text-2xl font-extrabold">Taxi, bus, train, plane or boat</h2>
             <p className="text-sm text-muted">They take you there while you sit back. You have {coins.toLocaleString("en-NG")} coins.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-ink-2">
@@ -303,7 +347,28 @@ export function TransitPanel({ actions, coins, onClose }: { actions: TransitActi
 
         {message && <p className="mb-3 rounded-xl bg-ink-2 p-3 text-sm ring-1 ring-gold">{message}</p>}
 
-        {taxi ? (
+        {boat ? (
+          // ---- The Loota boat, priced: board.
+          <div className="flex flex-col gap-3 rounded-2xl bg-ink-2 p-4" data-boat-quote="">
+            <p className="text-lg font-bold">🚤 Loota boat to {boat.place.name}</p>
+            <p className="text-sm text-muted">
+              It picks you up at the water&apos;s edge{boat.shoreM > 15 ? `, ${distance(boat.shoreM)} from you` : ""}, crosses {distance(boat.waterM)} of water and puts you
+              ashore {boat.walkAfter ? `${distance(boat.walkAfter)} from ${boat.place.name}: walk the rest` : `at ${boat.place.name}`}.
+            </p>
+            <p className="text-sm text-muted">
+              {distance(boat.metres)} · about {clock(boat.seconds)}, with the wait for the boat.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={working || coins < boat.fare} onClick={takeBoat} className={`${button} bg-gold text-ink`} data-boat-take="">
+                Take the boat · {boat.fare} coins
+              </button>
+              <button type="button" disabled={working} onClick={() => setBoat(null)} className={`${button} border-[1.5px] border-line text-paper`}>
+                Back
+              </button>
+            </div>
+            {coins < boat.fare && <p className="text-xs text-danger">You need {boat.fare - coins} more coins.</p>}
+          </div>
+        ) : taxi ? (
           // ---- A taxi, priced: call it.
           <div className="flex flex-col gap-3 rounded-2xl bg-ink-2 p-4">
             <p className="text-lg font-bold">🚕 Taxi to {taxi.place.name}</p>
@@ -387,6 +452,16 @@ export function TransitPanel({ actions, coins, onClose }: { actions: TransitActi
           <p className="text-sm text-muted">Couldn&apos;t look up stops just now. Try again in a moment.</p>
         ) : (
           <div className="flex flex-col gap-3">
+            {/* ---- Water in the way: the boat first */}
+            {boatOffer && (
+              <div className="flex flex-col gap-3 rounded-2xl bg-ink-2 p-4 ring-2 ring-gold" data-boat-offer="">
+                <p className="font-bold">🚤 Water in the way</p>
+                <p className="text-sm text-muted">The road goes a long way round. The Loota boat crosses straight over to {boatOffer.name}.</p>
+                <button type="button" disabled={working} onClick={() => void quoteBoat(boatOffer)} className={`${button} self-start bg-gold text-ink`} data-boat-offer-go="">
+                  🚤 Cross by Loota boat
+                </button>
+              </div>
+            )}
             {/* ---- Stops the player is at */}
             {near.here.map((stop) => {
               const list = lists[stop.id];
@@ -450,6 +525,18 @@ export function TransitPanel({ actions, coins, onClose }: { actions: TransitActi
               {heading && (
                 <button type="button" disabled={working} onClick={() => void quoteTaxi(heading)} className={`${button} self-start border-[1.5px] border-gold text-paper`}>
                   Towards {heading.name}
+                </button>
+              )}
+            </div>
+
+            {/* ---- The Loota boat, across water */}
+            <div className="flex flex-col gap-3 rounded-2xl bg-ink-2 p-4" data-boat-section="">
+              <p className="font-bold">🚤 Loota boat</p>
+              <p className="text-sm text-muted">From the shore you&apos;re on, straight across the water, up to 20 km. Where to?</p>
+              <PlaceSearch inline near={actions.where} onPick={(place) => void quoteBoat(place)} />
+              {heading && (
+                <button type="button" disabled={working} onClick={() => void quoteBoat(heading)} className={`${button} self-start border-[1.5px] border-gold text-paper`} data-boat-heading="">
+                  Across to {heading.name}
                 </button>
               )}
             </div>

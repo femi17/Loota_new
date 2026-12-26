@@ -6,14 +6,30 @@
 import { TIME_SCALE } from "./movement";
 import { distanceM, type Coord } from "./geo";
 
-export type TransitMode = "bus" | "train" | "plane" | "taxi";
+export type TransitMode = "bus" | "train" | "plane" | "taxi" | "boat";
 
 export const TRANSIT: Record<TransitMode, { label: string; icon: string; kmh: number; wait: string; reachM: number }> = {
   bus: { label: "Bus", icon: "🚌", kmh: 25, wait: "Wait for the bus", reachM: 40 },
   train: { label: "Train", icon: "🚆", kmh: 70, wait: "Wait for the train", reachM: 150 },
   plane: { label: "Plane", icon: "✈️", kmh: 750, wait: "Check-in and boarding", reachM: 600 },
   taxi: { label: "Taxi", icon: "🚕", kmh: 45, wait: "Your taxi is on its way", reachM: 35 },
+  boat: { label: "Loota boat", icon: "🚤", kmh: 30, wait: "The Loota boat is coming to the shore", reachM: 0 },
 };
+
+/**
+ * The Loota boat (owner, 26 Dec 2026, after a hunter at Tarkwa Bay couldn't reach a key across the harbour channel:
+ * "include loota boat, so users can travel on way to the other side should they need to cross"): from the shore you're
+ * on, straight across the water, up to 20 km. Water has to start within BOAT_SHORE_M of you, in the way you're crossing,
+ * and run for at least BOAT_WATER_M (not a drain). At 30 km/h in a straight line it is no quicker than a taxi on the
+ * roads (45 km/h, roads about 1.4 times the straight line), so it only helps where there's water in the way. The
+ * server's start_boat checks the distance and takes the fare (transit_fare('boat')).
+ */
+export const BOAT_RANGE_M = 20_000;
+export const BOAT_MIN_M = 150;
+export const BOAT_SHORE_M = 400;
+export const BOAT_WATER_M = 60;
+/** Offered on its own when the road goes round the water: the road at least this many times the straight line. */
+export const BOAT_DETOUR = 1.8;
 
 /** A taxi driver fetching the player drives at a car's 45 km/h (driver_speed in the database; was 30 until 14 Nov 2026). */
 export const DRIVER_SPEED = (45 / 3.6) * TIME_SCALE;
@@ -77,6 +93,7 @@ export function transitWaitS(mode: TransitMode, fastPass: boolean) {
   if (mode === "bus") return fastPass ? 0 : 20; // (5 Nov 2026: was 35)
   if (mode === "train") return fastPass ? 0 : 30; // (was 50)
   if (mode === "taxi") return 0;
+  if (mode === "boat") return fastPass ? 0 : 30; // the boat comes round to where you stand
   return fastPass ? 60 : 180; // check-in and boarding
 }
 
@@ -84,6 +101,7 @@ export function transitFare(mode: TransitMode, metres: number) {
   if (mode === "bus") return metres > BUS_RANGE_M ? 20 + Math.ceil((metres / 1000) * 0.4) : 3 + Math.ceil(metres / 1000);
   if (mode === "train") return 5 + Math.ceil(metres / 2000);
   if (mode === "taxi") return 8 + Math.ceil((metres / 1000) * 2);
+  if (mode === "boat") return 10 + Math.ceil((metres / 1000) * 3);
   return 80 + Math.ceil((metres / 1000) * 0.15);
 }
 

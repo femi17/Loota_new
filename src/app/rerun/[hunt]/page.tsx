@@ -6,7 +6,7 @@ import { Logo } from "@/components/Logo";
 import { createClient } from "@/lib/supabase/server";
 import { RerunVote, type RerunPoll } from "./RerunVote";
 
-export const metadata: Metadata = { title: "Should we run it again? · Loota", robots: { index: false } };
+export const metadata: Metadata = { title: "Another treasure hunt? · Loota", robots: { index: false } };
 
 type Params = Promise<{ hunt: string }>;
 

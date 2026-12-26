@@ -12,13 +12,16 @@ export type RerunPoll = {
   endsAt: string;
   hunters: number;
   closesAt: string;
+  /** The day the next hunt would run, or null. */
+  nextAt: string | null;
   open: boolean;
   signedIn: boolean;
   votes: number;
-  again: number;
+  /** Votes that could play on nextAt. */
+  onDate: number;
   play: { yes: number; maybe: number; no: number };
   day: { sat: number; sun: number; weekday: number };
-  mine: { again: boolean; play: Play; day: Day | null } | null;
+  mine: { onDate: boolean; play: Play; day: Day | null } | null;
 };
 type Play = "yes" | "maybe" | "no";
 type Day = "sat" | "sun" | "weekday";
@@ -61,27 +64,29 @@ function Bar({ label, n, of, gold }: { label: string; n: number; of: number; gol
 export function RerunVote({ initial }: { initial: RerunPoll }) {
   const [supabase] = useState(createClient);
   const [poll, setPoll] = useState(initial);
-  const [again, setAgain] = useState<boolean | null>(initial.mine?.again ?? null);
+  const [onDate, setOnDate] = useState<boolean | null>(initial.mine?.onDate ?? null);
   const [play, setPlay] = useState<Play | null>(initial.mine?.play ?? null);
   const [day, setDay] = useState<Day | null>(initial.mine?.day ?? null);
   const [editing, setEditing] = useState(!initial.mine);
   const [sending, setSending] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
-  const when = lagos(poll.startsAt, { weekday: "long", day: "numeric", month: "long" });
   const closes = lagos(poll.closesAt, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+  const closesDay = lagos(poll.closesAt, { weekday: "long", day: "numeric", month: "long" });
+  const next = poll.nextAt ? lagos(poll.nextAt, { weekday: "long", day: "numeric", month: "long" }) : null;
+  const needsDate = !!next;
   const showResults = !poll.open || (!!poll.mine && !editing);
 
   async function send() {
-    if (again === null || !play || sending) return;
+    if (!play || (needsDate && onDate === null) || sending) return;
     setSending(true);
     setNote(null);
-    const { data, error } = await supabase.rpc("rerun_vote", { p_hunt: poll.hunt, p_again: again, p_play: play, p_day: day });
+    const { data, error } = await supabase.rpc("rerun_vote", { p_hunt: poll.hunt, p_again: onDate ?? false, p_play: play, p_day: day });
     setSending(false);
     const r = data as { ok: boolean; reason?: string; poll?: RerunPoll } | null;
     if (error || !r) return setNote("Couldn't send your vote. Check your connection and try again.");
     if (!r.ok || !r.poll) {
-      return setNote(r.reason === "closed" ? "This poll has closed." : r.reason === "signed_out" ? "Sign in to vote." : "Pick an answer to both questions.");
+      return setNote(r.reason === "closed" ? "This poll has closed." : r.reason === "signed_out" ? "Sign in to vote." : "Answer the first two questions.");
     }
     setPoll(r.poll);
     setEditing(false);
@@ -91,9 +96,10 @@ export function RerunVote({ initial }: { initial: RerunPoll }) {
     <>
       <div className="flex flex-col gap-2">
         <p className="text-sm font-bold uppercase tracking-wide text-gold">Poll</p>
-        <h1 className="font-display text-3xl font-extrabold leading-tight">Should we run &ldquo;{poll.title}&rdquo; again?</h1>
+        <h1 className="font-display text-3xl font-extrabold leading-tight">Do you want another treasure hunt?</h1>
         <p className="text-muted">
-          {poll.hunters.toLocaleString("en-NG")} hunters joined it on {when}. Tell us if you&apos;d like another go at it, and if you&apos;d play.
+          Thank you to the {poll.hunters.toLocaleString("en-NG")} hunters who played &ldquo;{poll.title}&rdquo;. The next hunt would be a brand new story, with new places to find.
+          {next && ` If enough of you vote by ${closesDay}, we'll run it on ${next}.`}
         </p>
       </div>
 
@@ -117,16 +123,7 @@ export function RerunVote({ initial }: { initial: RerunPoll }) {
       {poll.open && poll.signedIn && editing && (
         <section className="flex flex-col gap-5 rounded-[22px] bg-ink-2 p-5" data-rerun-form="">
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-2 font-bold">1. Run &ldquo;{poll.title}&rdquo; again?</legend>
-            <Choice name="again-yes" on={again === true} onClick={() => setAgain(true)}>
-              Yes, run it again
-            </Choice>
-            <Choice name="again-no" on={again === false} onClick={() => setAgain(false)}>
-              No, give us a new story
-            </Choice>
-          </fieldset>
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-2 font-bold">2. Would you play?</legend>
+            <legend className="mb-2 font-bold">1. Do you want another treasure hunt?</legend>
             <Choice name="play-yes" on={play === "yes"} onClick={() => setPlay("yes")}>
               Yes, count me in
             </Choice>
@@ -137,9 +134,20 @@ export function RerunVote({ initial }: { initial: RerunPoll }) {
               No, not this time
             </Choice>
           </fieldset>
+          {next && (
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 font-bold">2. Could you play on {next}?</legend>
+              <Choice name="date-yes" on={onDate === true} onClick={() => setOnDate(true)}>
+                Yes, that day works
+              </Choice>
+              <Choice name="date-no" on={onDate === false} onClick={() => setOnDate(false)}>
+                No, another day is better
+              </Choice>
+            </fieldset>
+          )}
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 font-bold">
-              3. Which day suits you best? <span className="font-normal text-muted">(if you like)</span>
+              {next ? 3 : 2}. Which day of the week suits you best? <span className="font-normal text-muted">(if you like)</span>
             </legend>
             <div className="grid grid-cols-3 gap-2">
               {(
@@ -160,7 +168,7 @@ export function RerunVote({ initial }: { initial: RerunPoll }) {
               {note}
             </p>
           )}
-          <button type="button" onClick={() => void send()} disabled={again === null || !play || sending} className="h-12 rounded-xl bg-gold px-5 font-bold text-ink disabled:opacity-50" data-rerun-send="">
+          <button type="button" onClick={() => void send()} disabled={!play || (needsDate && onDate === null) || sending} className="h-12 rounded-xl bg-gold px-5 font-bold text-ink disabled:opacity-50" data-rerun-send="">
             {sending ? "Sending…" : poll.mine ? "Change my vote" : "Send my vote"}
           </button>
           <p className="text-xs text-muted">You can change your vote until {closes} (Lagos time).</p>
@@ -173,7 +181,8 @@ export function RerunVote({ initial }: { initial: RerunPoll }) {
             <div className="flex flex-col gap-1">
               <p className="font-display text-xl font-extrabold text-gold">Thanks for voting!</p>
               <p className="text-sm text-muted">
-                You said: {poll.mine.again ? "run it again" : "a new story"}; {poll.mine.play === "yes" ? "you'd play" : poll.mine.play === "maybe" ? "maybe you'd play" : "not this time"}.{" "}
+                You said: {poll.mine.play === "yes" ? "you want another hunt" : poll.mine.play === "maybe" ? "maybe another hunt" : "not this time"}
+                {next && (poll.mine.onDate ? `; ${next} works for you` : "; another day is better")}.{" "}
                 <button type="button" onClick={() => setEditing(true)} className="font-bold text-paper underline" data-rerun-change="">
                   Change it
                 </button>
@@ -185,16 +194,18 @@ export function RerunVote({ initial }: { initial: RerunPoll }) {
             {poll.votes} {poll.votes === 1 ? "vote" : "votes"} so far{poll.open ? `. It closes ${closes}.` : "."}
           </p>
           <div className="flex flex-col gap-3">
-            <p className="font-bold">Run it again?</p>
-            <Bar label="Yes, run it again" n={poll.again} of={poll.votes} gold />
-            <Bar label="No, a new story" n={poll.votes - poll.again} of={poll.votes} />
-          </div>
-          <div className="flex flex-col gap-3">
-            <p className="font-bold">Would they play?</p>
+            <p className="font-bold">Another treasure hunt?</p>
             <Bar label="Yes, count me in" n={poll.play.yes} of={poll.votes} gold />
             <Bar label="Maybe" n={poll.play.maybe} of={poll.votes} />
             <Bar label="No" n={poll.play.no} of={poll.votes} />
           </div>
+          {next && (
+            <div className="flex flex-col gap-3">
+              <p className="font-bold">Could play on {next}?</p>
+              <Bar label="Yes, that day works" n={poll.onDate} of={poll.votes} gold />
+              <Bar label="No, another day" n={poll.votes - poll.onDate} of={poll.votes} />
+            </div>
+          )}
           {poll.day.sat + poll.day.sun + poll.day.weekday > 0 && (
             <div className="flex flex-col gap-3">
               <p className="font-bold">Best day</p>

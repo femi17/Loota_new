@@ -547,7 +547,8 @@ async function LobbyBody({ player }: { player: Player }) {
  */
 async function RerunPolls() {
   const { data } = await (await createClient()).rpc("rerun_polls_open");
-  const polls = (data ?? []) as { hunt: string; title: string; closesAt: string; votes: number; voted: boolean }[];
+  const polls = (data ?? []) as { hunt: string; title: string; closesAt: string; nextAt: string | null; votes: number; voted: boolean }[];
+  const day = (iso: string) => new Date(iso).toLocaleDateString("en-NG", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
   if (!polls.length) return null;
   return (
     <>
@@ -562,9 +563,9 @@ async function RerunPolls() {
             🗳️
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="font-display text-base font-extrabold leading-tight">Should we run &ldquo;{p.title}&rdquo; again?</span>
+            <span className="font-display text-base font-extrabold leading-tight">Do you want another treasure hunt?</span>
             <span className="text-xs text-muted">
-              {p.voted ? "You've voted. See how others voted, or change yours." : "Vote: would you play it again?"}
+              {p.voted ? "You've voted. See how others voted, or change yours." : `A brand new story${p.nextAt ? `, on ${day(p.nextAt)}` : ""}. Vote by ${day(p.closesAt)}.`}
               {p.votes > 0 && ` ${p.votes} ${p.votes === 1 ? "vote" : "votes"} so far.`}
             </span>
           </span>

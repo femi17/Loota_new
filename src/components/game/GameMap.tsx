@@ -5257,6 +5257,31 @@ export function GameMap({
         });
       }
 
+      /** The map's water layers (sea, lagoons, rivers drawn as areas), found once. */
+      let waterLayers: string[] | null = null;
+      /**
+       * For the waves round the Loota boat: whether a spot round it, in the boat's own units, is over water on the map
+       * (so no foam is drawn on the shore).
+       */
+      function overWater(boat: import("@/game/ThreeMapLayer").MapEntity) {
+        if (!waterLayers) waterLayers = (map.getStyle()?.layers ?? []).filter((l) => l.type === "fill" && "source-layer" in l && l["source-layer"] === "water").map((l) => l.id);
+        const layers = waterLayers;
+        if (!layers.length) return undefined; // (can't tell: the foam shows)
+        const h = boat.heading ?? 0;
+        const k = layer.enlargement() * (boat.scaleBy ?? 1); // metres a unit
+        return (x: number, z: number) => {
+          // The layer turns a model by its heading about the up axis; +x east, +z south
+          const east = (x * Math.cos(h) + z * Math.sin(h)) * k;
+          const south = (-x * Math.sin(h) + z * Math.cos(h)) * k;
+          const lat = boat.lat - south / 110574;
+          const lng = boat.lng + east / (111320 * Math.cos((boat.lat * Math.PI) / 180));
+          const p = map.project([lng, lat]);
+          const c = map.getCanvas();
+          if (p.x < 0 || p.y < 0 || p.x > c.clientWidth || p.y > c.clientHeight) return false;
+          return map.queryRenderedFeatures([p.x, p.y], { layers }).length > 0;
+        };
+      }
+
       /** One frame of a trip. True while the vehicle is on its way (the hunter is aboard). */
       function rideStep(now: number, dt: number) {
         const r = ride!;
@@ -5276,6 +5301,7 @@ export function GameMap({
           } else {
             busLeftAt = 0;
             placeRide(r, r.shoreM, dt, true); // (a boat at the water's edge)
+            if (r.trip.mode === "boat") models.boatSwell(r.parts[0].object, now / 1000, false, overWater(r.parts[0]));
             // The bus or train pulls in for the last few seconds; the plane is at the gate for the last 20 (boarding).
             for (const p of r.parts) p.object.visible = left < (r.trip.mode === "plane" ? 20 : 6) || (rushing && left <= 0);
           }
@@ -5311,6 +5337,7 @@ export function GameMap({
         placeRide(r, Math.max(r.s, r.shoreM), dt, false);
         for (const p of r.parts) p.object.visible = true;
         me.object.visible = toBoat;
+        if (r.trip.mode === "boat") models.boatSwell(r.parts[0].object, now / 1000, !toBoat && r.s < total, overWater(r.parts[0])); // waves on the water
         const lead = r.parts[0];
         if (toBoat) {
           const { pos, segment } = alongPath(r.trip.path, r.cum, r.s);

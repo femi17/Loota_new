@@ -832,6 +832,8 @@ export function makeTaxi() {
  */
 export function makeBoat() {
   const group = new THREE.Group();
+  const hull = new THREE.Group(); // rocks on the swell (boatSwell); the waves round it stay flat
+  hull.name = "hull";
   const bow = mesh(new THREE.CylinderGeometry(0, 1.05, 1.5, 4, 1), "#F4F1EA", 0, 0.55, 2.35);
   bow.rotation.set(Math.PI / 2, Math.PI / 4, 0);
   bow.scale.set(1, 1, 0.55);
@@ -840,8 +842,7 @@ export function makeBoat() {
   nose.scale.set(1, 1, 0.2);
   const screen = mesh(new THREE.BoxGeometry(1.3, 0.55, 0.08), "#9FD8FF", 0, 1.3, 0.75);
   screen.rotation.x = -0.35;
-  const wake = mesh(new THREE.BoxGeometry(1.2, 0.04, 2.2), "#FFFFFF", 0, 0.08, -3.1);
-  group.add(
+  hull.add(
     mesh(new THREE.BoxGeometry(1.9, 0.75, 3.4), "#F4F1EA", 0, 0.55, 0), // hull
     mesh(new THREE.BoxGeometry(1.94, 0.2, 3.44), "#F4B41A", 0, 0.36, 0), // the gold stripe
     bow,
@@ -852,9 +853,116 @@ export function makeBoat() {
     screen,
     mesh(new THREE.BoxGeometry(0.45, 0.75, 0.4), "#222831", 0, 0.95, -1.9), // outboard motor
     mesh(new THREE.BoxGeometry(0.15, 0.6, 0.15), "#222831", 0, 0.35, -2.0),
-    wake,
   );
+  group.add(hull, boatWaves());
   return group;
+}
+
+// ---- Waves round the Loota boat (owner, 26 Dec 2026: "can you make waves in the water, I am crossing now") ----
+// White crests on the water round the boat that stream past it as it goes (they drift slowly while it waits at the
+// water's edge), and a foam V behind the motor while it sails. One shared see-through material: a crest comes and goes
+// by its size, so nothing new is made each frame.
+const FOAM = new THREE.MeshBasicMaterial({ color: "#FFFFFF", transparent: true, opacity: 0.75, depthWrite: false });
+const CREST = new THREE.TorusGeometry(1.8, 0.2, 3, 14, Math.PI * 0.5);
+const PUFF = new THREE.BoxGeometry(0.6, 0.03, 1.1);
+const WAVE_SPAN = 44; // crests come and go over this much water, front to back, round the boat
+const WAVE_WIDE = 24; // and this far to each side
+const WAKE_LEN = 10;
+const WAKE_PUFFS = 9;
+
+function boatWaves() {
+  const waves = new THREE.Group();
+  waves.name = "waves";
+  const crests = new THREE.Group();
+  crests.name = "crests";
+  // A fixed spread (the same for every boat), kept off the hull itself.
+  for (let i = 0; i < 34; i++) {
+    const c = new THREE.Mesh(CREST, FOAM);
+    c.rotation.x = -Math.PI / 2; // flat on the water, the arc bowed forward
+    c.rotation.z = Math.PI * 0.25 + ((i % 5) - 2) * 0.07;
+    const side = i % 2 ? 1 : -1;
+    c.position.set(side * (3 + ((i * 0.618) % 1) * (WAVE_WIDE - 3)), 0.06, 0);
+    c.userData.z0 = ((i * 0.381) % 1) * WAVE_SPAN - WAVE_SPAN / 2;
+    c.userData.size = 0.6 + ((i * 5) % 7) / 10;
+    c.userData.wet = 0; // shown once the map says it's over water (boatSwell's `wet`)
+    crests.add(c);
+  }
+  const wake = new THREE.Group();
+  wake.name = "wake";
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < WAKE_PUFFS; i++) {
+      const p = new THREE.Mesh(PUFF, FOAM);
+      p.userData.side = side;
+      p.userData.phase = i / WAKE_PUFFS;
+      p.userData.wet = 0;
+      wake.add(p);
+    }
+  }
+  const churn = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.04, 2.2), FOAM); // the white water right behind the motor
+  churn.position.set(0, 0.08, -3.1);
+  churn.name = "churn";
+  wake.add(churn);
+  waves.add(crests, wake);
+  return waves;
+}
+
+/**
+ * One frame of the sea round a boat made by makeBoat: `t` in seconds, `sailing` while it's on its way over the water
+ * (the waves stream past and the wake shows), else it bobs where it waits. `wet(x, z)` says whether a spot round the
+ * boat (in the boat's own units) is over water: a few are asked each frame, and foam over land fades away.
+ */
+export function boatSwell(boat: THREE.Object3D, t: number, sailing: boolean, wet?: (x: number, z: number) => boolean) {
+  const foam = boat.userData.foam as THREE.Object3D[] | undefined;
+  const all = foam ?? (boat.userData.foam = [...(boat.getObjectByName("crests")?.children ?? []), ...(boat.getObjectByName("wake")?.children.filter((p) => p.name !== "churn") ?? [])]);
+  if (wet && all.length) {
+    // Ask the map about a few each frame, round and round
+    let at = (boat.userData.foamAt as number | undefined) ?? 0;
+    for (let n = 0; n < 4; n++, at = (at + 1) % all.length) {
+      const f = all[at];
+      f.userData.dry = !wet(f.position.x, f.position.z);
+    }
+    boat.userData.foamAt = at;
+  }
+  // Fade in and out over a few frames, not at once
+  const show = (f: THREE.Object3D) => (f.userData.wet = Math.max(0, Math.min(1, (f.userData.wet as number) + (f.userData.dry || !wet ? -0.08 : 0.08))));
+  const hull = boat.getObjectByName("hull");
+  if (hull) {
+    hull.position.y = (sailing ? 0.1 : 0.06) * Math.sin(t * 2.3);
+    hull.rotation.z = (sailing ? 0.07 : 0.05) * Math.sin(t * 1.7);
+    hull.rotation.x = (sailing ? -0.06 : 0) + 0.04 * Math.sin(t * 2.9 + 1); // bow up a little under way
+  }
+  const crests = boat.getObjectByName("crests");
+  if (crests) {
+    const speed = sailing ? 7 : 0.5; // boat lengths a second, past the boat
+    for (const c of crests.children) {
+      const z0 = c.userData.z0 as number;
+      const along = (((z0 + WAVE_SPAN / 2 - speed * t) % WAVE_SPAN) + WAVE_SPAN) % WAVE_SPAN; // 0 at the back .. span at the front
+      c.position.z = along - WAVE_SPAN / 2;
+      const life = Math.sin((Math.PI * along) / WAVE_SPAN); // grows in ahead, fades out behind
+      const swell = 0.75 + 0.25 * Math.sin(t * 1.9 + z0);
+      const k = Math.max(0.001, life * swell * (c.userData.size as number) * show(c));
+      c.scale.set(k, k, k);
+    }
+  }
+  const wake = boat.getObjectByName("wake");
+  if (wake) {
+    wake.visible = sailing;
+    if (sailing) {
+      for (const p of wake.children) {
+        if (p.name === "churn") {
+          p.scale.x = 1 + 0.15 * Math.sin(t * 9);
+          continue;
+        }
+        const d = (((t * 0.9 + (p.userData.phase as number)) % 1) + 1) % 1; // 0 at the motor .. 1 far behind
+        const side = p.userData.side as number;
+        const back = d * WAKE_LEN;
+        p.position.set(side * (0.6 + back * 0.42), 0.07, -2.4 - back);
+        p.rotation.y = side * 0.4;
+        const k = Math.max(0.001, (1 - d) * (0.8 + d * 1.6) * show(p));
+        p.scale.set(k, 1, k);
+      }
+    }
+  }
 }
 
 /**

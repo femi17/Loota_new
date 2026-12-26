@@ -1,13 +1,25 @@
 /** The Key Trial puzzles' names and rules, for the phone (the puzzles themselves are made on the server). */
-export type PuzzleKind = "sentries" | "route" | "adire" | "tornmap" | "sudoku" | "threads" | "plots" | "patchwork" | "vowels" | "grammar" | "algebra" | "countries" | "flags" | "brands" | "chain" | "ladder" | "acronyms" | "numbermatch" | "teasers" | TypedKind;
+export type PuzzleKind = "sentries" | "route" | "adire" | "tornmap" | "sudoku" | "threads" | "plots" | "patchwork" | "vowels" | "grammar" | "algebra" | "countries" | "flags" | "brands" | "chain" | "ladder" | "acronyms" | "numbermatch" | "teasers" | TypedKind | BoardKind;
+
+/** The tap-to-play boards (owner, 26 Dec 2026), Scales and the Cursed Floor from the Djinn's Wager among them (boards.ts). */
+export const BOARD_KINDS = ["wordsearch", "nonogram", "spotdiff", "scales", "floor"] as const;
+export type BoardKind = (typeof BOARD_KINDS)[number];
 
 /**
  * The "see it, type the answer" kinds (owner, 26 Dec 2026: "add every one of them so we have a strong question
  * database"): asked one at a time, the answer typed (typed.ts makes and checks them).
  */
-export const TYPED_KINDS = ["anagrams", "capitals", "opposites", "decode", "sequence", "missing", "clock", "memory", "science", "rebus", "riddles", "whoami", "proverbs", "animals", "movies", "emoji", "landmarks", "nextup", "hidden"] as const;
+export const TYPED_KINDS = ["anagrams", "capitals", "opposites", "decode", "sequence", "missing", "clock", "memory", "science", "rebus", "riddles", "whoami", "proverbs", "animals", "movies", "emoji", "landmarks", "nextup", "hidden", "traits", "sentences", "crossword", "logic"] as const;
 export type TypedKind = (typeof TYPED_KINDS)[number];
 export const isTypedKind = (k: string): k is TypedKind => (TYPED_KINDS as readonly string[]).includes(k);
+
+/** Name the Characteristics: the same word twice? (cat and cats, jump and jumping are the same.) Here so the phone can
+ * say so before asking the server. */
+export function traitForms(word: string): string[] {
+  const t = word.toLowerCase().replace(/[^a-z]/g, "");
+  return [t, t.replace(/s$/, ""), t.replace(/es$/, ""), t.replace(/ies$/, "y"), t.replace(/ing$/, ""), t.replace(/ing$/, "e")].filter((x) => x.length >= 2);
+}
+export const traitSame = (a: string, b: string) => traitForms(a).some((x) => traitForms(b).includes(x));
 
 /** One question of a typed puzzle, as the phone sees it (never its answer). */
 export type TypedItem = {
@@ -23,6 +35,10 @@ export type TypedItem = {
   /** Memory Test: shown for `peek` seconds, then hidden, then the question. */
   memo?: string[];
   peek?: number;
+  /** Scrambled Sentences: the words to tap, in their mixed-up order. */
+  chips?: string[];
+  /** Mini Crossword: the grid's words (where each starts, across or down, how long, its number) and which is asked now. */
+  cross?: { w: number; h: number; words: { r: number; c: number; down: boolean; len: number; n: number }[]; at: number };
   /** The keyboard: numbers only, or (the default) the full one. */
   keys?: "digits" | "text";
   /** An Owl Feather: the answer's first letter and its gaps. */
@@ -122,7 +138,16 @@ export const PUZZLE_NAMES: Record<PuzzleKind, { name: string; rule: string }> = 
   emoji: { name: "Emoji Decoder", rule: "A film, a saying or a thing spelled in emoji. Type what they spell." },
   landmarks: { name: "Famous Landmarks", rule: "Famous places described. Type the landmark's name." },
   nextup: { name: "What Comes Next", rule: "Letter patterns. Find the rule and type what comes next." },
+  traits: { name: "Name the Characteristics", rule: "A word, like CAT. Type things about it, one word at a time: what it does, has, eats or sounds like (meow, milk, kitten…). Each one different." },
+  sentences: { name: "Scrambled Sentences", rule: "The words of a well-known saying, all mixed up. Tap them in the right order (or type it)." },
+  crossword: { name: "Mini Crossword", rule: "A small crossword. Type each word from its clue; the letters it shares fill in the others." },
+  logic: { name: "Logic Grid", rule: "Three people, two things each, and a few clues. Work out who has what, then answer the questions." },
   hidden: { name: "Hidden Words", rule: "A word is hidden in each sentence, its letters in a row across the words (camel in \"came late\"). Type it." },
+  wordsearch: { name: "Word Search", rule: "Find every word in the grid: tap its first letter, then its last. Words run across or down (and diagonally or backwards at the hardest keys)." },
+  nonogram: { name: "Nonogram", rule: "Fill squares to draw a hidden picture. The numbers by each row and column are its runs of filled squares, in order: 3 1 means three filled, a gap, then one." },
+  spotdiff: { name: "Spot the Difference", rule: "Two pictures, almost the same. Tap every square that's different." },
+  scales: { name: "The Scales", rule: "Tap stones onto the pan until it weighs exactly what the idol does." },
+  floor: { name: "The Cursed Floor", rule: "Cross from the bottom row to the top, one tile at a time (up, left or right), stepping only on numbers the given number divides evenly. A wrong tile cracks: back to the start." },
   adire: {
     name: "Adire",
     rule: "Dye every square indigo or white. Each row and column has as many of each; never three alike side by side. = means the same, × means different.",
@@ -160,6 +185,10 @@ export const PUZZLE_COUNTS: Partial<Record<PuzzleKind, [number, number, number]>
   landmarks: [3, 3, 3],
   nextup: [3, 3, 4],
   hidden: [3, 3, 3],
+  traits: [4, 5, 6],
+  sentences: [2, 2, 2],
+  crossword: [3, 3, 4],
+  logic: [3, 3, 3],
 };
 
 /**
@@ -206,6 +235,11 @@ export function puzzleTask(kind: PuzzleKind, level: number): string {
     chain: "Make the word chain before the time runs out.",
     ladder: "Climb the word ladder before the time runs out.",
     numbermatch: "Find two numbers that make each target.",
+    wordsearch: "Find every word in the grid.",
+    nonogram: "Fill the squares the numbers ask for.",
+    spotdiff: "Tap every difference.",
+    scales: "Balance the scales.",
+    floor: "Cross the cursed floor.",
   };
   return tasks[kind] ?? "Solve the puzzle.";
 }

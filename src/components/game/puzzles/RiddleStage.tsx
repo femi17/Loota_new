@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { PUZZLE_NAMES, isTypedKind, puzzleCount, puzzleLives, puzzleTask, type PuzzleKind, type TypedItem } from "@/game/puzzles/names";
+import { PUZZLE_NAMES, isTypedKind, puzzleCount, puzzleLives, puzzleTask, traitSame, type PuzzleKind, type TypedItem } from "@/game/puzzles/names";
 import { TypedShow } from "./TypedShow";
 import { cue } from "@/game/sound";
 import { GameKeys, useGameKeys } from "./GameKeys";
@@ -189,6 +189,8 @@ type WordItem = { shown: string; clue: string; letters: number };
  */
 export type StepVerdict = "right" | "wrong" | "stop" | "out";
 
+/** Marks a word already used (Name the Characteristics), not a wrong one. */
+const USED = " (already used)";
 const letters = (s: string) => s.toUpperCase().replace(/[^A-Z]/g, "");
 
 /**
@@ -253,6 +255,14 @@ export function StepPlay({
 
   async function submit(answer: number | string) {
     if (!check || busy || disabled || finished || out) return;
+    // Name the Characteristics: a word already given is no new word
+    if (kind === "traits" && given.some((g, k) => k !== i && typeof g === "string" && traitSame(g, String(answer)))) {
+      cue("wrong");
+      setShake((k) => k + 1);
+      setWrong(`${answer}${USED}`);
+      setTyped("");
+      return;
+    }
     setBusy(true);
     setWrong(null);
     const verdict = await check(i, answer).catch(() => "wrong" as StepVerdict);
@@ -366,7 +376,7 @@ export function StepPlay({
                 ))}
               </p>
             )}
-            {typedKind && <TypedShow item={item as TypedItem} />}
+            {typedKind && <TypedShow item={item as TypedItem} given={given} typed={typed} onType={watching ? undefined : (t) => setTyped(t.slice(0, 120))} disabled={disabled || finished} />}
             {item.clue && !typedKind && <p className={`text-center font-bold ${teaser ? "text-xl leading-snug short:text-base short:leading-snug" : "text-xl"}`} data-question="">{item.clue}</p>}
             {acro && item.acronym && (
               <p className="text-center font-display text-5xl font-extrabold tracking-wider text-gold short:text-3xl [@media(max-height:340px)]:text-2xl" data-question="">
@@ -447,11 +457,11 @@ export function StepPlay({
                 autoComplete="off"
                 spellCheck={false}
                 enterKeyHint="send"
-                placeholder={wrong ? `✗ ${wrong} is not right` : named ? (kind === "flags" ? "Country…" : kind === "brands" ? "Brand…" : teaser ? (typedKind && item?.keys === "digits" ? "Number…" : "Your answer…") : "Stands for…") : undefined}
+                placeholder={wrong ? (wrong.endsWith(USED) ? `✗ ${wrong.slice(0, -USED.length)} is already used` : `✗ ${wrong} is not right`) : named ? (kind === "flags" ? "Country…" : kind === "brands" ? "Brand…" : teaser ? (typedKind && item?.keys === "digits" ? "Number…" : "Your answer…") : "Stands for…") : undefined}
                 aria-label={vowels && word ? `Word ${i + 1}: ${word.shown.replace(/_/g, " blank ")}. Type the missing letters` : acro ? `What ${item?.acronym ?? ""} stands for` : teaser ? `Answer to question ${i + 1}` : named ? `Name for picture ${i + 1}` : `Answer to question ${i + 1}`}
                 data-answer=""
                 onChange={(e) => {
-                  setTyped(vowels && word ? gapLetters(e.target.value, word.shown) : named ? e.target.value.slice(0, acro ? 90 : 40) : e.target.value.replace(/[^\d-]/g, "").slice(0, 5));
+                  setTyped(vowels && word ? gapLetters(e.target.value, word.shown) : named ? e.target.value.slice(0, acro ? 90 : kind === "sentences" ? 120 : 40) : e.target.value.replace(/[^\d-]/g, "").slice(0, 5));
                 }}
                 className={`h-16 w-full min-w-0 flex-1 rounded-xl border-2 short:h-12 [@media(max-height:340px)]:h-10 bg-ink-2 ${wrong ? "placeholder:font-sans placeholder:text-base placeholder:font-bold placeholder:tracking-normal placeholder:text-danger-text" : ""} px-3 text-center font-extrabold text-paper outline-none ${acro ? "font-display text-xl short:text-lg" : named ? "font-display text-2xl short:text-xl" : "font-mono text-3xl short:text-2xl"} ${
                   wrong !== null ? "border-danger" : "border-line focus:border-gold"
@@ -477,7 +487,7 @@ export function StepPlay({
         )}
         {wrong !== null && !out && (
           <p role="status" className={`rounded-xl bg-danger/20 px-3 py-2 text-center text-lg font-extrabold text-paper short:py-1.5 short:text-sm ${choice ? "" : "short:sr-only"}`} data-step-wrong="">
-            ✗ {wrong ? `“${wrong}” is not right.` : "Not right."}{" "}
+            ✗ {wrong ? (wrong.endsWith(USED) ? `“${wrong.slice(0, -USED.length)}” is already used: a new word!` : `“${wrong}” is not right.`) : "Not right."}{" "}
             {lives ? (lives - misses === 1 ? "One heart left: one more miss and you fail!" : `${lives - misses} hearts left. Try again!`) : "Try again: the clock is running!"}
           </p>
         )}

@@ -8,7 +8,7 @@ import type { TypedItem } from "@/game/puzzles/names";
  * question, and what it shows big: the letters or the code, a clock face, a pyramid or grid of numbers, or (Memory Test)
  * things shown for a few seconds before the question appears. Keyed by the question, so each starts fresh.
  */
-export function TypedShow({ item }: { item: TypedItem }) {
+export function TypedShow({ item, given = [], typed = "", onType, disabled = false }: { item: TypedItem; given?: (string | number | null)[]; typed?: string; onType?: (next: string) => void; disabled?: boolean }) {
   const peek = item.memo?.length ? Math.max(1, item.peek ?? 6) : 0;
   const [left, setLeft] = useState(peek);
   useEffect(() => {
@@ -47,12 +47,80 @@ export function TypedShow({ item }: { item: TypedItem }) {
         </p>
       )}
       {item.clock && <ClockFace h={item.clock[0]} m={item.clock[1]} />}
+      {item.cross && <CrossGrid cross={item.cross} given={given} typed={typed} />}
       {item.rows && <NumberRows rows={item.rows} pyramid={item.shape === "pyramid"} />}
       {!remembering && (
-        <p className="text-center text-xl font-bold leading-snug short:text-base short:leading-snug" data-question="">
-          {item.clue}
-        </p>
+        <div className="flex min-w-0 flex-col items-center gap-2">
+          <p className="text-center text-xl font-bold leading-snug short:text-base short:leading-snug" data-question="">
+            {item.clue}
+          </p>
+          {item.chips?.length ? <Chips chips={item.chips} typed={typed} onType={onType} disabled={disabled} /> : null}
+          {item.memo === undefined && item.big && item.chips === undefined && item.cross === undefined && given.some((g) => g !== null) && /Word \d+ of/.test(item.clue) && (
+            // Name the Characteristics: the words already right
+            <p className="text-center text-sm font-bold text-[#3DD68C]" data-traits-done="">
+              ✓ {given.filter((g) => g !== null).join(" · ")}
+            </p>
+          )}
+        </div>
       )}
+    </div>
+  );
+}
+
+/** Scrambled Sentences: tap a word to add it to the answer; ⌫ takes the last one back. A word already used is greyed. */
+function Chips({ chips, typed, onType, disabled }: { chips: string[]; typed: string; onType?: (next: string) => void; disabled: boolean }) {
+  const used = typed.trim() ? typed.trim().split(/\s+/) : [];
+  // Which chips are used: each typed word takes the first unused chip that matches it
+  const taken = new Set<number>();
+  for (const w of used) {
+    const k = chips.findIndex((c, i) => !taken.has(i) && c.toLowerCase() === w.toLowerCase());
+    if (k >= 0) taken.add(k);
+  }
+  return (
+    <div className="flex flex-wrap justify-center gap-1.5" data-chips="">
+      {chips.map((c, k) => (
+        <button
+          key={k}
+          type="button"
+          disabled={disabled || !onType || taken.has(k)}
+          onClick={() => onType?.(`${used.join(" ")}${used.length ? " " : ""}${c}`)}
+          className="rounded-lg bg-[#F5ECD8] px-2.5 py-1.5 text-base font-extrabold text-[#3A2410] active:scale-95 disabled:opacity-30 short:py-1 short:text-sm"
+          data-chip={k}
+        >
+          {c}
+        </button>
+      ))}
+      <button type="button" disabled={disabled || !onType || !used.length} onClick={() => onType?.(used.slice(0, -1).join(" "))} className="rounded-lg bg-ink px-2.5 py-1.5 text-base font-extrabold text-paper ring-1 ring-line disabled:opacity-30 short:py-1 short:text-sm" aria-label="Take the last word back">
+        ⌫
+      </button>
+    </div>
+  );
+}
+
+/** Mini Crossword: the grid, the words already right filled in, the one asked now in gold with what's being typed. */
+function CrossGrid({ cross, given, typed }: { cross: NonNullable<TypedItem["cross"]>; given: (string | number | null)[]; typed: string }) {
+  const cells = new Map<string, { ch: string; n?: number; now: boolean }>();
+  cross.words.forEach((w, k) => {
+    const word = typeof given[k] === "string" ? String(given[k]).toUpperCase().replace(/[^A-Z]/g, "") : k === cross.at ? typed.toUpperCase().replace(/[^A-Z]/g, "") : "";
+    for (let i = 0; i < w.len; i++) {
+      const key = `${w.r + (w.down ? i : 0)},${w.c + (w.down ? 0 : i)}`;
+      const had = cells.get(key);
+      cells.set(key, { ch: word[i] || had?.ch || "", n: i === 0 ? w.n : had?.n, now: (had?.now ?? false) || k === cross.at });
+    }
+  });
+  return (
+    <div className="grid shrink-0 gap-0.5" style={{ gridTemplateColumns: `repeat(${cross.w}, minmax(0, 1fr))` }} data-cross="">
+      {Array.from({ length: cross.h * cross.w }, (_, i) => {
+        const cell = cells.get(`${Math.floor(i / cross.w)},${i % cross.w}`);
+        return cell ? (
+          <span key={i} className={`relative flex h-9 w-9 items-center justify-center rounded-sm font-mono text-lg font-extrabold short:h-6 short:w-6 short:text-sm ${cell.now ? "bg-gold text-ink" : "bg-[#F5ECD8] text-[#3A2410]"}`}>
+            {cell.n && <span className="absolute left-0.5 top-0 text-[9px] leading-none short:text-[7px]">{cell.n}</span>}
+            {cell.ch}
+          </span>
+        ) : (
+          <span key={i} className="h-9 w-9 short:h-6 short:w-6" />
+        );
+      })}
     </div>
   );
 }

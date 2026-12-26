@@ -1,5 +1,5 @@
 import type { PuzzleKind } from "@/game/puzzles";
-import { TYPED_KINDS } from "@/game/puzzles/names";
+import { BOARD_KINDS, TYPED_KINDS } from "@/game/puzzles/names";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -16,7 +16,7 @@ import type { createAdminClient } from "@/lib/supabase/admin";
 // (Patchwork out, 25 Dec 2026: "It is difficult for users to play". A box that gave it before gives another kind.)
 // (Number Match in, 25 Dec 2026. Brain Teasers in, 26 Dec 2026: "Make sure our puzzle are… brain teasers". The 19 typed
 // kinds in the same day: "add every one of them so we have a strong question database".)
-export const ROOM_KINDS: PuzzleKind[] = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku", "chain", "ladder", "acronyms", "plots", "numbermatch", "teasers", ...TYPED_KINDS];
+export const ROOM_KINDS: PuzzleKind[] = ["grammar", "algebra", "countries", "flags", "brands", "vowels", "route", "threads", "sudoku", "chain", "ladder", "acronyms", "plots", "numbermatch", "teasers", ...TYPED_KINDS, ...BOARD_KINDS];
 
 /** A seed from the hunter, the hunt, the key, the room and the try (the same puzzle every time they ask, a new one after
  * the time runs out, and another at the next key). */

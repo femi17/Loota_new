@@ -12,7 +12,8 @@ import { CHAIN_STARTS } from "./words-data.ts";
 import { isWord } from "./wordgames.ts";
 import { nearly, tidyTeaser } from "./teasers.ts";
 import { BANKS, type BankEntry } from "./typed-banks.ts";
-import type { TypedItem, TypedKind } from "./names.ts";
+import { makeCrossword, makeLogic, makeSentence, makeTraits, traitRight } from "./typed-more.ts";
+import { traitSame, type TypedItem, type TypedKind } from "./names.ts";
 
 export type TypedPuzzle = { items: TypedItem[] };
 /** For each question, the answers that count ("#anagram" and "!exact" are markers: see typedRight). */
@@ -207,7 +208,7 @@ function nextUp(rng: Rng, level: number): Q {
   return { item: { clue: "What comes next?", big: `${s.slice(0, -1).join("  ")}  ?`, mono: true }, answers: ["!exact", s[s.length - 1].toLowerCase()] };
 }
 
-const MAKERS: Partial<Record<TypedKind, (rng: Rng, level: number) => Q>> = { anagrams: anagram, decode, sequence, missing, clock, memory, nextup: nextUp };
+const MAKERS: Partial<Record<TypedKind, (rng: Rng, level: number) => Q>> = { anagrams: anagram, decode, sequence, missing, clock, memory, nextup: nextUp, sentences: makeSentence };
 
 /** A bank entry as a question: [question, answers] with an optional big line shown above it. */
 const fromBank = (e: BankEntry): Q => ({ item: { clue: e[0], ...(e[2] ? { big: e[2], mono: !!e[3] } : {}) }, answers: e[1] });
@@ -215,6 +216,11 @@ const fromBank = (e: BankEntry): Q => ({ item: { clue: e[0], ...(e[2] ? { big: e
 /** The puzzle: `count` questions of the kind at this level, unseen ones first (`penalty`: puzzleItems keys). */
 export function makeTyped(kind: TypedKind, seed: number, count: number, level: number, penalty?: (key: string) => number): { puzzle: TypedPuzzle; answer: TypedAnswer } {
   const rng = seeded(seed);
+  // The ones made whole (their questions belong together): one subject's words, one crossword, one logic grid
+  if (kind === "traits" || kind === "crossword" || kind === "logic") {
+    const qs = kind === "traits" ? makeTraits(rng, count, level, penalty ? (item) => penalty(typedKey(kind, item)) : undefined) : kind === "crossword" ? makeCrossword(rng, level) : makeLogic(rng, level);
+    return { puzzle: { items: qs.map((q) => q.item) }, answer: qs.map((q) => q.answers) };
+  }
   let qs: Q[];
   const maker = MAKERS[kind];
   if (maker) {
@@ -238,6 +244,7 @@ export function makeTyped(kind: TypedKind, seed: number, count: number, level: n
 /** Is this typed answer one that counts? */
 export function typedRight(answers: unknown, typed: unknown): boolean {
   if (!Array.isArray(answers) || typeof typed !== "string") return false;
+  if (answers[0] === "#set") return traitRight(answers.slice(1), typed);
   if (answers[0] === "#anagram") {
     // Any real word of exactly those letters (LISTEN or SILENT)
     const t = typed.toLowerCase().replace(/[^a-z]/g, "");
@@ -259,13 +266,19 @@ export function typedRight(answers: unknown, typed: unknown): boolean {
 }
 
 export function checkTyped(solution: TypedAnswer, answer: unknown[]): boolean {
-  return Array.isArray(answer) && Array.isArray(solution) && answer.length === solution.length && solution.every((s, i) => typedRight(s, answer[i]));
+  if (!(Array.isArray(answer) && Array.isArray(solution) && answer.length === solution.length && solution.every((s, i) => typedRight(s, answer[i])))) return false;
+  // Name the Characteristics: each word different
+  if (solution[0]?.[0] === "#set") {
+    return answer.every((a, i) => answer.every((b, j) => i === j || !traitSame(String(a), String(b))));
+  }
+  return true;
 }
 
 /** The answer an Owl Feather hints at: the first one that's a plain answer. */
 export function typedMain(answers: unknown): string | null {
   if (!Array.isArray(answers)) return null;
   if (answers[0] === "#anagram") return String(answers[2]);
+  if (answers[0] === "#set") return String(answers[1]);
   const a = answers.find((x) => typeof x === "string" && !x.startsWith("~") && !x.startsWith("!") && !x.startsWith("#"));
   return typeof a === "string" ? a : null;
 }

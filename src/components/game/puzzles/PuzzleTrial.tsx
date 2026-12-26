@@ -17,6 +17,8 @@ import { VowelsPlay } from "./VowelsPlay";
 import { AcronymsPlay, AlgebraPlay, ChoicePlay, NamePlay, CountriesPlay } from "./QuickPlay";
 import { ChainPlay, LadderPlay } from "./WordPlay";
 import { NumberMatchPlay } from "./NumberMatchPlay";
+import { FloorPlay, NonogramPlay, ScalesPlay, SpotDiffPlay, WordSearchPlay } from "./BoardPlay";
+import type { FloorPuzzle, NonogramPuzzle, ScalesPuzzle, SpotDiffPuzzle, WordSearchPuzzle } from "@/game/puzzles/boards";
 import type { NumberMatchPuzzle } from "@/game/puzzles/numbermatch";
 import { checkTornMap, type TornMapPuzzle } from "@/game/puzzles/tornmap";
 import { cue } from "@/game/sound";
@@ -328,6 +330,11 @@ export function PuzzleBoard({
   if (kind === "countries") return <CountriesPlay p={puzzle as { letter: string; count: number; end?: boolean }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "acronyms") return <AcronymsPlay items={(puzzle as { items: { acronym: string; hint?: string }[] }).items} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "numbermatch") return <NumberMatchPlay p={puzzle as NumberMatchPuzzle} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
+  if (kind === "wordsearch") return <WordSearchPlay p={puzzle as WordSearchPuzzle} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
+  if (kind === "nonogram") return <NonogramPlay p={puzzle as NonogramPuzzle} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
+  if (kind === "spotdiff") return <SpotDiffPlay p={puzzle as SpotDiffPuzzle} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
+  if (kind === "scales") return <ScalesPlay p={puzzle as ScalesPuzzle} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
+  if (kind === "floor") return <FloorPlay p={puzzle as FloorPuzzle} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   if (kind === "vowels") return <VowelsPlay p={puzzle as { theme: string; words: { shown: string; clue: string; letters: number }[] }} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
   return <AdirePlay p={puzzle as AdireP} warn={warn} disabled={disabled} onDone={onDone} onProgress={onProgress} />;
 }

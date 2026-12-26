@@ -90,6 +90,8 @@ type RoadEdge = {
   closed?: boolean;
   /** A main road (the map's own roads, which have no cls: motorway, trunk, primary, secondary). */
   main?: boolean;
+  /** Counts as this many times its length when finding a way (a walker on an expressway: allowed, but not chosen if there's another way). */
+  slow?: number;
 };
 
 /** How built-up a road square is, 0 (countryside) to 1 (a city), from how many roads it has. */
@@ -816,14 +818,15 @@ export function findPath(net: RoadNetwork, from: RoadPosition, to: LngLat, withi
       push(d, node);
     }
   };
-  if (canGo(fromEdge, -1)) relax(fromEdge.a, from.t * fromEdge.length, -1);
-  if (canGo(fromEdge, 1)) relax(fromEdge.b, (1 - from.t) * fromEdge.length, -1);
+  const cost = (e: RoadEdge) => e.length * (e.slow ?? 1);
+  if (canGo(fromEdge, -1)) relax(fromEdge.a, from.t * cost(fromEdge), -1);
+  if (canGo(fromEdge, 1)) relax(fromEdge.b, (1 - from.t) * cost(fromEdge), -1);
   while (heap.length) {
     const [d, node] = pop();
     if (d > dist[node]) continue;
     for (const id of net.nodes[node].edges) {
       const e = net.edges[id];
-      if (canGo(e, e.a === node ? 1 : -1)) relax(e.a === node ? e.b : e.a, d + e.length, node);
+      if (canGo(e, e.a === node ? 1 : -1)) relax(e.a === node ? e.b : e.a, d + cost(e), node);
     }
   }
 
@@ -843,8 +846,8 @@ export function findPath(net: RoadNetwork, from: RoadPosition, to: LngLat, withi
       goal = { edge: i, t, d, direct: true, viaNode: -1 };
       continue;
     }
-    const viaA = canGo(e, 1) ? dist[e.a] + t * e.length : Infinity;
-    const viaB = canGo(e, -1) ? dist[e.b] + (1 - t) * e.length : Infinity;
+    const viaA = canGo(e, 1) ? dist[e.a] + t * cost(e) : Infinity;
+    const viaB = canGo(e, -1) ? dist[e.b] + (1 - t) * cost(e) : Infinity;
     if (!Number.isFinite(Math.min(viaA, viaB))) continue; // cut off from the player
     goal = { edge: i, t, d, direct: false, viaNode: viaA <= viaB ? e.a : e.b };
   }
@@ -859,13 +862,19 @@ export function findPath(net: RoadNetwork, from: RoadPosition, to: LngLat, withi
 
 const OSM_FOOT_ONLY = new Set<RoadClass>(["pedestrian", "footway", "path", "steps", "cycleway", "bridleway"]);
 
-/** Which of our own roads a travel mode may use (see allowed() for the tile version). */
+/**
+ * Which of our own roads (Nigeria's) a travel mode may use (see allowed() for the tile version). Walkers and bikes may
+ * use the expressways too (owner, 26 Dec 2026, on Old Marina Street, Lagos: "I cannot get to all these places"): the
+ * map calls New Marina Road a motorway, and it cut the CMS ferry terminal and the shore off from the town on foot, but
+ * people walk along and across these roads here. Finding a way, they count extra (`slow`), so are used only when needed.
+ */
 function allowedRoad(mode: Mode, cls: RoadClass, flags: number) {
   if (mode === "motorbike" || mode === "car") return !OSM_FOOT_ONLY.has(cls) && !(flags & ROAD_FLAGS.private);
-  if (cls === "motorway" || cls === "motorway_link") return false;
   if (mode === "bicycle" && cls === "steps") return false;
   return true;
 }
+/** How much more a walker's or cyclist's way along an expressway counts (findPath). */
+const FOOT_ON_MOTORWAY = 4;
 
 /**
  * Build the road graph from our own road squares (src/game/roadData.ts).
@@ -930,6 +939,7 @@ export function buildNetworkFromCells(cells: RoadCellData[], mode: Mode, centre:
           stretch: jamStretch(way, pa),
           urban,
           ...(way.flags & ROAD_FLAGS.private && { closed: true }),
+          ...(!motor && (way.cls === "motorway" || way.cls === "motorway_link") && { slow: FOOT_ON_MOTORWAY }),
         });
         nodes[a].edges.push(id);
         nodes[b].edges.push(id);

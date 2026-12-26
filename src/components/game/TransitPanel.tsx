@@ -60,11 +60,13 @@ export type TaxiQuote = {
 
 /**
  * The Loota boat, priced (owner, 26 Dec 2026: "include loota boat, so users can travel on way to the other side"): from
- * the shore the player is on, straight across the water, put ashore at `land` (the place itself, or the shore by it).
+ * the water nearest the player, round the land over the water, put ashore at `land` (the place itself, or the shore by it).
  */
 export type BoatQuote = {
   place: Place;
   land: [number, number];
+  /** From the hunter, down to the boat, over the water and ashore. */
+  path: [number, number][];
   metres: number;
   fare: number;
   /** Wait plus ride. */
@@ -544,7 +546,7 @@ export function TransitPanel({ actions, coins, onClose }: { actions: TransitActi
             {/* ---- The Loota boat, across water */}
             <div className="flex flex-col gap-3 rounded-2xl bg-ink-2 p-4" data-boat-section="">
               <p className="font-bold">🚤 Loota boat</p>
-              <p className="text-sm text-muted">From the shore you&apos;re on, straight across the water, up to 20 km. Where to?</p>
+              <p className="text-sm text-muted">From the water nearest you, round the land and over the water, up to 20 km. Where to?</p>
               <PlaceSearch inline near={actions.where} onPick={(place) => void quoteBoat(place)} />
               {heading && (
                 <button type="button" disabled={working} onClick={() => void quoteBoat(heading)} className={`${button} self-start border-[1.5px] border-gold text-paper`} data-boat-heading="">

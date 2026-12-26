@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Logo } from "@/components/Logo";
 import { createClient } from "@/lib/supabase/server";
 import { RerunVote, type RerunPoll } from "./RerunVote";
@@ -38,6 +39,7 @@ export default function RerunPage({ params }: { params: Params }) {
 }
 
 async function Poll({ params }: { params: Params }) {
+  await connection(); // per visitor (signed in or not, voted or not), never prerendered
   const { hunt } = await params;
   if (!UUID.test(hunt)) notFound();
   const supabase = await createClient();

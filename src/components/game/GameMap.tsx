@@ -72,13 +72,14 @@ import { highwayRoute, loadHighways } from "@/game/highways";
 import { NIGHT_BUS_WAIT, NIGHT_TAXI_FARE, clockText, daylight, isNight, jamOn, jamSpeed, trafficFactor, trafficLevel, type Jam } from "@/game/clock";
 import { jamLines } from "@/game/traffic";
 import { TransitPanel, type BoatQuote, type TaxiQuote, type TransitActions, type TransitNear, type TransitQuote } from "./TransitPanel";
-import { crossing, waterAlong } from "@/game/water";
+import { boatRoute, crossing, waterAlong } from "@/game/water";
 import { foldAttribution } from "@/game/attribution";
 import { WEATHER_CREDIT, weatherCell, weatherDim, weatherIcon, weatherWords, type Weather } from "@/game/weather";
 import {
   BOAT_DETOUR,
   BOAT_MIN_M,
   BOAT_RANGE_M,
+  BOAT_SHORE_M,
   BUS_RANGE_M,
   COACH_RANGE_M,
   DRIVER_SPEED,
@@ -5034,8 +5035,11 @@ export function GameMap({
           lastTry: 0,
           shoreM: 0,
         };
-        if (next.mode === "boat") {
-          // Where the water starts on its way: the boat waits there (from the map's tiles, as when it was priced)
+        if (next.mode === "boat" && next.path.length >= 3) {
+          // A way over the water: its first leg is the walk down to the boat, which waits at the second point
+          ride.shoreM = Math.max(0, ride.cum[1] - 10);
+        } else if (next.mode === "boat") {
+          // (straight across, an older trip) Where the water starts on its way: the boat waits there
           const r = ride;
           const ends: [[number, number], [number, number]] = [next.path[0], next.path[next.path.length - 1]];
           void waterAlong(ends[0], ends[1])
@@ -7296,13 +7300,14 @@ export function GameMap({
       }
 
       // ---- The Loota boat (owner, 26 Dec 2026: "include loota boat, so users can travel on way to the other side should
-      // they need to cross"): from the shore the hunter is on, straight across the water. The water comes from the map's
-      // tiles along the way (water.ts); the server (start_boat) checks the distance and takes the fare.
+      // they need to cross"): from the water nearest the hunter, round the land over the water, to the shore nearest the
+      // place (owner, 26 Dec 2026: "I am on the last road close to the shore… It says Tarkwa Bay is out on the water"). The
+      // water comes from the map's tiles (water.ts boatRoute); the server (start_boat_route) checks the way and takes the fare.
       const BOAT_REFUSED: Record<string, (place: string, shoreM?: number) => string> = {
-        no_water: (place) => `There's no water between you and ${place}: the Loota boat only crosses water. Walk, ride or take a taxi.`,
-        far_shore: (place, shoreM = 0) => `Walk to the shore first: the water starts about ${geo.formatDistance(Math.round(shoreM / 10) * 10)} from you, towards ${place}. The boat picks you up at the water's edge.`,
+        no_water: (place) => `There's no water between you and ${place}: the Loota boat only goes on water. Walk, ride or take a taxi.`,
+        far_shore: (_place, shoreM = 0) => `Get nearer the water first: the nearest is about ${geo.formatDistance(Math.round(shoreM / 10) * 10)} from you, and the boat picks you up within ${geo.formatDistance(BOAT_SHORE_M)} of it.`,
         drain: () => "That's only a narrow stream, not water a boat can cross.",
-        into_water: (place) => `${place} is out on the water: the boat needs land to put you down on.`,
+        not_closer: (place) => `The water doesn't go towards ${place}: the boat can't bring you any nearer. Walk, ride or take a taxi.`,
       };
 
       async function quoteBoat(place: Place): Promise<BoatQuote | string> {
@@ -7312,28 +7317,21 @@ export function GameMap({
         const straight = geo.distanceM(from, to);
         if (straight < BOAT_MIN_M) return `${place.name} is right by you: no need for a boat.`;
         if (straight > BOAT_RANGE_M) return `The Loota boat goes up to ${BOAT_RANGE_M / 1000} km, and ${place.name} is ${geo.formatDistance(straight)} away. Take a bus, train or plane.`;
-        const water = await waterAlong(from, to).catch(() => null);
-        if (!water) return "Couldn't check the water just now. Try again in a moment.";
-        const c = crossing(water, from, to);
-        if (!c.ok) return BOAT_REFUSED[c.reason](place.name, c.shoreM);
-        // (a short hop is still a boat ride: at least BOAT_MIN_M, as the server asks)
-        let land = c.land;
-        let metres = geo.distanceM(from, land);
-        if (metres < BOAT_MIN_M + 10) {
-          const k = Math.min(1, (BOAT_MIN_M + 10) / straight);
-          land = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k];
-          metres = geo.distanceM(from, land);
-        }
-        const atPlace = geo.distanceM(land, to) < 60;
+        const r = await boatRoute(from, to).catch(() => null);
+        if (!r) return "Couldn't check the water just now. Try again in a moment.";
+        if (!r.ok) return BOAT_REFUSED[r.reason](place.name, r.shoreM);
+        if (geo.distanceM(from, r.land) < BOAT_MIN_M + 10) return `${place.name} is right by you: no need for a boat.`;
+        const atPlace = geo.distanceM(r.land, to) < 60;
         return {
           place,
-          land,
-          metres,
-          fare: transitFare("boat", metres),
-          seconds: transitWaitS("boat", false) + metres / transitSpeed("boat"),
-          shoreM: c.shoreM,
-          waterM: c.waterM,
-          walkAfter: atPlace ? 0 : geo.distanceM(land, to),
+          land: r.land,
+          path: r.path,
+          metres: r.metres,
+          fare: transitFare("boat", r.metres),
+          seconds: transitWaitS("boat", false) + r.metres / transitSpeed("boat"),
+          shoreM: r.shoreM,
+          waterM: r.waterM,
+          walkAfter: atPlace ? 0 : geo.distanceM(r.land, to),
         };
       }
 
@@ -7342,7 +7340,8 @@ export function GameMap({
         if (rental) return "Return your rental first (vehicle button, then Get off), then take the boat.";
         await savePosition(); // the server measures from where you are
         const ashoreAt = q.walkAfter ? `the shore by ${q.place.name}` : q.place.name;
-        const { data, error } = await supabase.rpc("start_boat", { p_lng: q.land[0], p_lat: q.land[1], p_name: ashoreAt });
+        const path = [[traveller.pos.lng, traveller.pos.lat], ...q.path.slice(1)];
+        const { data, error } = await supabase.rpc("start_boat_route", { p_path: path, p_name: ashoreAt });
         const r = data as { ok: boolean; reason?: string; fare?: number; balance?: number; trip?: TransitTrip } | null;
         if (error || !r) return "Something went wrong. Try again.";
         if (!r.ok || !r.trip) {
@@ -7353,6 +7352,8 @@ export function GameMap({
             near: "That's too close for a boat ride.",
             too_far: `The Loota boat goes up to ${BOAT_RANGE_M / 1000} km.`,
             far: "The boat couldn't find you. Move a little and try again.",
+            shore: "You've moved away from the water. Look for the boat again from where you are now.",
+            route: "Couldn't plan the boat's way. Try again.",
             dome: "A Lockdown dome covers that shore. Pick somewhere else.",
             arrested: "You've been arrested: the police are taking you to the station.",
             chased: "Not with the police after you! Lose them first.",
@@ -7363,7 +7364,7 @@ export function GameMap({
         endDirections(); // the boat takes over; the rest of the way on foot is mapped when it lands
         pocketed();
         startRide(r.trip, q.place.name, q.walkAfter ? { name: q.place.name, detail: "", lng: q.place.lng, lat: q.place.lat } : null);
-        say(`🚤 Fare paid: ${q.fare} coins. The Loota boat comes round to the water's edge for you, then straight across.`);
+        say(`🚤 Fare paid: ${q.fare} coins. The Loota boat comes round to the water's edge for you, then over the water.`);
         return null;
       }
 
@@ -7382,12 +7383,13 @@ export function GameMap({
         if (straight < 300 || straight > BOAT_RANGE_M || (roadM !== null && roadM < straight * BOAT_DETOUR)) return;
         const q = await quoteBoat({ name, detail: "", lng: to.lng, lat: to.lat });
         if (disposed || ask !== boatAsk || typeof q === "string" || ride) return;
+        if (roadM !== null && q.metres > roadM * 0.8) return; // round the land it's no shorter than the road
         boatAhead = { to, name };
         showStopChip();
         if (boatSaid && samePlace(boatSaid.to, to) && performance.now() - boatSaid.at < 120_000) return;
         boatSaid = { to, at: performance.now() };
         say(
-          `🚤 There's water in the way${roadM !== null ? `: by road it's ${geo.formatDistance(roadM)}` : ""}. The Loota boat crosses straight over in about ${clock(q.seconds)} for ${q.fare} coins: tap the 🚌 button, then 🚤.`,
+          `🚤 There's water in the way${roadM !== null ? `: by road it's ${geo.formatDistance(roadM)}` : ""}. The Loota boat goes over the water in about ${clock(q.seconds)} for ${q.fare} coins: tap the 🚌 button, then 🚤.`,
           true,
         );
       }

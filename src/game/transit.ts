@@ -18,15 +18,15 @@ export const TRANSIT: Record<TransitMode, { label: string; icon: string; kmh: nu
 
 /**
  * The Loota boat (owner, 26 Dec 2026, after a hunter at Tarkwa Bay couldn't reach a key across the harbour channel:
- * "include loota boat, so users can travel on way to the other side should they need to cross"): from the shore you're
- * on, straight across the water, up to 20 km. Water has to start within BOAT_SHORE_M of you, in the way you're crossing,
- * and run for at least BOAT_WATER_M (not a drain). At 30 km/h in a straight line it is no quicker than a taxi on the
+ * "include loota boat, so users can travel on way to the other side should they need to cross"): from the water nearest
+ * you (within BOAT_SHORE_M: the last road can end well back from the shore), round the land over the water, to the shore
+ * nearest the place, up to 20 km (water.ts boatRoute), at least BOAT_WATER_M of water (not a drain). At 30 km/h in a straight line it is no quicker than a taxi on the
  * roads (45 km/h, roads about 1.4 times the straight line), so it only helps where there's water in the way. The
- * server's start_boat checks the distance and takes the fare (transit_fare('boat')).
+ * server's start_boat_route checks the way and takes the fare (transit_fare('boat')).
  */
 export const BOAT_RANGE_M = 20_000;
 export const BOAT_MIN_M = 150;
-export const BOAT_SHORE_M = 400;
+export const BOAT_SHORE_M = 800;
 export const BOAT_WATER_M = 60;
 /** Offered on its own when the road goes round the water: the road at least this many times the straight line. */
 export const BOAT_DETOUR = 1.8;

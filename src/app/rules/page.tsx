@@ -69,6 +69,7 @@ export default function RulesPage() {
         <h2>4. Who wins</h2>
         <ul>
           <li>The winners are the first hunters to collect every key before the hunt ends, in the order our server records them. If a hunt has 1 winner, the first to finish wins.</li>
+          <li>A prize is only won by finishing. If fewer hunters collect every key than there are prizes, the prizes nobody won stay closed: they aren&apos;t given to hunters with the most keys, and they don&apos;t carry over to another hunt.</li>
           <li>The finishing order on our server is final. If two finishes are recorded at the same moment, the earlier one in our records wins.</li>
           <li>If a winner can&apos;t claim their prize (for example, they&apos;re under 18, can&apos;t prove who they are, or broke these rules), the prize passes to the next hunter to finish.</li>
         </ul>

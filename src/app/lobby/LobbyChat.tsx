@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { SideDrawer } from "@/components/game/SideDrawer";
 
 /**
  * The lobby chat (owner, 26 Dec 2026: "create a chat in the lobby, there should be likes, replies etc"). Every hunter can
@@ -10,12 +11,97 @@ import { createClient } from "@/lib/supabase/client";
  * mute a hunter for 24 hours. The server (lobby_chat_post) does the checking: up to 200 characters, one post every 15
  * seconds, no insults, numbers, links or key answers.
  *
- * Kind to the database (owner, 22 Dec 2026: phone polls froze it): the feed is read only while this card is on screen and
- * the tab is open, every 8 seconds, never two reads at once.
+ * It sits behind a 💬 icon and opens as a drawer from the left, like the play page's icons (owner, 26 Dec 2026: "should
+ * use an icon, and open as a drawer like the icons in the play page… instead of having to scroll down everytime").
+ *
+ * Kind to the database (owner, 22 Dec 2026: phone polls froze it): the feed is read only while the drawer is open and the
+ * tab is showing, every 8 seconds, never two reads at once. With the drawer shut, the icon's count of new messages is one
+ * small call (lobby_chat_new_count) when the lobby opens, when you come back to the tab and once a minute.
  */
 export const LOBBY_CHAT_MAX = 200;
 const WAIT_SECONDS = 15;
 const POLL_MS = 8000;
+const COUNT_MS = 60_000;
+const SEEN_KEY = "loota:lobby-chat-seen";
+
+function readSeen() {
+  try {
+    return Number(localStorage.getItem(SEEN_KEY)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** The 💬 icon (bottom right of the lobby) and its drawer. */
+export function LobbyChat() {
+  const [supabase] = useState(createClient);
+  const [open, setOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const busy = useRef(false);
+  const close = useCallback(() => setOpen(false), []);
+
+  const count = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const { data, error } = await supabase.rpc("lobby_chat_new_count", { p_after: readSeen() });
+      if (!error && typeof data === "number") setUnread(data);
+    } finally {
+      busy.current = false;
+    }
+  }, [supabase]);
+
+  useEffect(() => {
+    if (open) return;
+    void count();
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") void count();
+    }, COUNT_MS);
+    const back = () => {
+      if (document.visibilityState === "visible") void count();
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [open, count]);
+
+  const seen = useCallback((id: number) => {
+    try {
+      if (id > readSeen()) localStorage.setItem(SEEN_KEY, String(id));
+    } catch {
+      // private mode: the count just starts again next time
+    }
+    setUnread(0);
+  }, []);
+
+  return (
+    <>
+      <button
+        type="button"
+        data-lobby-chat-icon=""
+        aria-label={`Lobby chat${unread ? `: ${unread > 98 ? "99+" : unread} new` : ""}`}
+        title="Lobby chat"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={`fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-[calc(0.75rem+env(safe-area-inset-right))] z-40 flex size-12 items-center justify-center rounded-xl text-2xl shadow-[0_6px_20px_rgba(0,0,0,0.45)] ring-1 ring-line ${open ? "bg-gold text-ink" : "bg-ink"}`}
+      >
+        <span aria-hidden="true">💬</span>
+        {unread > 0 && !open && (
+          <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1 text-[11px] font-extrabold leading-none text-ink ring-2 ring-ink" aria-hidden="true" data-lobby-chat-unread={unread}>
+            {unread > 9 ? "9+" : unread}
+          </span>
+        )}
+      </button>
+      {open && (
+        <SideDrawer id="lobby-chat" label="Lobby chat" onClose={close} bare>
+          <ChatPanel onClose={close} onSeen={seen} />
+        </SideDrawer>
+      )}
+    </>
+  );
+}
 
 type Msg = {
   id: number;
@@ -81,7 +167,8 @@ function Heart({ on }: { on: boolean }) {
   );
 }
 
-export function LobbyChat() {
+/** The chat itself, in the drawer: read while it's open. */
+function ChatPanel({ onClose, onSeen }: { onClose: () => void; onSeen: (lastId: number) => void }) {
   const [supabase] = useState(createClient);
   const [feed, setFeed] = useState<Feed | null>(null);
   const [failed, setFailed] = useState(false);
@@ -93,8 +180,6 @@ export function LobbyChat() {
   const [waitUntil, setWaitUntil] = useState(0);
   const [sure, setSure] = useState<number | null>(null); // the message waiting for a second tap to remove it
   const [now, setNow] = useState(() => Date.now());
-  const [onScreen, setOnScreen] = useState(false);
-  const box = useRef<HTMLElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const busy = useRef(false);
@@ -117,16 +202,8 @@ export function LobbyChat() {
     }
   }, [supabase]);
 
-  // Read only while the card is on screen
+  // Read while the drawer is open and the tab is showing
   useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const io = new IntersectionObserver(([e]) => setOnScreen(e.isIntersecting), { rootMargin: "200px 0px" });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-  useEffect(() => {
-    if (!onScreen) return;
     void pull();
     const t = setInterval(() => {
       if (document.visibilityState === "visible") void pull();
@@ -139,7 +216,7 @@ export function LobbyChat() {
       clearInterval(t);
       document.removeEventListener("visibilitychange", back);
     };
-  }, [onScreen, pull]);
+  }, [pull]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -152,7 +229,8 @@ export function LobbyChat() {
   useEffect(() => {
     const el = list.current;
     if (el && atBottom.current) el.scrollTop = el.scrollHeight;
-  }, [lastId]);
+    if (lastId > 0) onSeen(lastId);
+  }, [lastId, onSeen]);
 
   const admin = !!feed?.admin;
   const mutedUntil = feed?.muted_until ? Date.parse(feed.muted_until) : 0;
@@ -289,14 +367,19 @@ export function LobbyChat() {
   const placeholder = muted ? "Your chat is paused for now" : replyTo ? "Write a reply…" : admin ? "Post as Loota…" : "Say something to every hunter…";
 
   return (
-    <section ref={box} aria-label="Lobby chat" className="flex flex-col overflow-hidden rounded-[22px] bg-ink-2" data-lobby-chat="">
-      <div className="flex items-baseline justify-between gap-3 px-4 pb-2 pt-4">
-        <h2 className="font-display text-xl font-extrabold">Lobby chat</h2>
-        <span className="text-[12px] text-muted">Every hunter can read it</span>
+    <section aria-label="Lobby chat" className="flex min-h-0 flex-1 flex-col" data-lobby-chat="">
+      <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-2 pt-4 short:pt-2">
+        <div className="min-w-0">
+          <h2 className="font-display text-lg font-extrabold leading-tight">💬 Lobby chat</h2>
+          <p className="text-[12px] text-muted short:hidden">Every hunter can read it</p>
+        </div>
+        <button type="button" aria-label="Close" onClick={onClose} className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-ink-2 text-paper">
+          ✕
+        </button>
       </div>
 
       {feed?.pinned && (
-        <div className="mx-4 mb-2 flex items-start gap-2 rounded-xl bg-ink px-3 py-2 text-sm ring-1 ring-gold/60" data-lobby-pinned={feed.pinned.id}>
+        <div className="mx-4 mb-2 flex shrink-0 items-start gap-2 rounded-xl bg-ink px-3 py-2 text-sm ring-1 ring-gold/60" data-lobby-pinned={feed.pinned.id}>
           <span aria-hidden="true">📌</span>
           <div className="min-w-0 flex-1">
             <p className="whitespace-pre-wrap break-words leading-snug text-paper">
@@ -324,7 +407,7 @@ export function LobbyChat() {
           const el = e.currentTarget;
           atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
         }}
-        className={`flex h-[26rem] flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-2 lg:h-[30rem] ${feed?.pinned ? "short:h-[calc(100dvh-14rem)]" : "short:h-[calc(100dvh-9.5rem)]"}`}
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-2"
         aria-live="polite"
         data-lobby-list=""
       >
@@ -359,7 +442,7 @@ export function LobbyChat() {
         })}
       </ol>
 
-      <div className="flex flex-col gap-2 border-t border-line p-3">
+      <div className="flex shrink-0 flex-col gap-2 border-t border-line p-3">
         {note && (
           <p className="text-xs text-danger-text" data-lobby-note="">
             {note}

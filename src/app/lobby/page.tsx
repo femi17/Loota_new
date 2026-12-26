@@ -474,7 +474,9 @@ async function LobbyBody({ player }: { player: Player }) {
   const resting = open.some((h) => h.joined && h.phase === "paused");
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+    <div className="grid gap-5 pb-16 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+      {/* Every hunter, in a hunt or not (owner, 26 Dec 2026): a 💬 icon at the bottom right opens it as a drawer */}
+      <LobbyChat />
       <div className="flex min-w-0 flex-col gap-5">
         {featured ? <FeaturedHunt h={featured} extra={extras.get(featured.id)} held={held.get(featured.id) ?? 0} /> : <FreeRoamHero resting={resting} />}
 
@@ -494,9 +496,6 @@ async function LobbyBody({ player }: { player: Player }) {
             )}
           </section>
         )}
-
-        {/* Every hunter, in a hunt or not (owner, 26 Dec 2026: "create a chat in the lobby, there should be likes, replies etc") */}
-        <LobbyChat />
       </div>
 
       <aside aria-label="More to do" className="flex flex-col gap-4 lg:sticky lg:top-5">

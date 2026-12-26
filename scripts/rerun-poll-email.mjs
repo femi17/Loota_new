@@ -1,5 +1,5 @@
-// The rerun poll email (owner, 26 Dec 2026: "email everyone… create a poll page on loota, so user can participate and
-// choose if they want a rerun or not, and if they would participate"). Everyone with a confirmed email and hunt reminders
+// The poll email (owner, 26 Dec 2026: "email everyone… create a poll page on loota"; then "It should be asking if they
+// want another treaure hunt… mention dec 28 so if we have enough vote we can run it by 30th"). Everyone with a confirmed email and hunt reminders
 // on, real players only (not test accounts, staff or admins). Hunters who joined the hunt and those who didn't get a
 // slightly different first line. Each email has the "Stop hunt reminders" link and the List-Unsubscribe headers. Sent
 // through Resend's batch API; who was sent to is kept in a file so a second run never writes to anyone twice.
@@ -25,7 +25,7 @@ const send = args.includes("--send");
 const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
 const { data: hunt } = await db.from("hunts").select("id, title, published, test_only").eq("id", huntId).single();
 if (!hunt?.published || hunt.test_only) fail("Only a published, real hunt.");
-const { data: poll } = await db.from("rerun_polls").select("closes_at").eq("hunt_id", huntId).single();
+const { data: poll } = await db.from("rerun_polls").select("closes_at, next_at").eq("hunt_id", huntId).single();
 if (!poll) fail("That hunt has no rerun poll.");
 if (new Date(poll.closes_at) <= new Date()) fail("The poll has closed.");
 
@@ -49,9 +49,11 @@ const to = users.filter((u) => {
 
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const closes = new Date(poll.closes_at).toLocaleString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", hour12: true });
+const closesDay = new Date(poll.closes_at).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
+const next = poll.next_at ? new Date(poll.next_at).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" }) : null;
 const pollUrl = `${SITE}/rerun/${hunt.id}`;
 const stopUrl = (id) => `${SITE}/stop-emails?u=${id}&t=${createHmac("sha256", process.env.SUPABASE_SECRET_KEY ?? "").update(`stop-reminders:${id}`).digest("base64url").slice(0, 32)}`;
-const subject = `Should we run ${hunt.title} again? Your vote counts`;
+const subject = next ? `Another treasure hunt on ${next}? Vote now` : "Do you want another treasure hunt? Vote now";
 function mail(u) {
   const name = prof.get(u.id)?.username ?? "hunter";
   const stop = stopUrl(u.id);
@@ -60,17 +62,17 @@ function mail(u) {
     : `On Christmas Day we ran our first big hunt, ${hunt.title}. Two hunters found every key and took the prizes. We know Christmas Day is a busy day for many of you.`;
   const lines = [
     first,
-    `So we're asking you: should we run ${hunt.title} again, or give you a brand new story? And would you play?`,
-    `It takes 10 seconds: three quick taps. The poll closes on ${closes} (Lagos time).`,
+    `Do you want another treasure hunt? It would be a brand new story, with new places to find.${next ? ` If enough of you vote by ${closesDay}, we'll run it on ${next}.` : ""}`,
+    `It takes 10 seconds: a few quick taps. The poll closes on ${closes} (Lagos time).`,
   ];
   const text = [`Hi ${name},`, ...lines, `Vote here: ${pollUrl}`, `Thank you,\nThe Loota team`, `Stop hunt emails: ${stop}`].join("\n\n");
   const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1b1206">
 <p style="font-size:13px;color:#6b5a3e;margin:0 0 4px">LOOTA</p>
-<h1 style="color:#b8860b;margin:0 0 16px;font-size:24px">Should we run ${esc(hunt.title)} again?</h1>
+<h1 style="color:#b8860b;margin:0 0 16px;font-size:24px">Do you want another treasure hunt?</h1>
 <p>Hi ${esc(name)},</p>
 <p>${esc(lines[0])}</p>
 <p>${esc(lines[1])}</p>
-<p>It takes 10 seconds: three quick taps. The poll closes on <b>${esc(closes)}</b> (Lagos time).</p>
+<p>It takes 10 seconds: a few quick taps. The poll closes on <b>${esc(closes)}</b> (Lagos time).</p>
 <p><a href="${pollUrl}" style="display:inline-block;background:#f4b41a;color:#1b1206;font-weight:bold;text-decoration:none;padding:14px 28px;border-radius:14px;font-size:17px">Vote now</a></p>
 <p>Thank you,<br>The Loota team</p>
 <p style="color:#8a7a5e;font-size:12px;margin-top:28px">You're getting this because you have a Loota account. <a href="${stop}" style="color:#8a7a5e">Stop hunt emails</a></p>

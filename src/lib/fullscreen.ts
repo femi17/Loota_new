@@ -100,11 +100,13 @@ const noChange = () => () => {};
 /**
  * Every device that can plays full screen (owner, 25 Dec 2026: "Now it is possible to cheat using the laptop or desktop.
  * All device must play in fullscreen… chrome has a tool called ask gemini, they can cheat with that"). Chrome's Gemini
- * opens beside the page, which takes it out of full screen: then the game hides (FullscreenGuard). An iPhone can't go
- * full screen from a web page, and the game saved to a home screen already runs without the browser around it.
+ * opens beside the page, which takes it out of full screen: then the game hides (FullscreenGuard). Only an iPhone is let
+ * off: it can't go full screen from a web page. (No "saved to a home screen" exemption any more, owner, 26 Dec 2026: "I
+ * got a play page with hunt?<id> but it doesnt require me to go full screen… You need to tighten this for anti cheat".
+ * Loota has no app manifest, so nothing installs as an app, and Chrome reports "display-mode: fullscreen" while a page
+ * is full screen or the browser is (F11): a page that opened then was let off for the whole visit.)
  */
-export const mustPlayFullscreen = () =>
-  FULLSCREEN_ON && canFullscreen() && !(typeof window !== "undefined" && window.matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches);
+export const mustPlayFullscreen = () => FULLSCREEN_ON && canFullscreen();
 
 /** A computer (a mouse, not a touch screen): there, looking away from the game (another window, Gemini's panel) hides it too. */
 export const isComputer = () => typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches && !window.matchMedia("(pointer: coarse)").matches;

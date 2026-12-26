@@ -11533,6 +11533,7 @@ export function GameMap({
         e.target instanceof HTMLElement && (e.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName));
       const keyDown = (e: KeyboardEvent) => {
         if (typing(e) || houseOpenRef.current) return; // in the key's world, the keys walk the hunter there
+        if (document.documentElement.classList.contains("loota-guard")) return; // hidden out of full screen (FullscreenGuard): no playing blind
         if (holdKeys[e.code]) {
           e.preventDefault();
           controls.current[holdKeys[e.code]] = true;

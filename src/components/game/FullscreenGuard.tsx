@@ -14,13 +14,18 @@ export function FullscreenGuard() {
   const [why, setWhy] = useState<"fullscreen" | "away" | null>(null);
 
   useEffect(() => {
-    if (!mustPlayFullscreen()) return; // an iPhone, or the game saved to a home screen
-    const computer = isComputer();
-    const check = () => setWhy(!isFullscreen() ? "fullscreen" : computer && !document.hasFocus() ? "away" : null);
+    // Asked again on every check, never settled once at the start (owner, 26 Dec 2026: back to /play?hunt=… by the
+    // browser's back arrow, the game showed out of full screen and they could walk): only an iPhone is let off.
+    const check = () => {
+      if (!mustPlayFullscreen()) return setWhy(null);
+      setWhy(!isFullscreen() ? "fullscreen" : isComputer() && !document.hasFocus() ? "away" : null);
+    };
     check();
     document.addEventListener("fullscreenchange", check);
     window.addEventListener("blur", check);
     window.addEventListener("focus", check);
+    window.addEventListener("pageshow", check); // back or forward to a page the browser kept
+    window.addEventListener("popstate", check);
     document.addEventListener("visibilitychange", check);
     // (a panel opened beside the page doesn't always take the focus at once)
     const t = window.setInterval(check, 1000);
@@ -28,6 +33,8 @@ export function FullscreenGuard() {
       document.removeEventListener("fullscreenchange", check);
       window.removeEventListener("blur", check);
       window.removeEventListener("focus", check);
+      window.removeEventListener("pageshow", check);
+      window.removeEventListener("popstate", check);
       document.removeEventListener("visibilitychange", check);
       window.clearInterval(t);
     };

@@ -496,6 +496,8 @@ async function LobbyBody({ player }: { player: Player }) {
             )}
           </section>
         )}
+
+        <RerunPolls />
       </div>
 
       <aside aria-label="More to do" className="flex flex-col gap-4 lg:sticky lg:top-5">
@@ -536,6 +538,40 @@ async function LobbyBody({ player }: { player: Player }) {
         )}
       </aside>
     </div>
+  );
+}
+
+/**
+ * A past hunt's rerun poll, while it's open (owner, 26 Dec 2026: "create a poll page on loota… also, in the previous hunt
+ * in the lobby"): out in the open, not folded away with the past hunts.
+ */
+async function RerunPolls() {
+  const { data } = await (await createClient()).rpc("rerun_polls_open");
+  const polls = (data ?? []) as { hunt: string; title: string; closesAt: string; votes: number; voted: boolean }[];
+  if (!polls.length) return null;
+  return (
+    <>
+      {polls.map((p) => (
+        <Link
+          key={p.hunt}
+          href={`/rerun/${p.hunt}`}
+          className="flex items-center gap-3.5 rounded-[22px] bg-ink-2 p-4 ring-1 ring-gold/50 hover:bg-line"
+          data-rerun-card={p.hunt}
+        >
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-ink text-2xl" aria-hidden="true">
+            🗳️
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="font-display text-base font-extrabold leading-tight">Should we run &ldquo;{p.title}&rdquo; again?</span>
+            <span className="text-xs text-muted">
+              {p.voted ? "You've voted. See how others voted, or change yours." : "Vote: would you play it again?"}
+              {p.votes > 0 && ` ${p.votes} ${p.votes === 1 ? "vote" : "votes"} so far.`}
+            </span>
+          </span>
+          <span className={`shrink-0 rounded-lg px-3 py-2 text-sm font-bold ${p.voted ? "bg-ink text-paper" : "bg-gold text-ink"}`}>{p.voted ? "Results" : "Vote"}</span>
+        </Link>
+      ))}
+    </>
   );
 }
 

@@ -11,6 +11,7 @@ import { listHunts } from "@/lib/hunts";
 import { WatchLive } from "@/components/WatchLive";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { LastHunt, loadShowcase } from "@/components/Winners";
 import { logOut } from "../(auth)/actions";
 import { joinHunt } from "./actions";
 import { JoinButton, LeaveFullscreen, PlayLink } from "./PlayButtons";
@@ -497,6 +498,7 @@ async function LobbyBody({ player }: { player: Player }) {
           </section>
         )}
 
+        <LastHuntBlock />
         <RerunPolls />
       </div>
 
@@ -539,6 +541,13 @@ async function LobbyBody({ player }: { player: Player }) {
       </aside>
     </div>
   );
+}
+
+/** The last hunt and its winners, out in the open (owner, 26 Dec 2026: "I didn't see the card of winners or the past hunt"). */
+async function LastHuntBlock() {
+  const [showcase, slots] = await Promise.all([loadShowcase(), (async () => (await (await createClient()).rpc("my_review_slots")).data)()]);
+  const mine = (slots ?? []) as { hunt: string; review: unknown }[];
+  return <LastHunt showcase={showcase} canReview={mine.some((s) => !s.review)} />;
 }
 
 /**

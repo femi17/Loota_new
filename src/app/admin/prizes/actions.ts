@@ -121,3 +121,19 @@ export async function sendCustomEmail(form: FormData) {
   if (r === "sent") back(`Email sent to ${to} from support@playloota.com.`);
   back(r === "no-email-service" ? "Email isn't set up yet: add RESEND_API_KEY in Vercel." : "The email didn't go. Try again in a minute.", true);
 }
+
+/**
+ * Approves or hides a winner's review (owner, 26 Dec 2026: reviews from past winners on the landing page). Only an
+ * approved one shows, with the winner's card.
+ */
+export async function setReviewStatus(form: FormData) {
+  await owner();
+  const hunt = text(form, "hunt");
+  const user = text(form, "user");
+  const status = text(form, "status");
+  if (!UUID.test(hunt) || !UUID.test(user) || !["approved", "hidden", "waiting"].includes(status)) back("That review couldn't be changed.", true);
+  const { error } = await createAdminClient().from("winner_reviews").update({ status }).eq("hunt_id", hunt).eq("user_id", user);
+  if (error) back("That review couldn't be changed.", true);
+  revalidatePath("/admin/prizes");
+  back(status === "approved" ? "Review approved: it's on the front page and in the lobby." : status === "hidden" ? "Review hidden." : "Review back to waiting.");
+}

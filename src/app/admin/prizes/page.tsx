@@ -9,7 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { emailReady, maskEmail } from "@/lib/prize";
 import { CheckCode } from "./CheckCode";
 import { SendOnce } from "./SendOnce";
-import { resendPrizeEmail, sendCustomEmail } from "./actions";
+import { resendPrizeEmail, sendCustomEmail, setReviewStatus } from "./actions";
 
 export const metadata: Metadata = { title: "Prizes · Owner tools · Loota" };
 
@@ -178,6 +178,8 @@ async function Prizes({ searchParams }: { searchParams: Search }) {
         ))}
       </section>
 
+      <Reviews />
+
       {/* Send an email from support (owner, 25 Dec 2026: "send from support"): to a winner or any player */}
       <section className="mt-10 rounded-2xl bg-ink-2 p-5 ring-1 ring-line" data-custom-email="">
         <h2 className="font-display text-xl font-extrabold">✉️ Send an email</h2>
@@ -199,6 +201,57 @@ async function Prizes({ searchParams }: { searchParams: Search }) {
         </form>
       </section>
     </main>
+  );
+}
+
+/** Winners' reviews (owner, 26 Dec 2026): each waits here till it's approved for the front page and the lobby. */
+async function Reviews() {
+  const db = createAdminClient();
+  const { data: rows } = await db.from("winner_reviews").select("hunt_id, user_id, body, rating, status, updated_at").order("updated_at", { ascending: false }).limit(50);
+  const list = rows ?? [];
+  const [{ data: names }, { data: titles }] = await Promise.all([
+    db.from("profiles").select("id, username").in("id", list.length ? list.map((r) => r.user_id) : ["00000000-0000-0000-0000-000000000000"]),
+    db.from("hunts").select("id, title").in("id", list.length ? list.map((r) => r.hunt_id) : ["00000000-0000-0000-0000-000000000000"]),
+  ]);
+  const nameOf = new Map((names ?? []).map((p) => [p.id as string, p.username as string]));
+  const titleOf = new Map((titles ?? []).map((h) => [h.id as string, h.title as string]));
+  return (
+    <section className="flex flex-col gap-4" data-admin-reviews="">
+      <div>
+        <h2 className="font-display text-xl font-extrabold">Winner reviews</h2>
+        <p className="text-sm text-muted">Winners write these at playloota.com/review. Approve one and it shows on the front page and in the lobby, with their card.</p>
+      </div>
+      {list.length === 0 && <p className="text-muted">No reviews yet.</p>}
+      {list.map((r) => (
+        <div key={`${r.hunt_id}:${r.user_id}`} className="flex flex-wrap items-start gap-3 rounded-2xl border-[1.5px] border-line p-4 text-sm" data-admin-review={nameOf.get(r.user_id) ?? ""}>
+          <div className="min-w-0 flex-1">
+            <p>
+              <b>{nameOf.get(r.user_id) ?? "?"}</b> · {titleOf.get(r.hunt_id) ?? "?"} · <span className="text-gold">{"★".repeat(r.rating)}</span> ·{" "}
+              <span className={r.status === "approved" ? "text-gold" : "text-muted"}>{r.status === "approved" ? "on the front page" : r.status === "hidden" ? "hidden" : "waiting for you"}</span> · {lagos(r.updated_at)}
+            </p>
+            <p className="mt-1 leading-relaxed">&ldquo;{r.body}&rdquo;</p>
+          </div>
+          <div className="flex gap-2">
+            {r.status !== "approved" && (
+              <form action={setReviewStatus}>
+                <input type="hidden" name="hunt" value={r.hunt_id} />
+                <input type="hidden" name="user" value={r.user_id} />
+                <input type="hidden" name="status" value="approved" />
+                <button type="submit" className="h-10 rounded-xl bg-gold px-4 font-bold text-ink">Approve</button>
+              </form>
+            )}
+            {r.status !== "hidden" && (
+              <form action={setReviewStatus}>
+                <input type="hidden" name="hunt" value={r.hunt_id} />
+                <input type="hidden" name="user" value={r.user_id} />
+                <input type="hidden" name="status" value="hidden" />
+                <button type="submit" className="h-10 rounded-xl border-[1.5px] border-line px-4 font-bold">Hide</button>
+              </form>
+            )}
+          </div>
+        </div>
+      ))}
+    </section>
   );
 }
 

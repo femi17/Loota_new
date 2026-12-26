@@ -17,6 +17,7 @@ import keeperShot from "@/images/landing/keeper.webp";
 import storyShot from "@/images/landing/masquerade.webp";
 import petrolShot from "@/images/landing/petrol.webp";
 import { WatchLive } from "@/components/WatchLive";
+import { WinnersSection, loadShowcase } from "@/components/Winners";
 import chessShot from "@/images/landing/chess.webp";
 
 export const metadata: Metadata = { title: "Loota: a treasure hunt on the real map" };
@@ -176,6 +177,19 @@ function AlreadyIn() {
   );
 }
 
+/** The latest hunts' winners: their share cards and, once approved, their reviews. Nothing until a hunt has a winner. */
+async function Winners() {
+  await connection();
+  const showcase = await loadShowcase();
+  if (!showcase.length) return null;
+  return (
+    <section className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 sm:px-8" aria-labelledby="winners">
+      <Heading kicker="Real winners" title="They found every key, and won" id="winners" />
+      <WinnersSection showcase={showcase} />
+    </section>
+  );
+}
+
 function Heading({ kicker, title, id }: { kicker: string; title: string; id?: string }) {
   return (
     <div className="flex flex-col gap-2">
@@ -252,6 +266,11 @@ export default function Home() {
         </section>
 
         <AlreadyIn />
+
+        {/* Real winners, with their cards and reviews (owner, 26 Dec 2026) */}
+        <Suspense fallback={null}>
+          <Winners />
+        </Suspense>
 
         {/* How a hunt works */}
         <section className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 sm:px-8" aria-labelledby="how">

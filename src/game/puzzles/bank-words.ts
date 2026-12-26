@@ -330,6 +330,42 @@ T
 
 too funny for words;two funny for words
 FUNNY FUNNY WORDS WORDS WORDS WORDS
+
+crossroads;cross roads
+R
+O
+ROADS
+D
+S
+
+ice cube;ice cubed
+ICE³
+
+pie in the sky
+SKPIEY
+
+think outside the box;thinking outside the box
+[   ] THINK
+
+travel overseas;travel over seas;overseas travel
+TRAVEL
+C C C C C C C
+
+falling apart;fall apart
+F A L L I N G
+
+sign on the dotted line;sign on dotted line
+SIGN
+..........
+
+one in a million;1 in a million
+MILL1ION
+
+mother in law;mother-in-law
+MOTHLAWER
+
+hand in hand
+HANHANDD
 `);
 
 const REBUS_HARD = rb(`
@@ -408,6 +444,47 @@ O
 U
 N
 T
+
+split personality
+PERSON  ALITY
+
+all over again;over and over again
+ALL
+AGAIN
+
+safety in numbers
+1 2 3
+SAFETY
+4 5 6
+
+repeat after me
+ME REPEAT
+
+bad spelling;misspelling;misspelled;misspelt;spelling mistake;bad spell
+SPELING
+
+long overdue;long over due
+LONG
+DUE
+
+a cut above the rest;cut above the rest
+CUT
+THE REST
+
+making ends meet;make ends meet
+ENDS→ ←ENDS
+
+good afternoon
+NOON GOOD
+
+standing ovation
+O
+V
+A
+T
+I
+O
+N
 `);
 
 const hid = (text: string): BankEntry[] =>

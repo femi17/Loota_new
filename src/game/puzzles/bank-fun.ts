@@ -51,6 +51,31 @@ I'm round and white and made of cold; when the sun comes out, I melt away. What 
 What tastes better than it smells?|tongue;your tongue
 What goes in hard and dry, and comes out soft and wet?|chewing gum;gum;rice;pasta;spaghetti;noodles;beans
 I have six faces but wear no makeup, and 21 eyes but cannot see. What am I?|dice;die;a dice
+What kind of band never plays any music?|rubber band;elastic band;headband;hair band;wristband
+Where does today come before yesterday?|dictionary;in the dictionary;~dictionary
+What has four wheels and flies?|rubbish truck;garbage truck;bin lorry;dustbin lorry;refuse truck;dump truck;~garbage;~rubbish;~refuse;~dustbin
+What invention lets you look right through a wall?|window;a window
+I shave every day, but my beard stays the same. Who am I?|barber
+What can you keep even after you give it to someone?|your word;word;~word;promise;~promise
+What question can you never answer "yes" to?|are you asleep;~asleep;~sleeping;~dead
+What has an eye but no head, and spins in a storm?|hurricane;cyclone;typhoon;tornado
+You throw me away when you want to use me, and pull me back in when you're done. What am I?|anchor
+What is always coming but never arrives?|tomorrow
+What can you hear but never touch or see?|sound;voice;your voice;noise;music
+Which bird can lift the heaviest loads?|crane
+What do you call a bear with no teeth?|gummy bear;a gummy bear
+What has lots of eyes but can't see a thing?|potato;potatoes
+What has ears but cannot hear, and grows in a field?|corn;maize;corn cob;cob;ear of corn;wheat
+What starts with P, ends with E, and holds thousands of letters?|post office;postoffice
+Which two keys can't open any door?|monkey and donkey;donkey and monkey;~monkey;~donkey;~turkey
+What kind of tree can you carry in your hand?|palm;palm tree;~palm
+What happens to a blue stone thrown into the Red Sea?|it gets wet;wet;gets wet;~wet
+Where do fish keep their money?|riverbank;river bank;bank;~bank
+What kind of coat can only go on when it's wet?|coat of paint;paint;a coat of paint;~paint
+What can you serve but never eat?|ball;tennis ball;volleyball;shuttlecock;~ball
+What has a foot but no legs?|snail;ruler;~snail;~ruler
+Which 5-letter word for what fish do still reads the same in capitals when turned upside down?|swims
+What did the big flower say to the little flower?|hi bud;hey bud;hello bud;~bud
 `);
 
 const RIDDLES_HARD = qa(`
@@ -77,6 +102,30 @@ I have married many, but have never been married. Who am I?|priest;pastor;imam;m
 What breaks yet never falls, and what falls yet never breaks?|day and night;dawn and night;day breaks night falls
 The poor have it, the rich need it, and if you eat it you die. What is it?|nothing
 What can run but never walks, has a mouth but never talks, has a head but never weeps?|river
+What is seen in the middle of March and April but not at the start or end of either month?|r;letter r;the letter r
+What is the end of everything?|g;letter g;the letter g
+Which three whole numbers give the same answer whether you add them or multiply them?|1 2 3;1 2 and 3;123;~1 2 3
+I fly when I'm born, lie still while I'm alive, and run when I'm dead. What am I?|snowflake;snowflakes;snow
+Give me one and you'll have either two or none. What am I?|choice;a choice
+I have a neck but no head, and two arms but no hands. What am I?|shirt;t-shirt;tshirt;blouse;jumper;sweater;jacket;coat;dress
+Its first two letters are a man, its first three a woman, its first four a great man, and all of it a great woman. What word is it?|heroine
+Drop me and I'll surely crack, but smile at me and I'll smile back. What am I?|mirror
+A man walked in the rain with no umbrella and no hat, yet not a hair on his head got wet. Why?|he was bald;bald;~bald
+Which word becomes "longer" when you take away its third letter?|lounger
+Which 8-letter word stays a word as you take away one letter at a time, down to a single letter?|starting
+A cowboy rides into town on Friday, stays three days, and rides out on Friday. How?|his horse is called friday;~horse;~named friday;~called friday
+What has a head like a cat, feet like a cat and a tail like a cat, but isn't a cat?|kitten;kitty;a kitten
+Which word starts with IS, ends with AND, and has LA in the middle?|island
+What goes up when the rain comes down?|umbrella;an umbrella
+You see a boat full of people. It hasn't sunk, yet there isn't a single person on board. Why?|they are all married;married;~married
+Mr Blue lives in the blue house and Mr Pink in the pink house. Who lives in the White House?|the president;president;~president
+What can be swallowed, but can also swallow you?|pride;water;sea;the sea;ocean
+What do you buy to eat with but never eat?|plate;plates;cutlery;fork;spoon;knife;~plate
+You're shut in a room with no doors or windows, and it's filling with water. How do you get out?|stop imagining;~stop imagining;~imagining
+Turn me on my side and I am everything; cut me in half and I am nothing. What am I?|8;eight
+What is 3/7 chicken, 2/3 cat and 2/4 goat?|chicago
+Which word is always pronounced wrongly?|wrongly
+I am eaten. Take away my first letter and I'm energy; my first two and I'm what you do with food; mix up those last three and you can drink me. What am I?|wheat
 `);
 
 // The scene described, never the title's words (owner's list: "Guess the Movie (clues, no stills)")
@@ -106,6 +155,31 @@ A Polynesian girl sails across the ocean with a demigod to return a heart.|moana
 A beauty falls in love with a cursed prince turned into a beast.|beauty and the beast
 A robot left to clean up an empty Earth falls in love with another robot.|wall-e;walle;wall e
 The Avengers fight Thanos, who wants to wipe out half of all life.|avengers;avengers endgame;avengers infinity war;endgame;infinity war
+A boy who never grows up flies three children to Neverland.|peter pan
+A Scottish princess with wild red hair refuses to marry and turns her mother into a bear.|brave
+A mermaid trades her voice to a sea witch for a pair of legs.|the little mermaid;little mermaid
+A young woman disguises herself as a man to fight in China's army in her father's place.|mulan
+A street boy finds a magic lamp with a genie in the city of Agrabah.|aladdin
+A princess bites a poisoned apple after living with seven little miners.|snow white;snow white and the seven dwarfs
+A girl leaves a glass slipper behind at the royal ball.|cinderella
+A princess with very long magic hair is locked away in a tower.|tangled;rapunzel
+Little yellow helpers serve a villain who adopts three orphan girls.|despicable me;minions
+Monsters scare children to power their city, until a little girl gets in.|monsters inc;monsters incorporated;monsters university
+A family of secret superheroes (a strong dad, a stretchy mum and a very fast son) come out of hiding.|the incredibles;incredibles
+A cocky racing car gets stuck in a small desert town on Route 66.|cars
+Joy, Sadness, Anger, Fear and Disgust live inside a girl's head.|inside out
+A boy who dreams of music visits the Land of the Dead on Mexico's Day of the Dead.|coco
+A clumsy panda becomes the Dragon Warrior and learns martial arts.|kung fu panda
+A baby from Krypton grows up in Kansas and learns he can fly.|superman;man of steel
+An Amazon princess leaves her hidden island to fight in World War I.|wonder woman
+A rich orphan in Gotham fights crime dressed as a bat.|batman;the dark knight;batman begins;the batman
+Zoo animals from New York end up stranded on an island off Africa.|madagascar
+A Viking boy befriends a dragon called Toothless.|how to train your dragon
+A mammoth, a sloth and a sabre-toothed tiger travel together while a squirrel chases an acorn.|ice age
+Two sisters meet a giant grey forest spirit at a bus stop in the rain.|my neighbor totoro;my neighbour totoro;totoro
+A sweet maker hides five golden tickets in his chocolate bars.|charlie and the chocolate factory;willy wonka and the chocolate factory;willy wonka;wonka
+A boy left behind at Christmas fights off two burglars with traps.|home alone
+A rabbit police officer and a fox con artist solve a case in a city of animals.|zootopia;zootropolis
 `);
 
 const MOVIES_HARD = qa(`
@@ -134,6 +208,31 @@ An insomniac starts an underground fighting club with a soap salesman.|fight clu
 A man raised by wolves in the Indian jungle meets a bear named Baloo.|the jungle book;jungle book
 A giant gorilla is taken from Skull Island to New York and climbs the Empire State Building.|king kong
 A nanny with a magic umbrella flies in to look after a London family: a spoonful of sugar helps.|mary poppins
+A young drummer is pushed to breaking point by a brutal music teacher.|whiplash
+A jazz pianist and an actress fall in love in Los Angeles, in song and dance.|la la land
+A man finds out his whole life has been a TV show watched by millions.|the truman show;truman show
+A writer goes mad looking after a snowbound hotel: "Here's Johnny!"|the shining;shining
+A young FBI trainee asks a jailed cannibal psychiatrist to help her catch a killer.|the silence of the lambs;silence of the lambs
+Three Black women mathematicians at NASA help send John Glenn into orbit.|hidden figures
+A boy and a Bengal tiger drift for 227 days in a lifeboat.|life of pi
+A ballerina chasing the role of the Swan Queen loses her grip on reality.|black swan
+A mute cleaner falls in love with a river creature held in a secret lab.|the shape of water;shape of water
+A tired laundromat owner jumps between universes to save her daughter.|everything everywhere all at once
+A drifter helps Imperator Furiosa flee a desert tyrant in a war rig.|mad max fury road;mad max;fury road
+The story of the physicist who led the building of the first atomic bomb.|oppenheimer
+A doll leaves her perfect pink world for the real one.|barbie
+Soldiers cross Normandy after D-Day to bring home a mother's last surviving son.|saving private ryan
+A German factory owner saves more than a thousand Jewish workers by hiring them.|schindlers list
+A Roman general sold into slavery fights in the arena for revenge on the emperor.|gladiator
+A spaceship computer called HAL refuses to open the pod bay doors.|2001 a space odyssey;2001;a space odyssey
+A small-time Philadelphia boxer gets a shot at the world title and runs up the museum steps.|rocky
+Soldiers trapped on a French beach in 1940 wait for small boats to rescue them.|dunkirk
+Nelson Mandela backs South Africa's rugby team at the 1995 World Cup.|invictus
+A Johannesburg gang leader steals a car and finds a baby in the back seat.|tsotsi
+A woman fights to save her sick father's bus company in Enugu in this Nollywood film on Netflix.|lionheart
+A Lagos businesswoman and political godmother fights to stay in power.|king of boys
+A hotel manager shelters over a thousand refugees during the 1994 genocide.|hotel rwanda
+A fisherman and a smuggler hunt a rare pink diamond during Sierra Leone's civil war.|blood diamond
 `);
 
 const EMOJI_MID = qa(`
@@ -164,6 +263,32 @@ const EMOJI_MID = qa(`
 🦇👨|batman
 🐼🥋|kung fu panda
 🍌🍨|banana split
+❄️⛄|snowman;frosty the snowman;frosty
+🌳🏠|treehouse;tree house
+🌧️🎀|rainbow
+🧈🪰|butterfly
+🧊🍦|ice cream;icecream
+🔑🕳️|keyhole;key hole
+☀️👓|sunglasses;shades;sunnies
+🌍🔥|global warming;climate change
+👁️❤️🐑|i love you
+🐄👦|cowboy;cowboys
+🍕🛵|pizza delivery;delivery
+📚🐛|bookworm;book worm
+🌽💥|popcorn
+🦷🧚|tooth fairy
+🍎🥧|apple pie
+🎃👻|halloween
+🥚🐇|easter;easter bunny;easter egg;easter eggs
+🐈👢|puss in boots
+🐟🍟|fish and chips;fish n chips;chips and fish
+🥜🧈|peanut butter
+🌴🥥|coconut tree;palm tree;coconut palm;coconut
+🐻🧸|teddy bear;teddy
+🐌📬|snail mail
+🧜‍♀️🦀🎶|the little mermaid;little mermaid
+🚗🤖|transformers
+🦍🏙️|king kong
 `);
 
 const EMOJI_HARD = qa(`
@@ -194,6 +319,32 @@ const EMOJI_HARD = qa(`
 🕷️🕸️📖|charlottes web
 🦈🌊🏖️|jaws
 🪄👦⚡|harry potter
+🌍🦪|the world is your oyster;world is your oyster;the worlds your oyster
+🙈🙉🙊|see no evil hear no evil speak no evil;three wise monkeys;~see no evil
+🌙🔵|once in a blue moon;blue moon;~blue moon
+🍳➡️🔥|out of the frying pan into the fire;~frying pan into the fire;~frying pan
+🥚🥚🥚🧺|dont put all your eggs in one basket;all your eggs in one basket;~eggs in one basket
+🐄🐄🏠|till the cows come home;until the cows come home;~cows come home
+🦢🎵|swan song
+⏰🔙|turn back time;turn back the clock;~back the clock;~back time
+🔥🥔|hot potato
+🍎🍊|apples and oranges;comparing apples and oranges;~apples and oranges
+☁️9️⃣|cloud nine;on cloud nine;cloud 9
+🐺👕🐑|wolf in sheeps clothing;a wolf in sheeps clothing;~wolf in sheep
+💔🦵|break a leg
+🐴👄|straight from the horses mouth;from the horses mouth;~horses mouth
+🤏🧂|pinch of salt;a pinch of salt;grain of salt;~pinch of salt;~grain of salt
+💵🌳❌|money doesnt grow on trees;money does not grow on trees;~grow on trees
+🥶🦶|cold feet;get cold feet;~cold feet
+🔪🔙|stab in the back;stabbed in the back;backstab;backstabbing;back stab
+🐔🥚|chicken and egg;chicken or the egg;which came first the chicken or the egg;~chicken or the egg;~chicken and the egg;~chicken and egg
+➕➖🧲|opposites attract
+🧚✨👦🏴‍☠️|peter pan
+🦁🧙‍♀️🚪|the lion the witch and the wardrobe;narnia;chronicles of narnia
+🏰👠🎃|cinderella
+👸💤🌹|sleeping beauty
+🐷🐷🐷🐺|three little pigs;the three little pigs;3 little pigs
+👧🔴🐺👵|little red riding hood;red riding hood
 `);
 
 export const FUN_BANKS = {

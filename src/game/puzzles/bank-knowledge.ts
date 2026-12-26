@@ -227,6 +227,31 @@ Which flat-topped mountain looks over Cape Town?|table mountain
 Which river runs through Egypt?|nile;river nile
 Which famous church in Paris has a hunchback story?|notre dame;notre-dame
 Which giant faces are carved into a mountain in South Dakota?|mount rushmore;rushmore
+Which grand palace with a Hall of Mirrors stands just outside Paris?|versailles;palace of versailles;chateau de versailles
+Which huge arch stands at the top of the Champs-Élysées in Paris?|arc de triomphe;arc de triomphe de letoile
+Which New York square, lit by giant screens, is famous on New Year's Eve?|times square
+Which building in Washington is the home of the US President?|white house;the white house
+Which New York skyscraper did King Kong climb in the 1933 film?|empire state building;empire state
+Which large park lies in the middle of Manhattan?|central park
+Which giant observation wheel stands beside the River Thames?|london eye;millennium wheel
+Which red-walled fortress in Moscow is the seat of Russia's government?|kremlin;the kremlin;moscow kremlin
+Which river flows through the world's largest rainforest?|amazon;amazon river
+Which deep American canyon was carved by the Colorado River?|grand canyon
+Which black cube-shaped building in Mecca do Muslims face when they pray?|kaaba;kabah;kaba
+Which Italian city is built on water, with gondolas instead of cars?|venice;venezia
+Which Hollywood pavement has stars with the names of famous people?|walk of fame;hollywood walk of fame
+Which giant white letters stand on the hills above Los Angeles?|hollywood sign;hollywood
+Which huge church in Vatican City has a dome designed by Michelangelo?|st peters basilica;st peters;saint peters basilica;saint peters
+Which chapel in the Vatican has a ceiling painted by Michelangelo?|sistine chapel;sistine
+Which volcano buried the Roman town of Pompeii?|vesuvius;mount vesuvius
+Which Roman town was buried by ash from Vesuvius in 79 AD?|pompeii
+Which artificial island in Dubai is shaped like a palm tree?|palm jumeirah;the palm;palm islands;palm island
+Which ancient wonder was a set of terraced gardens said to be in Babylon?|hanging gardens of babylon;hanging gardens
+Which Tanzanian national park is famous for its huge wildebeest migration?|serengeti;serengeti national park
+Which wall split the city of Berlin in two until 1989?|berlin wall
+Which is the largest ocean on Earth?|pacific;pacific ocean
+Which Sydney bridge is nicknamed "the Coathanger"?|sydney harbour bridge;harbour bridge;sydney harbor bridge;harbor bridge
+Which famous street in London is home to the British Prime Minister at number 10?|downing street;10 downing street
 `);
 
 const LANDMARKS_HARD = qa(`
@@ -264,6 +289,26 @@ Which desert is the largest hot desert in the world?|sahara;sahara desert
 Which lake in Russia is the deepest in the world?|baikal;lake baikal
 Which is Africa's largest lake?|lake victoria;victoria
 Which Malaysian twin towers were once the tallest in the world?|petronas towers;petronas twin towers;petronas
+Which Seattle tower looks like a flying saucer on long legs?|space needle
+Which German castle on a hilltop inspired Disney's Sleeping Beauty castle?|neuschwanstein;neuschwanstein castle
+Which Egyptian temples of Ramesses II were cut up and moved so a new lake wouldn't drown them?|abu simbel
+Which red palace and fortress in Granada, Spain, was built by the Moors?|alhambra
+Which Johannesburg stadium, shaped like an African pot, hosted the 2010 World Cup final?|soccer city;fnb stadium
+Which ancient wonder of the world was a lighthouse at Alexandria?|pharos;pharos of alexandria;lighthouse of alexandria
+Which rounded peak rises from the bay in Rio, reached by cable car?|sugarloaf;sugarloaf mountain;pao de acucar
+Which Alaskan mountain is the highest in North America?|denali;mount mckinley;mckinley
+Which Kenyan game reserve sees wildebeest cross its crocodile-filled river every year?|maasai mara;masai mara;mara
+Which river meets the Benue at Lokoja, Nigeria?|niger;river niger
+Which red sandstone fort in Delhi is where India's Prime Minister speaks on Independence Day?|red fort;lal qila
+Which cold desert stretches across Mongolia and northern China?|gobi;gobi desert
+Which pyramid-shaped Swiss mountain is pictured on Toblerone bars?|matterhorn
+Which tall column in London's Trafalgar Square has an admiral on top?|nelsons column;nelson column
+Which snow-capped peak is Africa's second highest, and gives its country its name?|mount kenya;kenya
+Which Moroccan city has the great square of Jemaa el-Fnaa?|marrakech;marrakesh
+Which Indonesian temple, on the island of Java, is the largest Buddhist temple in the world?|borobudur
+Which Lagos bridge was the longest in Africa when it opened in 1990?|third mainland bridge;third mainland
+Which giant drawings in the Peruvian desert are best seen from the air?|nazca lines;nazca;nasca lines;nasca
+Which island off Tanzania is famous for spices and its old Stone Town?|zanzibar
 `);
 
 const who = (text: string): BankEntry[] =>

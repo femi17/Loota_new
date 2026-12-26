@@ -6,6 +6,7 @@
 //
 //   node scripts/rerun-poll-email.mjs --hunt <id> --log <file.json>           (a look: how many, and both emails)
 //   node scripts/rerun-poll-email.mjs --hunt <id> --log <file.json> --send    (sends)
+//   add --max <n> to send only n now (those who joined the hunt first): Resend free sends 100 a day; run again tomorrow
 import { createHmac } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -21,6 +22,7 @@ const fail = (m) => { console.error(m); process.exit(1); };
 const huntId = opt("hunt") ?? fail("--hunt <id>");
 const logFile = opt("log") ?? fail("--log <file.json> (who was sent to)");
 const send = args.includes("--send");
+const max = Number(opt("max") ?? Infinity);
 
 const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
 const { data: hunt } = await db.from("hunts").select("id, title, published, test_only").eq("id", huntId).single();
@@ -97,6 +99,11 @@ for (const sample of [to.find((u) => inHunt.has(u.id)), to.find((u) => !inHunt.h
 }
 if (!send) { console.log("(Not sent: add --send.)"); process.exit(0); }
 if (!process.env.RESEND_API_KEY) fail("RESEND_API_KEY isn't set.");
+if (to.length > max) {
+  to.sort((a, b) => Number(inHunt.has(b.id)) - Number(inHunt.has(a.id))); // those who joined first
+  to.length = max;
+  console.log(`Sending ${max} now (--max); run again later for the rest.`);
+}
 let ok = 0;
 for (let i = 0; i < to.length; i += 100) {
   const batch = to.slice(i, i + 100);
